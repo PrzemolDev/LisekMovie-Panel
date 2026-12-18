@@ -222,3 +222,19 @@ test('healthReport: serious alerts are bad, missing licence is a warning', async
 	const perm = healthReport({ ...base, alerts: { unknown: 'permission' } }, { info: { description: 'x' }, workflows: [{}], pulls: [] });
 	assert.match(perm.items[0].text, /Dependabot alerts: Read-only/);
 });
+
+test('compatMatrix: version, API level and features against the live server', () => {
+	const app = (/** @type {string} */ label, /** @type {any} */ compat) => ({ full_name: 'o/' + label, label, kind: label.toLowerCase(), compat, versions: { release: 'v1.0.0' } });
+	const repos = [
+		{ full_name: 'o/s', label: 'Serwer', kind: 'server', release: { tag: 'v1.1.0' } },
+		app('Desktop', { server: { min_version: '1.0.0-beta', api_levels: [0, 1] }, features: { bug_reports: { required: false, what: 'x' }, device_code: { required: false } } }),
+		app('iOS', { server: { min_version: '1.2.0', api_levels: [1] }, features: {} })
+	];
+	const m = A.compatMatrix(repos, { configured: true, ok: true, version: '1.1.0', apiVersion: 1, features: ['device_code'] });
+	assert.equal(m.verdict.level, 'bad');
+	assert.equal(m.apps.find((a) => a.label === 'Desktop')?.level, 'ok');
+	assert.match(m.apps.find((a) => a.label === 'iOS')?.notes[0].text ?? '', /1\.2\.0/);
+	assert.equal(m.features.find((f) => f.name === 'bug_reports')?.server, false);
+	assert.equal(m.features.find((f) => f.name === 'device_code')?.apps.Desktop, 'uses');
+	assert.equal(A.compatMatrix(repos, { configured: false, ok: false, version: null, apiVersion: null, features: [] }).verdict.level, 'info');
+});

@@ -434,3 +434,65 @@ export function runVerdict(st, jobs, cause) {
 	}
 	return { level: 'info', title: 'Pominięte', text: 'GitHub uznał, że tym razem testy nie są potrzebne.' };
 }
+
+// ---------- compatibility: apps vs. the LisekMovie server the apps use ----------
+
+/** Server features in plain words. Unknown names fall back to the app's own description. */
+export const FEATURE_TEXT = /** @type {Record<string, string>} */ ({
+	device_code: 'Logowanie kodem z innego urządzenia (/link)',
+	image_variants: 'Mniejsze kopie plakatów, szybsze ładowanie bibliotek',
+	bug_reports: '„Zgłoś problem” w ustawieniach aplikacji',
+	refresh_tokens: 'Dłuższe logowanie bez wpisywania hasła',
+	http_compression: 'Kompresja odpowiedzi serwera',
+	hls: 'Odtwarzanie z dzieleniem na fragmenty (HLS)'
+});
+
+/**
+ * Compatibility of every app (compat.json) with the LisekMovie server the apps use (live probe).
+ * @param {any[]} repos collector repos
+ * @param {{configured: boolean, ok: boolean, version: string|null, apiVersion: number|null, features: string[]}} server
+ */
+export function compatMatrix(repos, server) {
+	const live = server.ok ? server : null;
+	const serverRepo = repos.find((r) => r.kind === 'server' && !r.error);
+	const clients = repos.filter((r) => !r.error && r.compat && !r.compat.invalid && r.kind !== 'server' && r.kind !== 'plugin');
+	const missing = repos.filter((r) => !r.error && ['desktop', 'android', 'ios'].includes(r.kind) && !r.compat).map((r) => r.label);
+	const invalid = repos.filter((r) => r.compat?.invalid).map((r) => r.label);
+	/** @type {string[]} */
+	const names = [];
+	for (const c of clients) for (const f of Object.keys(c.compat.features ?? {})) if (!names.includes(f)) names.push(f);
+	for (const f of live?.features ?? []) if (!names.includes(f)) names.push(f);
+
+	const apps = clients.map((r) => {
+		const c = r.compat;
+		const min = c.server?.min_version ?? null;
+		const levels = Array.isArray(c.server?.api_levels) ? c.server.api_levels : null;
+		/** @type {{level: Level, text: string}[]} */
+		const notes = [];
+		if (live && min && live.version && compareVersions(live.version, min) < 0) notes.push({ level: 'bad', text: `Wymaga serwera ${min} lub nowszego, a serwer ma ${live.version}. Serwer trzeba zaktualizować (to robi osoba, która go prowadzi).` });
+		if (live && levels && live.apiVersion != null && !levels.includes(live.apiVersion)) notes.push({ level: 'bad', text: `Serwer mówi w wersji API ${live.apiVersion}, a aplikacja zna tylko ${levels.join(', ')}. Potrzebna nowsza aplikacja.` });
+		for (const [f, d] of Object.entries(c.features ?? {})) {
+			if (!live || live.features.includes(f)) continue;
+			const what = FEATURE_TEXT[f] ?? /** @type {any} */ (d).what ?? f;
+			notes.push(/** @type {any} */ (d).required ? { level: 'bad', text: `Wymaga funkcji serwera „${f}” (${what}), a serwer jej nie ma.` } : { level: 'info', text: `Bez tej funkcji serwera aplikacja po prostu jej nie pokaże: ${what}.` });
+		}
+		const level = !live ? 'info' : notes.some((n) => n.level === 'bad') ? 'bad' : 'ok';
+		return { repo: r.full_name, label: r.label, icon: r.icon, version: r.versions?.release ?? r.versions?.code ?? null, min, levels, level, notes, uses: c.features ?? {} };
+	});
+
+	const features = names.map((f) => ({
+		name: f,
+		text: FEATURE_TEXT[f] ?? clients.map((r) => r.compat.features?.[f]?.what).find(Boolean) ?? f,
+		server: live ? live.features.includes(f) : null,
+		apps: Object.fromEntries(clients.map((r) => [r.label, r.compat.features?.[f] ? (r.compat.features[f].required ? 'required' : 'uses') : null]))
+	}));
+
+	/** @type {{level: Level, title: string, text: string, next?: string}} */
+	let verdict;
+	if (!server.configured) verdict = { level: 'info', title: 'Panel nie zna adresu serwera LisekMovie', text: 'Tabela pokazuje, czego aplikacje potrzebują, ale nie wiadomo, co ma serwer.', next: 'Dopisz w pliku .env linię LISEK_SERVER_URL=http://adres-serwera:8096 i uruchom panel ponownie.' };
+	else if (!live) verdict = { level: 'warn', title: 'Nie mogę połączyć się z serwerem LisekMovie', text: /** @type {any} */ (server).error ?? '', next: 'Sprawdź, czy serwer działa i czy komputer z panelem jest w tej samej sieci (albo ma WireGuarda).' };
+	else if (apps.some((a) => a.level === 'bad')) verdict = { level: 'bad', title: 'Któraś aplikacja nie dogada się z serwerem', text: 'Szczegóły są przy aplikacji niżej.', next: 'Zwykle pomaga aktualizacja serwera albo aplikacji.' };
+	else verdict = { level: 'ok', title: `Wszystkie aplikacje działają z serwerem ${live.version ?? ''}`.trim(), text: features.some((f) => f.server === false && Object.values(f.apps).some(Boolean)) ? 'Niektóre dodatki są wyłączone, bo serwer ich jeszcze nie ma. Aplikacje po prostu ich nie pokazują.' : 'Serwer ma wszystko, czego aplikacje używają.', next: 'Nic nie musisz robić.' };
+
+	return { verdict, apps, features, missing, invalid, server: { ...server }, serverRelease: serverRepo?.release?.tag ?? serverRepo?.versions?.tag ?? null, serverLabel: serverRepo?.label ?? 'Serwer' };
+}

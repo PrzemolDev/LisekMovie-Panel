@@ -153,7 +153,12 @@ export function createCollector({ db, gh, log = console.log }) {
 			}, null);
 		}
 		const health = await loadHealth(gh, n, info.branch).catch(() => null);
-		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health };
+		// What the app needs from the server (compat.json in the client repos).
+		const compat = await gh.get(`repos/${n}/contents/compat.json?ref=${encodeURIComponent(info.branch)}`, { raw: true }).then(
+			(/** @type {string} */ t) => { try { return JSON.parse(t); } catch { return { invalid: true }; } },
+			() => null
+		);
+		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health, compat };
 	}
 
 	/** @param {any} cfg */
@@ -231,6 +236,7 @@ export function createCollector({ db, gh, log = console.log }) {
 			commits: s.commits,
 			pulls: s.pulls,
 			issues: s.issues,
+			compat: s.compat ?? null,
 			errors
 		};
 		out.health = healthReport(s.health, out);

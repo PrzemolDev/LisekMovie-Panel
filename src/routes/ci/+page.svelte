@@ -1,6 +1,7 @@
 <script>
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import CiChart from '#lib/components/CiChart.svelte';
 	import { ago, dur, when } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
 
@@ -22,6 +23,7 @@
 		if (q && !`${r.name} ${r.title} ${r.sha} ${r.actor} ${r.branch} ${r.label}`.toLowerCase().includes(q.toLowerCase())) return false;
 		return true;
 	}));
+	const chartRuns = $derived(data.runs.filter((/** @type {any} */ r) => (!repo || r.repo === repo) && (br !== 'main' || r.isMain) && (br !== 'tag' || r.isTag)));
 	const pct = (/** @type {number} */ n) => (data.stats.total ? Math.round((n / data.stats.total) * 100) : 0);
 	const EVENT = /** @type {Record<string,string>} */ ({ push: 'nowa zmiana', pull_request: 'pull request', workflow_dispatch: 'ręcznie', schedule: 'harmonogram', release: 'wydanie' });
 </script>
@@ -47,6 +49,8 @@
 		<select bind:value={br} aria-label="Gałąź"><option value="">Każda gałąź i tag</option><option value="main">Tylko główna gałąź</option><option value="tag">Tylko wydania (tagi)</option></select>
 		<input bind:value={q} placeholder="Szukaj: workflow, zmiana, autor…" aria-label="Szukaj" />
 	</div>
+
+	<CiChart runs={chartRuns} />
 
 	<div class="scroll">
 		<table class="stack">

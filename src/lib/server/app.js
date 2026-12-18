@@ -9,6 +9,7 @@ import { createLimiter } from './auth.js';
 import { DEFAULT_REPOS } from './defaults.js';
 import { createUpdater } from './update.js';
 import { createMailer, createNotifier } from './notify.js';
+import { createServerProbe } from './lisekserver.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -27,6 +28,8 @@ function init() {
 	const mailer = createMailer();
 	const notifier = createNotifier({ db, collector, mailer });
 	notifier.start();
+	const lisek = createServerProbe();
+	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const updater = createUpdater();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
@@ -51,6 +54,7 @@ function init() {
 		collector,
 		updater,
 		notifier,
+		lisek,
 		hasMailer: !!mailer,
 		dataDir,
 		limiter: createLimiter(),
