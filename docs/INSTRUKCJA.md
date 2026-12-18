@@ -92,6 +92,16 @@ Panel pokazuje też dokładną odpowiedź GitHuba w nawiasie, co ułatwia znalez
 
 Przyciski pojawią się na stronie każdego uruchomienia testów (Testy → kliknij nazwę) i na stronie aplikacji („Uruchom ręcznie”). Każdy przycisk najpierw pyta „na pewno?”, a wszystko trafia do **Ustawienia → Dziennik zdarzeń**. Żeby wyłączyć akcje, ustaw `PANEL_ACTIONS=0`.
 
+### Wydawanie nowej wersji z panelu
+
+W zakładce **Wersje i wydania** każda aplikacja ma listę **Gotowe do wydania?**: czy są nowe zmiany, czy numer wersji w kodzie jest podbity, czy testy przeszły i czy jest plik z opisem zmian (`docs/releases/vX.Y.Z.md`). Gdy wszystko jest zielone i akcje są włączone, pojawia się przycisk **Wydaj vX.Y.Z**. Panel tworzy wtedy tag na najnowszej zmianie, a GitHub sam buduje i publikuje wydanie, tak samo jak przy tagu wysłanym z komputera.
+
+Do tego token akcji potrzebuje zapisu do kodu: token klasyczny ze scope **repo** (ten z instrukcji powyżej już go ma) albo fine-grained z **Contents: Read and write**.
+
+### Skopiuj dla Claude'a
+
+Na stronie nieudanego uruchomienia testów jest przycisk **📋 Skopiuj dla Claude'a**. Kopiuje gotowy opis błędu (repo, commit, które zadanie i krok padły, komunikaty błędów, linki). Wystarczy wkleić go Claude'owi.
+
 ## Powiadomienia (opcjonalnie)
 
 Panel może sam napisać, gdy testy przestaną przechodzić, znowu zaczną działać albo wyjdzie nowa wersja. Ustawiasz to w **Ustawienia → Powiadomienia**.

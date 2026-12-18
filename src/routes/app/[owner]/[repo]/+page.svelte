@@ -107,6 +107,7 @@
 			<div class="card next">
 				<p><b>Następna wersja: v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA, np. 0.4.4. Poprawki podnoszą ostatnią cyfrę, nowe funkcje środkową, a duże zmiany psujące zgodność pierwszą (przed wersją 1.0 środkową)." /></p>
 				<p class="small mute">{r.next.why}</p>
+				{#if r.readiness}<p class="small">Gotowe do wydania? <b>{r.readiness.title}</b> · <a href="/wydania?repo={encodeURIComponent(r.full_name)}">sprawdź listę</a></p>{/if}
 			</div>
 		{/if}
 	</section>

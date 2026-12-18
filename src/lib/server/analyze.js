@@ -554,3 +554,60 @@ export function ciStats(runs, days = 14, now = Date.now()) {
 		failedWithoutDetail: inWindow.filter((r) => state(r) === 'bad' && !r.fails).length
 	};
 }
+
+// ---------- ready to release? ----------
+
+/**
+ * Can this app get a new version now? A short checklist in plain words.
+ * The tag to create is the version already written in the code (the release workflow
+ * builds the files from it), on the newest commit of the main branch.
+ * @param {any} r repo from the collector (versions, ci, ahead, commits, runs, workflows, tags, notes, lastTag, versionIssues)
+ * @returns {{ready: boolean, level: Level, title: string, text: string, checks: {level: Level, label: string, text: string}[], tag: string|null, sha: string|null, shaShort: string|null}}
+ */
+export function releaseReadiness(r, now = Date.now()) {
+	/** @type {{level: Level, label: string, text: string}[]} */
+	const checks = [];
+	const code = r.versions?.code ? String(r.versions.code).replace(/^v/, '') : null;
+	const published = (r.versions?.release ?? r.versions?.tag ?? '').replace(/^v/, '') || null;
+	const prefix = r.lastTag && !/^v/.test(r.lastTag) ? '' : 'v';
+	const tag = code ? prefix + code : null;
+	const head = r.commits?.[0] ?? null;
+
+	if (r.ahead > 0 || !published) checks.push({ level: 'ok', label: 'Są nowe zmiany', text: published ? `${r.ahead} ${plural(r.ahead, 'zmiana czeka', 'zmiany czekają', 'zmian czeka')} na wydanie.` : 'To będzie pierwsze wydanie.' });
+	else checks.push({ level: 'info', label: 'Brak nowych zmian', text: 'Od ostatniego wydania nic się nie zmieniło, więc nie ma czego wydawać.' });
+
+	if (!code) checks.push({ level: 'warn', label: 'Numer wersji w kodzie', text: 'Panel nie znalazł numeru wersji w kodzie, więc nie wie, jaki numer nadać.' });
+	else if (published && compareVersions(code, published) <= 0) checks.push({ level: 'bad', label: 'Numer wersji w kodzie', text: `W kodzie jest ${code}, tyle samo co w wydanej wersji. Najpierw trzeba podbić numer w kodzie (propozycja: ${r.next?.version ?? '?'}).` });
+	else checks.push({ level: 'ok', label: 'Numer wersji w kodzie', text: `W kodzie jest ${code}${published ? `, wyżej niż wydana ${published}` : ''}.` });
+
+	const bumped = !!code && (!published || compareVersions(code, published) > 0);
+	if (bumped && tag && (r.tags ?? []).includes(tag)) checks.push({ level: 'bad', label: 'Tag', text: `Tag ${tag} już istnieje. Ta wersja była już wydana albo jest w trakcie.` });
+
+	const mainRuns = (r.workflows ?? []).filter((/** @type {any} */ w) => w.counted).map((/** @type {any} */ w) => w.latest);
+	// A commit that only touches docs may not start tests at all: after 15 minutes without a run,
+	// the newest finished tests count.
+	const headAge = head?.date ? (now - new Date(head.date).getTime()) / 60000 : 0;
+	const onHead = !head || !mainRuns.length || mainRuns.some((/** @type {any} */ x) => x.sha === head.sha) || headAge > 15;
+	if (!mainRuns.length) checks.push({ level: 'warn', label: 'Testy', text: 'To repo nie ma testów na głównej gałęzi, więc nic nie sprawdza, czy kod działa.' });
+	else if (r.ci?.level === 'bad') checks.push({ level: 'bad', label: 'Testy', text: 'Testy na głównej gałęzi nie przechodzą. Najpierw trzeba je naprawić.' });
+	else if (r.ci?.level === 'run' || (head && !onHead)) checks.push({ level: 'run', label: 'Testy', text: 'Testy najnowszej zmiany jeszcze trwają albo nie ruszyły. Poczekaj na wynik.' });
+	else if (r.ci?.level === 'warn') checks.push({ level: 'bad', label: 'Testy', text: 'Ostatnie testy zostały anulowane, więc nie wiadomo, czy wszystko działa. Uruchom je ponownie.' });
+	else checks.push({ level: 'ok', label: 'Testy', text: head && !mainRuns.some((/** @type {any} */ x) => x.sha === head.sha) ? 'Ostatnie testy przeszły. Najnowsza zmiana ich nie uruchomiła (np. zmieniła tylko opis).' : 'Testy najnowszej zmiany przeszły.' });
+
+	if (Array.isArray(r.notes) && tag && bumped) {
+		if (r.notes.includes(`${tag}.md`)) checks.push({ level: 'ok', label: 'Notatki wydania', text: `Jest plik docs/releases/${tag}.md z opisem zmian.` });
+		else checks.push({ level: 'bad', label: 'Notatki wydania', text: `Brakuje pliku docs/releases/${tag}.md z opisem zmian. Wydanie bez niego się nie zbuduje. Poproś Claude'a: „napisz notatki wydania ${tag}”.` });
+	}
+
+	const hasReleaseWorkflow = (r.workflows ?? []).some((/** @type {any} */ w) => /release|wydan/i.test(w.name)) || (r.runs ?? []).some((/** @type {any} */ x) => (r.tags ?? []).includes(x.branch));
+	if (!hasReleaseWorkflow) checks.push({ level: 'warn', label: 'Budowanie wydania', text: 'Panel nie widzi automatycznego budowania wydań. Po utworzeniu tagu pliki mogą się nie pojawić same.' });
+
+	for (const i of r.versionIssues ?? []) if (i.level === 'warn' && /README/.test(i.text)) checks.push({ level: 'warn', label: 'README', text: i.text });
+
+	const blocking = checks.some((c) => c.level === 'bad' || c.level === 'run' || (c.level === 'info' && c.label === 'Brak nowych zmian')) || !code;
+	const ready = !blocking;
+	const level = ready ? 'ok' : checks.some((c) => c.level === 'bad') ? 'bad' : checks.some((c) => c.level === 'run') ? 'run' : 'info';
+	const title = ready ? `Można wydawać ${tag}` : level === 'bad' ? 'Jeszcze nie, trzeba coś poprawić' : level === 'run' ? 'Jeszcze nie, czekamy na testy' : 'Nie ma czego wydawać';
+	const text = ready ? 'Wszystko gotowe: testy zielone, numer podbity, opis zmian jest.' : checks.filter((c) => c.level === 'bad' || c.level === 'run').map((c) => c.text).join(' ') || checks[0].text;
+	return { ready, level, title, text, checks, tag, sha: head?.full ?? null, shaShort: head?.sha ?? null };
+}

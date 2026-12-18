@@ -265,3 +265,27 @@ test('ciStats: pass rate, average time, failure causes, machine time', () => {
 	assert.equal(s.machine[0].minutes, 60);
 	assert.equal(s.failedWithoutDetail, 0);
 });
+
+test('releaseReadiness: ready only with green tests on the newest commit, bumped version and notes', () => {
+	const base = {
+		versions: { code: '0.4.5', release: 'v0.4.4', tag: 'v0.4.4' }, lastTag: 'v0.4.4', tags: ['v0.4.4'], ahead: 3, next: { version: '0.4.5' },
+		ci: { level: 'ok' }, commits: [{ sha: 'abc1234', full: 'abc1234ffff', date: new Date().toISOString() }],
+		workflows: [{ name: 'CI', counted: true, latest: { sha: 'abc1234' } }, { name: 'Release', counted: false, latest: { sha: 'old' } }],
+		runs: [], notes: ['v0.4.4.md', 'v0.4.5.md'], versionIssues: []
+	};
+	let r = A.releaseReadiness(base);
+	assert.equal(r.ready, true);
+	assert.equal(r.tag, 'v0.4.5');
+	assert.equal(r.sha, 'abc1234ffff');
+	r = A.releaseReadiness({ ...base, notes: ['v0.4.4.md'] });
+	assert.equal(r.ready, false);
+	assert.equal(r.level, 'bad');
+	r = A.releaseReadiness({ ...base, versions: { ...base.versions, code: '0.4.4' } });
+	assert.equal(r.ready, false);
+	r = A.releaseReadiness({ ...base, workflows: [{ name: 'CI', counted: true, latest: { sha: 'older00' } }] });
+	assert.equal(r.level, 'run');
+	r = A.releaseReadiness({ ...base, ahead: 0 });
+	assert.equal(r.ready, false);
+	r = A.releaseReadiness({ ...base, ci: { level: 'bad' } });
+	assert.equal(r.level, 'bad');
+});

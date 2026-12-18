@@ -68,6 +68,7 @@ const mapCommit = (c) => {
 	const who = c.author?.login || c.commit?.author?.name || '';
 	return {
 		sha: String(c.sha).slice(0, 7),
+		full: String(c.sha),
 		message: msg.split('\n')[0],
 		author: who,
 		avatar: c.author?.avatar_url || null,
@@ -160,7 +161,12 @@ export function createCollector({ db, gh, log = console.log }) {
 			(/** @type {string} */ t) => { try { return JSON.parse(t); } catch { return { invalid: true }; } },
 			() => null
 		);
-		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health, compat };
+		// Release notes kept in the repo (docs/releases/vX.Y.Z.md), for "ready to release?".
+		const notes = await gh.get(`repos/${n}/contents/docs/releases?ref=${encodeURIComponent(info.branch)}`).then(
+			(/** @type {any[]} */ l) => (Array.isArray(l) ? l.map((f) => f.name) : null),
+			() => null
+		);
+		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health, compat, notes };
 	}
 
 	/** @param {any} cfg */
@@ -255,9 +261,11 @@ export function createCollector({ db, gh, log = console.log }) {
 			pulls: s.pulls,
 			issues: s.issues,
 			compat: s.compat ?? null,
+			notes: s.notes ?? null,
 			errors
 		};
 		out.health = healthReport(s.health, out);
+		out.readiness = A.releaseReadiness(out);
 		return out;
 	}
 

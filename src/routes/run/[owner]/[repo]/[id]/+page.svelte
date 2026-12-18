@@ -3,6 +3,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import CopyText from '#lib/components/CopyText.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { ago, bytes, dur, when } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
@@ -21,6 +22,22 @@
 		return Object.entries(g);
 	});
 	const skipped = $derived(data.jobs.filter((/** @type {any} */ j) => j.state === 'skipped').length);
+	// Ready-made request for Claude: what broke, where, and the error lines GitHub attached.
+	const forClaude = $derived.by(() => {
+		const bad = data.jobs.filter((/** @type {any} */ j) => j.state === 'bad');
+		const lines = [
+			`CI failed in ${data.repo.full_name}: workflow "${run.name}" on ${run.branch}, commit ${run.sha} ("${run.title}").`,
+			`Run: ${run.url}`,
+			'',
+			'Failed jobs:'
+		];
+		for (const j of bad) {
+			lines.push(`- ${j.name}${j.failedStep ? ` (step "${j.failedStep}")` : ''}: ${j.url}`);
+			for (const a of j.annotations ?? []) lines.push(`    ${a.path && a.path !== '.github' ? `${a.path}${a.line ? ':' + a.line : ''}: ` : ''}${(a.title ? a.title + ': ' : '') + a.message.split('\n').slice(0, 6).join('\n    ')}`);
+		}
+		lines.push('', 'Please find the cause and fix it, then push to main and check that CI is green.');
+		return lines.join('\n');
+	});
 	const LEVEL = /** @type {Record<string,string>} */ ({ failure: 'błąd', warning: 'ostrzeżenie', notice: 'uwaga' });
 </script>
 
@@ -48,6 +65,9 @@
 		</div>
 	{:else if !data.actionsEnabled}
 		<p class="small mute">Ponawianie i anulowanie z panelu jest wyłączone. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, dopisz w pliku .env PANEL_ACTIONS=1 i daj tokenowi uprawnienie Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika." /></p>
+	{/if}
+	{#if run.state === 'bad'}
+		<CopyText text={forClaude} label="📋 Skopiuj dla Claude'a" help="Gotowy opis błędu: wklej go Claude'owi albo programiście." />
 	{/if}
 	<p class="small"><a href={run.url} target="_blank" rel="noopener">Otwórz na GitHubie</a> (pełne logi)</p>
 </section>

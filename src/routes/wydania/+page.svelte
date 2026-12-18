@@ -2,14 +2,18 @@
 	import Help from '#lib/components/Help.svelte';
 	import Release from '#lib/components/Release.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Confirm from '#lib/components/Confirm.svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { ago, plural } from '#lib/format.js';
 
-	/** @type {{ data: any }} */
-	let { data } = $props();
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
+	const ICON = /** @type {Record<string,string>} */ ({ ok: '✅', warn: '⚠️', bad: '❌', run: '⏳', info: 'ℹ️' });
 	const adv = $derived(data.mode === 'advanced');
 	let repo = $state('');
 	$effect(() => { repo = data.initialRepo || data.repos.find((/** @type {any} */ r) => r.kind !== 'plugin')?.full_name || ''; });
 	const r = $derived(data.repos.find((/** @type {any} */ x) => x.full_name === repo));
+	const rd = $derived(r?.readiness);
 	const versions = $derived(r ? [...new Set([...r.releases.filter((/** @type {any} */ x) => !x.draft && !x.helper).map((/** @type {any} */ x) => x.tag), ...r.tags])].filter((t) => /^v?\d/.test(t)) : []);
 
 	let base = $state(''), head = $state('');
@@ -22,7 +26,6 @@
 		const res = await fetch(`/api/compare?repo=${encodeURIComponent(repo)}&base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`);
 		if (res.ok) cmp = await res.json(); else cmpErr = (await res.json().catch(() => ({}))).message ?? 'Nie udało się porównać.';
 	}
-	const ready = $derived(r && r.ahead > 0 && r.ci.level === 'ok');
 </script>
 
 <svelte:head><title>Wersje i wydania · LisekMovie Panel</title></svelte:head>
@@ -55,14 +58,27 @@
 		<header><h2>{r.label}</h2><a class="small" href="/app/{r.full_name}">szczegóły aplikacji</a></header>
 		{#each r.versionIssues as i}<div class="gap"><Verdict v={{ level: i.level, title: i.level === 'warn' ? 'Numery wersji się nie zgadzają' : 'Dobrze wiedzieć', text: i.text, next: i.level === 'warn' ? 'Pokaż to Claude’owi albo programiście, żeby poprawił numer.' : '' }} compact /></div>{/each}
 
-		{#if r.ahead > 0}
-			<div class="card advice">
-				<h3>{ready ? 'Można wydać nową wersję' : 'Nowa wersja jeszcze nie jest gotowa'}</h3>
-				<p>{r.ahead} {plural(r.ahead, 'zmiana czeka', 'zmiany czekają', 'zmian czeka')} na wydanie. Proponowany numer: <b>v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA. Poprawki podnoszą ostatnią cyfrę (0.4.4 → 0.4.5), nowe funkcje środkową (0.4.4 → 0.5.0), a zmiany psujące zgodność pierwszą (przed 1.0 środkową)." />. {r.next.why}</p>
-				<p>{r.ci.level === 'ok' ? '✅ Testy są zielone.' : r.ci.level === 'run' ? '⏳ Testy jeszcze trwają, poczekaj na wynik.' : '❌ Testy nie są zielone. Najpierw trzeba to naprawić.'}
-					{r.versions.code && r.versions.code !== r.next.version ? ` W kodzie jest jeszcze ${r.versions.code}: przed wydaniem trzeba go zmienić na ${r.next.version}.` : ''}</p>
-				<p class="small mute">Wydanie robi się, wysyłając tag v{r.next.version} (z komputera albo na GitHubie: Releases → Draft a new release). GitHub sam zbuduje pliki.</p>
-			</div>
+		{#if rd}
+		<div class="card ready lvl-{rd.level}">
+			<h3>Gotowe do wydania? <Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></h3>
+			<p class="verdict">{ICON[rd.level]} <b>{rd.title}</b></p>
+			<ul class="checks">
+				{#each rd.checks as c}
+					<li><span>{ICON[c.level]}</span><div><b>{c.label}</b><div class="small">{c.text}</div></div></li>
+				{/each}
+			</ul>
+			{#if form?.relOk}<p class="ok" role="status">{form.relOk}</p>{/if}
+			{#if form?.relError}<p class="err" role="alert">{form.relError}</p>{/if}
+			{#if rd.ready}
+				{#if data.actionsEnabled}
+					<Confirm action="?/release" label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
+				{:else}
+					<p class="small mute">Wydanie robi się, wysyłając tag {rd.tag} (z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja, część „Akcje”).</p>
+				{/if}
+			{:else if r.ahead > 0}
+				<p class="small mute">Proponowany numer następnej wersji: <b>v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA. Poprawki podnoszą ostatnią cyfrę (0.4.4 → 0.4.5), nowe funkcje środkową (0.4.4 → 0.5.0), a zmiany psujące zgodność pierwszą (przed 1.0 środkową)." />. {r.next.why}</p>
+			{/if}
+		</div>
 		{/if}
 
 		<div class="card compare">
@@ -97,4 +113,8 @@
 	.list { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow: auto; }
 	.list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 	.list a { color: var(--ink); flex: 1 1 240px; text-decoration: none; }
+	.ready { margin: 12px 0; border-left: 4px solid var(--c, var(--line)); }
+	.ready .verdict { font-size: 17px; margin: 6px 0 10px; }
+	.checks { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+	.checks li { display: flex; gap: 10px; align-items: flex-start; }
 </style>
