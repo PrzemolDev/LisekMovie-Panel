@@ -14,11 +14,13 @@ Node.js to program, który uruchamia panel.
 
 ## 2. Pobierz panel (raz)
 
-1. Wejdź na https://github.com/PrzemolDev/LisekMovie-Panel (musisz być zalogowany na GitHubie).
-2. Kliknij zielony przycisk **Code**, potem **Download ZIP**.
-3. Rozpakuj ZIP, np. do `D:\Claude\LisekMovie\LisekMovie-Panel`.
+Najlepiej przez Git, bo wtedy panel aktualizuje się sam (patrz „Aktualizacja” niżej). Git jest na https://git-scm.com (instalator: klikaj **Next**).
 
-Jeśli masz już ten folder jako klon git, zamiast tego otwórz w nim PowerShell i wpisz `git pull`.
+1. Otwórz PowerShell w folderze, gdzie ma być panel, np. `D:\Claude\LisekMovie`.
+2. Wpisz: `git clone https://github.com/PrzemolDev/LisekMovie-Panel.git` i naciśnij Enter. Jeśli Git zapyta o logowanie, zaloguj się na GitHuba w okienku, które się pojawi.
+3. Powstanie folder `LisekMovie-Panel`.
+
+Bez Gita: na stronie repo kliknij **Code → Download ZIP** i rozpakuj. Działa tak samo, tylko aktualizacje trzeba wtedy pobierać ręcznie.
 
 ## 3. Zrób token GitHuba (raz, ok. 2 minuty)
 
@@ -70,6 +72,14 @@ Panel nie ma domyślnego hasła. Kreator poprowadzi cię przez 3 kroki:
 | „Panel nie widzi tego repozytorium” | Token nie ma dostępu do tego repo albo nazwa jest zła (Ustawienia → Repozytoria). |
 | Zapomniałem hasła | Zamknij panel, usuń plik `data\panel.db` i uruchom ponownie: kreator założy nowe konto (lista repo i ustawienia wrócą do domyślnych). |
 | Zgubiłem telefon | Zaloguj się kodem odzyskiwania zamiast 6 cyfr. |
+
+## Aktualizacja
+
+- **Panel z Gita** (punkt 2): przy każdym uruchomieniu `start-panel.bat` panel sam sprawdza, czy jest nowsza wersja, pobiera ją i buduje. W trakcie pracy co kilka godzin też sprawdza; gdy coś znajdzie, na górze strony pojawi się „Nowa wersja panelu”. Wtedy wejdź w **Ustawienia → Aktualizacja panelu** i kliknij **Zaktualizuj i uruchom ponownie**. Strona odświeży się sama po 1–2 minutach. Konto, ustawienia i dziennik zostają.
+- **Panel z ZIP-a**: zamknij panel, pobierz nowy ZIP i rozpakuj go w to samo miejsce, zastępując pliki. Folder `data` i plik `.env` zostaw. Potem uruchom `start-panel.bat`.
+- **Na serwerze VPS (Docker)**: w folderze panelu `git pull && docker compose up -d --build`.
+
+Żeby wyłączyć automatyczne pobieranie przy starcie, dopisz w `.env` linię `PANEL_AUTO_UPDATE=0`.
 
 ## Kopia zapasowa
 

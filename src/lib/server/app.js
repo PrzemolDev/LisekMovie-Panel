@@ -7,6 +7,7 @@ import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
 import { createLimiter } from './auth.js';
 import { DEFAULT_REPOS } from './defaults.js';
+import { createUpdater } from './update.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -22,6 +23,8 @@ function init() {
 	const gh = createGitHub({ token, apiUrl: process.env.GITHUB_API_URL || undefined, db });
 	const collector = createCollector({ db, gh });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') collector.start();
+	const updater = createUpdater();
+	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
 	// First run: no account yet. A one-time code printed in the console protects the
 	// account wizard, so nobody else on the network can create the first account.
@@ -42,6 +45,7 @@ function init() {
 		db,
 		gh,
 		collector,
+		updater,
 		dataDir,
 		limiter: createLimiter(),
 		/** True when actions (re-run, cancel) are switched on. Stage 3. */

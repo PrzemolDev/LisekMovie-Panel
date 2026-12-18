@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // One command to run the panel on your own computer: `npm run panel` (or double-click start-panel.bat on Windows).
-// It installs what's missing, builds when the code changed, and starts the panel on http://localhost only.
+// It downloads a newer panel when it was installed with `git clone`, installs what's missing, builds when
+// the code changed, and starts the panel on http://localhost only. When the panel asks for it (button
+// "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,14 +42,44 @@ const run = (/** @type {string[]} */ args) => {
 	}
 };
 
-if (!existsSync('node_modules') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
-	say('Instaluję potrzebne biblioteki (tylko za pierwszym razem, ok. 1 minuty)…');
-	run(['ci', '--no-audit', '--no-fund']);
+const git = (/** @type {string[]} */ args) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+
+/** Download a newer panel from GitHub, if it was installed with git. Never fatal: offline is fine. */
+function update() {
+	if (!existsSync('.git') || process.env.PANEL_AUTO_UPDATE === '0') return;
+	const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout?.trim() || 'main';
+	say('Sprawdzam, czy jest nowsza wersja panelu…');
+	const f = git(['fetch', '--quiet', 'origin', branch]);
+	if (f.error || f.status !== 0) {
+		console.log('  Nie udało się połączyć z GitHubem (to nic, uruchamiam obecną wersję).' + (f.error ? ' Czy Git jest zainstalowany?' : ''));
+		return;
+	}
+	const behind = Number(git(['rev-list', '--count', `HEAD..origin/${branch}`]).stdout?.trim()) || 0;
+	if (!behind) return console.log('  Masz najnowszą wersję.');
+	// Line-ending-only differences (Windows) don't count as your own changes.
+	if (git(['diff', '--quiet', '--ignore-cr-at-eol', 'HEAD']).status !== 0) {
+		console.log(`  Jest nowa wersja (zmian: ${behind}), ale w folderze panelu są zmienione pliki, więc nie aktualizuję automatycznie.`);
+		return;
+	}
+	const p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+	console.log(p.status === 0 ? `  Pobrano nową wersję (zmian: ${behind}).` : `  Nie udało się pobrać nowej wersji: ${(p.stderr || '').trim()}`);
 }
-if (!existsSync('build/index.js') || newest('src') > statSync('build/index.js').mtimeMs) {
-	say('Buduję panel…');
-	run(['run', 'build']);
+
+/** Install libraries and build when anything changed since the last build. */
+function prepare() {
+	if (!existsSync('node_modules') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
+		say('Instaluję potrzebne biblioteki (tylko za pierwszym razem, ok. 1 minuty)…');
+		run(['ci', '--no-audit', '--no-fund']);
+	}
+	const changed = Math.max(newest('src'), statSync('vite.config.js').mtimeMs, statSync('package.json').mtimeMs);
+	if (!existsSync('build/index.js') || changed > statSync('build/index.js').mtimeMs) {
+		say('Buduję panel…');
+		run(['run', 'build']);
+	}
 }
+
+update();
+prepare();
 
 const port = process.env.PORT || '3000';
 // Locally the panel listens only on this computer, never on the network.
@@ -55,15 +87,29 @@ const host = process.env.PANEL_HOST || '127.0.0.1';
 const origin = process.env.ORIGIN || `http://localhost:${port}`;
 say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go wyłączyć)`);
 
-const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
-	stdio: 'inherit',
-	env: { ...process.env, HOST: host, PORT: port, ORIGIN: origin }
-});
+/** @type {import('node:child_process').ChildProcess} */
+let child;
+function startServer() {
+	child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
+		stdio: 'inherit',
+		env: { ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_SUPERVISED: '1' }
+	});
+	child.on('exit', (code) => {
+		if (code === 75) {
+			say('Aktualizuję panel na prośbę z Ustawień…');
+			update();
+			prepare();
+			say(`Panel działa: ${origin}`);
+			return startServer();
+		}
+		process.exit(code ?? 0);
+	});
+}
+startServer();
 if (!process.env.PANEL_NO_BROWSER) {
 	setTimeout(() => {
 		const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', origin]] : process.platform === 'darwin' ? ['open', [origin]] : ['xdg-open', [origin]];
 		spawn(/** @type {string} */ (cmd[0]), /** @type {string[]} */ (cmd[1]), { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 	}, 2500);
 }
-child.on('exit', (code) => process.exit(code ?? 0));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(/** @type {NodeJS.Signals} */ (s)));

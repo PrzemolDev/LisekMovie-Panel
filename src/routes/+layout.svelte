@@ -86,6 +86,7 @@
 				· Limit GitHuba: {data.status.rate.remaining} z {data.status.rate.limit}
 				<Help text="GitHub pozwala zadać tylko określoną liczbę pytań na godzinę (z tokenem 5000). Panel zapamiętuje odpowiedzi i pyta tylko o zmiany, więc zwykle zużywa mało. Jeśli limit spadnie do zera, panel pokaże ostatnie znane dane i poczeka do odnowienia." />
 			{/if}
+			{#if data.panelUpdate}<a class="upd" href="/ustawienia#aktualizacja">· Nowa wersja panelu ({data.panelUpdate} {data.panelUpdate === 1 ? 'zmiana' : 'zmian'})</a>{/if}
 			{#if data.status && !data.status.hasToken}<span class="warn">· Brak tokena GitHuba (tylko 60 zapytań/godz.)</span>{/if}
 			<button class="ghost" onclick={refresh} disabled={refreshing}>{refreshing ? 'Sprawdzam…' : 'Odśwież teraz'}</button>
 		</div>
@@ -112,6 +113,7 @@
 	.mode button.on { background: var(--bg2); color: var(--gold2); font-weight: 600; }
 	.status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--mute); padding-bottom: 10px; }
 	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
+	.upd { color: var(--gold2); font-weight: 600; }
 	.dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 	.warn { color: var(--warn); }
 	.ghost { min-height: 30px; font-size: 13px; padding: 0 10px; margin-left: auto; }

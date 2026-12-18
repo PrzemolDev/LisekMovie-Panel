@@ -14,6 +14,7 @@ export function load({ locals }) {
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
 		token: { present: gh.hasToken, rate: { ...gh.rate } },
 		actionsEnabled,
+		update: app().updater.get(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
 		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all()
 	};
@@ -101,5 +102,17 @@ export const actions = {
 		for (const c of codes) ins.run(user.id, hashRecovery(c));
 		audit(db, user.name, 'nowe kody odzyskiwania', '', 'ok');
 		return { codes };
-	}
+	},
+	checkUpdate: async () => {
+		await app().updater.check();
+		return { updateChecked: true };
+	},
+	applyUpdate: async ({ locals }) => {
+		const { db, updater } = app();
+		const u = updater.get();
+		if (u.mode !== 'git' || !u.canRestart) return fail(400, { updateError: 'Ten panel nie może zaktualizować się sam. Zobacz instrukcję obok.' });
+		audit(db, locals.user?.name ?? '?', 'aktualizacja panelu', `${u.commit ?? '?'} +${u.behind}`, 'restart');
+		updater.restart();
+		return { updating: true };
+	},
 };
