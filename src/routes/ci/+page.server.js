@@ -1,5 +1,5 @@
 import { app } from '#lib/server/app.js';
-import { cancelCause, state } from '#lib/server/analyze.js';
+import { cancelCause, ciStats, state } from '#lib/server/analyze.js';
 
 export function load({ url }) {
 	const s = app().collector.get();
@@ -22,6 +22,7 @@ export function load({ url }) {
 	const done = runs.filter((r) => ['ok', 'bad', 'cancelled'].includes(r.state));
 	return {
 		runs: runs.slice(0, 400),
+		ciStats: ciStats(runs, 14),
 		repos: s.repos.map((/** @type {any} */ r) => ({ full_name: r.full_name, label: r.label })),
 		initialRepo: url.searchParams.get('repo') ?? '',
 		stats: {

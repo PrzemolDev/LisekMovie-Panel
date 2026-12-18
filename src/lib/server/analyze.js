@@ -496,3 +496,61 @@ export function compatMatrix(repos, server) {
 
 	return { verdict, apps, features, missing, invalid, server: { ...server }, serverRelease: serverRepo?.release?.tag ?? serverRepo?.versions?.tag ?? null, serverLabel: serverRepo?.label ?? 'Serwer' };
 }
+
+// ---------- CI statistics ----------
+
+/**
+ * Numbers for the "Statystyki" part of the CI page: how often each workflow passes,
+ * how long it takes, the most common reasons for failures and machine time per app.
+ * Runs are mapped runs with `repo`, `label` and optional `fails` ([{job, step}]).
+ * @param {any[]} runs @param {number} days @param {number} [now]
+ */
+export function ciStats(runs, days = 14, now = Date.now()) {
+	const from = now - days * 86400000;
+	const inWindow = runs.filter((r) => new Date(r.created).getTime() >= from);
+	/** @type {Map<string, any>} */
+	const wf = new Map();
+	/** @type {Map<string, any>} */
+	const causes = new Map();
+	/** @type {Map<string, any>} */
+	const machine = new Map();
+	for (const r of inWindow) {
+		const s = state(r);
+		if (s !== 'ok' && s !== 'bad' && s !== 'cancelled') continue;
+		const k = r.repo + '\u0000' + r.name;
+		const w = wf.get(k) ?? { repo: r.repo, label: r.label, name: r.name, ok: 0, bad: 0, cancelled: 0, okMinutes: 0, lastBad: null };
+		w[s]++;
+		const mins = r.started && r.updated ? minutesBetween(r.started, r.updated) : 0;
+		if (s === 'ok') w.okMinutes += mins;
+		if (s === 'bad' && (!w.lastBad || r.created > w.lastBad.created)) w.lastBad = { id: r.id, created: r.created, title: r.title };
+		wf.set(k, w);
+		const m = machine.get(r.repo) ?? { repo: r.repo, label: r.label, minutes: 0, runs: 0 };
+		m.minutes += mins;
+		m.runs++;
+		machine.set(r.repo, m);
+		if (s === 'bad') {
+			for (const f of r.fails ?? []) {
+				const ex = explainFailure(f.job, f.step);
+				const ck = f.step || f.job;
+				const c = causes.get(ck) ?? { what: ck, count: 0, text: ex.text, fix: ex.fix, apps: new Set(), last: null };
+				c.count++;
+				c.apps.add(r.label);
+				if (!c.last || r.created > c.last.created) c.last = { repo: r.repo, id: r.id, created: r.created };
+				causes.set(ck, c);
+			}
+		}
+	}
+	const workflows = [...wf.values()]
+		.map((w) => {
+			const finished = w.ok + w.bad;
+			return { ...w, total: w.ok + w.bad + w.cancelled, rate: finished ? Math.round((w.ok / finished) * 100) : null, avgMinutes: w.ok ? w.okMinutes / w.ok : null };
+		})
+		.sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || b.total - a.total);
+	return {
+		days,
+		workflows,
+		causes: [...causes.values()].map((c) => ({ ...c, apps: [...c.apps] })).sort((a, b) => b.count - a.count).slice(0, 8),
+		machine: [...machine.values()].sort((a, b) => b.minutes - a.minutes),
+		failedWithoutDetail: inWindow.filter((r) => state(r) === 'bad' && !r.fails).length
+	};
+}

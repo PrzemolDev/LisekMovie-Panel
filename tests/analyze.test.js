@@ -238,3 +238,30 @@ test('compatMatrix: version, API level and features against the live server', ()
 	assert.equal(m.features.find((f) => f.name === 'device_code')?.apps.Desktop, 'uses');
 	assert.equal(A.compatMatrix(repos, { configured: false, ok: false, version: null, apiVersion: null, features: [] }).verdict.level, 'info');
 });
+
+test('ciStats: pass rate, average time, failure causes, machine time', () => {
+	const now = Date.parse('2026-12-18T12:00:00Z');
+	const run = (/** @type {number} */ id, /** @type {string} */ conclusion, /** @type {any} */ extra = {}) => ({
+		id, repo: 'o/a', label: 'A', name: 'CI', status: 'completed', conclusion, title: 't',
+		created: '2026-12-17T10:00:00Z', started: '2026-12-17T10:00:00Z', updated: '2026-12-17T10:10:00Z', ...extra
+	});
+	const s = A.ciStats([
+		run(1, 'success'),
+		run(2, 'success', { updated: '2026-12-17T10:20:00Z' }),
+		run(3, 'failure', { fails: [{ job: 'linux', step: 'Run cargo clippy' }] }),
+		run(4, 'failure', { created: '2026-12-17T11:00:00Z', fails: [{ job: 'mac', step: 'Run cargo clippy' }] }),
+		run(5, 'cancelled'),
+		run(6, 'failure', { created: '2026-11-01T10:00:00Z' })
+	], 14, now);
+	assert.equal(s.workflows.length, 1);
+	const w = s.workflows[0];
+	assert.equal(w.rate, 50);
+	assert.equal(w.avgMinutes, 15);
+	assert.equal(w.cancelled, 1);
+	assert.equal(w.lastBad.id, 4);
+	assert.equal(s.causes[0].what, 'Run cargo clippy');
+	assert.equal(s.causes[0].count, 2);
+	assert.equal(s.causes[0].fix, 'code');
+	assert.equal(s.machine[0].minutes, 60);
+	assert.equal(s.failedWithoutDetail, 0);
+});

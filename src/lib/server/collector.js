@@ -85,6 +85,8 @@ export function createCollector({ db, gh, log = console.log }) {
 	let snapshot = { ready: false, updatedAt: null, repos: [], attention: [], summary: null, events: [], rate: gh.rate, hasToken: gh.hasToken };
 	/** @type {Map<string, {slowAt: number, pushed: string|null, slow: any}>} */
 	const perRepo = new Map();
+	/** Failed jobs and steps of finished red runs. A finished run never changes, so this is kept. @type {Map<number, {job: string, step: string}[]>} */
+	const failCache = new Map();
 	/** @type {Set<(s: any) => void>} */
 	const listeners = new Set();
 	/** @type {ReturnType<typeof setTimeout>|undefined} */
@@ -212,6 +214,22 @@ export function createCollector({ db, gh, log = console.log }) {
 			}
 		}
 
+		// What broke in older red runs too, for "most common reasons" on the CI page.
+		// At most 5 new runs per repo per cycle, so the API limit is not eaten at once.
+		let fresh = 0;
+		for (const r of runs) {
+			if (A.state(r) !== 'bad' || failCache.has(r.id) || fresh >= 5) continue;
+			const known = byWorkflow[r.name]?.[0]?.id === r.id ? details[r.name]?.jobs : null;
+			try {
+				const jobs = known ?? ((await gh.get(`repos/${n}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []).map(mapJob);
+				if (!known) fresh++;
+				failCache.set(r.id, jobs.filter((/** @type {any} */ j) => A.state(j) === 'bad').map((/** @type {any} */ j) => ({ job: j.name, step: j.failedSteps[0] ?? '' })));
+			} catch {
+				break;
+			}
+		}
+		for (const r of runs) if (failCache.has(r.id)) r.fails = failCache.get(r.id);
+
 		const release = s.releases.find((/** @type {any} */ r) => !r.draft && A.parseVersion(r.tag)) ?? null;
 		const versionTags = s.tags.filter((/** @type {string} */ t) => A.parseVersion(t));
 		const versions = { code: s.version?.version ?? null, build: s.version?.build ?? null, codePath: s.version?.path ?? null, readme: s.readme, tag: versionTags[0] ?? null, release: release?.tag ?? null };
@@ -268,6 +286,8 @@ export function createCollector({ db, gh, log = console.log }) {
 			const cfgs = repoList();
 			const repos = await Promise.all(cfgs.map(loadRepo));
 			const att = A.attention(repos, settings());
+			const live = new Set(repos.flatMap((/** @type {any} */ r) => (r.runs ?? []).map((/** @type {any} */ x) => x.id)));
+			for (const id of failCache.keys()) if (!live.has(id)) failCache.delete(id);
 			snapshot = { ready: true, updatedAt: new Date().toISOString(), tookMs: Date.now() - t0, repos, attention: att, summary: A.summary(att), events: timeline(repos), rate: { ...gh.rate }, hasToken: gh.hasToken };
 			for (const l of listeners) l(snapshot);
 		} catch (e) {
