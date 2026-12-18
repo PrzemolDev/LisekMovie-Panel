@@ -1,0 +1,86 @@
+// SQLite storage: users, sessions, GitHub response cache, settings, repo list, audit log.
+// Uses Node's built-in node:sqlite, so there is no native module to compile on Windows.
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  pw_hash TEXT NOT NULL,
+  totp_secret TEXT NOT NULL,
+  totp_last INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  hash TEXT NOT NULL,
+  used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, -- SHA-256 of the cookie value, never the value itself
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cache (
+  url TEXT PRIMARY KEY,
+  etag TEXT,
+  body TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repos (
+  full_name TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'other',
+  pinned INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  version_file TEXT
+);
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  user TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT,
+  result TEXT
+);
+`;
+
+/** @param {string} file */
+export function openDb(file) {
+	if (file !== ':memory:') mkdirSync(dirname(resolve(file)), { recursive: true });
+	const db = new DatabaseSync(file);
+	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+	db.exec(SCHEMA);
+	return db;
+}
+
+/** @param {DatabaseSync} db @param {string} key @param {any} fallback */
+export function getSetting(db, key, fallback) {
+	const row = /** @type {any} */ (db.prepare('SELECT value FROM settings WHERE key = ?').get(key));
+	if (!row) return fallback;
+	try {
+		return JSON.parse(row.value);
+	} catch {
+		return fallback;
+	}
+}
+
+/** @param {DatabaseSync} db @param {string} key @param {any} value */
+export function setSetting(db, key, value) {
+	db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
+		key,
+		JSON.stringify(value)
+	);
+}
+
+/** @param {DatabaseSync} db @param {string} user @param {string} action @param {string} target @param {string} result */
+export function audit(db, user, action, target, result) {
+	db.prepare('INSERT INTO audit (at, user, action, target, result) VALUES (?, ?, ?, ?, ?)').run(Date.now(), user, action, target, result);
+}

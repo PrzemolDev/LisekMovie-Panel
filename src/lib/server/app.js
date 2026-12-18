@@ -1,0 +1,69 @@
+// One shared instance of the database, GitHub client and collector for the whole server.
+import { randomBytes } from 'node:crypto';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { openDb } from './db.js';
+import { createGitHub } from './github.js';
+import { createCollector } from './collector.js';
+import { createLimiter } from './auth.js';
+import { DEFAULT_REPOS } from './defaults.js';
+
+function init() {
+	const dataDir = resolve(process.env.DATA_DIR || 'data');
+	const db = openDb(join(dataDir, 'panel.db'));
+
+	const count = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM repos').get()).n;
+	if (!count) {
+		const ins = db.prepare('INSERT INTO repos (full_name, label, kind, pinned, sort, version_file) VALUES (?, ?, ?, ?, ?, ?)');
+		for (const r of DEFAULT_REPOS) ins.run(r.full_name, r.label, r.kind, r.pinned, r.sort, r.version_file);
+	}
+
+	const token = process.env.GITHUB_TOKEN?.trim() || undefined;
+	const gh = createGitHub({ token, apiUrl: process.env.GITHUB_API_URL || undefined, db });
+	const collector = createCollector({ db, gh });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') collector.start();
+
+	// First run: no account yet. A one-time code printed in the console protects the
+	// account wizard, so nobody else on the network can create the first account.
+	/** @type {string|null} */
+	let setupCode = null;
+	const codeFile = join(dataDir, 'KOD-PIERWSZEGO-URUCHOMIENIA.txt');
+	if (!hasUsers(db)) {
+		setupCode = process.env.PANEL_SETUP_CODE || randomBytes(5).toString('hex').toUpperCase();
+		const msg = `Kod pierwszego uruchomienia panelu: ${setupCode}\nWpisz go na stronie panelu, żeby założyć konto. Ten plik zniknie po założeniu konta.\n`;
+		try {
+			writeFileSync(codeFile, msg);
+		} catch {}
+		console.log('\n' + '='.repeat(60) + '\n  ' + msg.replace(/\n/g, '\n  ') + '='.repeat(60) + '\n');
+	}
+	if (!token) console.log('Uwaga: brak GITHUB_TOKEN w pliku .env. Panel działa, ale GitHub pozwoli tylko na 60 zapytań na godzinę.');
+
+	return {
+		db,
+		gh,
+		collector,
+		dataDir,
+		limiter: createLimiter(),
+		/** True when actions (re-run, cancel) are switched on. Stage 3. */
+		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		getSetupCode: () => setupCode,
+		setupDone() {
+			setupCode = null;
+			try {
+				rmSync(codeFile, { force: true });
+			} catch {}
+		}
+	};
+}
+
+/** @param {import('node:sqlite').DatabaseSync} db */
+export function hasUsers(db) {
+	return /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get()).n > 0;
+}
+
+const KEY = Symbol.for('lisekmovie-panel');
+/** @returns {ReturnType<typeof init>} */
+export function app() {
+	const g = /** @type {any} */ (globalThis);
+	return (g[KEY] ??= init());
+}

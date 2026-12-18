@@ -1,0 +1,28 @@
+<script>
+	import { enhance } from '$app/forms';
+	/** @type {{ form: any }} */
+	let { form } = $props();
+	let busy = $state(false);
+</script>
+
+<div class="auth card">
+	<h1>LisekMovie <span>Panel</span></h1>
+	<p class="mute">Wewnętrzny panel projektu. Zaloguj się, żeby zobaczyć stan aplikacji.</p>
+	<form method="POST" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }}>
+		<label for="name">Nazwa użytkownika</label>
+		<input id="name" name="name" autocomplete="username" required value={form?.name ?? ''} />
+		<label for="password">Hasło</label>
+		<input id="password" name="password" type="password" autocomplete="current-password" required />
+		<label for="code">Kod 2FA z telefonu</label>
+		<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="6 cyfr" />
+		<p class="small mute">Kod z aplikacji (Google Authenticator, Microsoft Authenticator, Aegis…). Zgubiłeś telefon? Wpisz tu jeden z kodów odzyskiwania, np. <code>k3mf-9qtx-a7pe</code>.</p>
+		{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
+		<button class="primary" disabled={busy}>{busy ? 'Sprawdzam…' : 'Zaloguj'}</button>
+	</form>
+</div>
+
+<style>
+	.auth { max-width: 440px; margin: 10vh auto; }
+	h1 { font-size: 30px; } h1 span { color: var(--gold); }
+	button { margin-top: 16px; width: 100%; justify-content: center; }
+</style>

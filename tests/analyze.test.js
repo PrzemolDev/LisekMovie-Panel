@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as A from '../src/lib/server/analyze.js';
+import { DEFAULT_SETTINGS } from '../src/lib/server/defaults.js';
+
+const run = (o) => ({ id: Math.random(), name: 'CI', event: 'push', status: 'completed', conclusion: 'success', branch: 'main', title: 'x', created: '2026-12-18T10:00:00Z', ...o });
+
+test('state: real failure vs cancel vs running', () => {
+	assert.equal(A.state({ status: 'completed', conclusion: 'failure' }), 'bad');
+	assert.equal(A.state({ status: 'completed', conclusion: 'cancelled' }), 'cancelled');
+	assert.equal(A.state({ status: 'in_progress' }), 'run');
+	assert.equal(A.state({ status: 'queued' }), 'queued');
+	assert.equal(A.state({ status: 'completed', conclusion: 'skipped' }), 'skipped');
+});
+
+test('cancelCause: newer push replaced the run', () => {
+	const old = run({ id: 1, conclusion: 'cancelled', created: '2026-12-18T10:00:00Z' });
+	const neu = run({ id: 2, created: '2026-12-18T10:05:00Z' });
+	assert.equal(A.cancelCause(old, [neu, old], null).cause, 'superseded');
+});
+
+test('cancelCause: macOS ARM job never got a machine is GitHub, not a bug', () => {
+	const r = run({ conclusion: 'cancelled' });
+	const jobs = [
+		{ name: 'build (linux-x86_64)', status: 'completed', conclusion: 'success', stepsDone: true, runner: 'r1', queuedMinutes: 0 },
+		{ name: 'build (macos-aarch64)', status: 'completed', conclusion: 'cancelled', stepsDone: false, runner: null, queuedMinutes: 30 }
+	];
+	const c = A.cancelCause(r, [r], jobs);
+	assert.equal(c.cause, 'github');
+	assert.match(c.text, /macOS ARM/);
+	assert.match(c.text, /NIE jest błąd/);
+});
+
+test('cancelCause: job stopped mid-way counts as manual', () => {
+	const r = run({ conclusion: 'cancelled' });
+	const jobs = [{ name: 'test', status: 'completed', conclusion: 'cancelled', stepsDone: true, runner: 'r', queuedMinutes: 0 }];
+	assert.equal(A.cancelCause(r, [r], jobs).cause, 'manual');
+});
+
+test('explainFailure maps steps to plain words', () => {
+	assert.equal(A.explainFailure('fmt, clippy, tests', 'Run cargo clippy --workspace').fix, 'code');
+	assert.match(A.explainFailure('fmt, clippy, tests', 'Run cargo clippy').text, /Clippy/);
+	assert.equal(A.explainFailure('build', 'Download libmpv').fix, 'retry');
+});
+
+test('compareVersions and parseVersion', () => {
+	assert.equal(A.compareVersions('0.4.5', 'v0.4.4'), 1);
+	assert.equal(A.compareVersions('v1.0.0-beta', '1.0.0'), -1);
+	assert.equal(A.compareVersions('1.0.0-beta.2', '1.0.0-beta.10'), -1);
+	assert.equal(A.compareVersions('0.4.4', 'v0.4.4'), 0);
+	assert.equal(A.parseVersion('deps-libmpv-unix-2026-12-08'), null);
+});
+
+test('extractVersion reads each project type', () => {
+	assert.equal(A.extractVersion('[workspace.package]\nversion = "0.4.4"\nedition="2021"', 'Cargo.toml').version, '0.4.4');
+	const g = A.extractVersion('versionCode = 8\n versionName = "0.4.2"', 'app/build.gradle.kts');
+	assert.deepEqual([g.version, g.build], ['0.4.2', '8']);
+	const i = A.extractVersion('  MARKETING_VERSION: "0.1.2"\n  CURRENT_PROJECT_VERSION: "3"', 'project.yml');
+	assert.deepEqual([i.version, i.build], ['0.1.2', '3']);
+	assert.equal(A.extractVersion('{"version":"1.0.0-beta"}', 'package.json').version, '1.0.0-beta');
+});
+
+test('readmeVersion ignores history, reads explicit statements', () => {
+	assert.equal(A.readmeVersion('Works from version 0.2.0 on, each with a checksum.'), null);
+	assert.equal(A.readmeVersion('**Current version:** 0.4.4'), '0.4.4');
+	assert.equal(A.readmeVersion('![v](https://img.shields.io/badge/version-1.0.0--beta-blue)'), '1.0.0-beta');
+});
+
+test('suggestNext follows semver in plain words', () => {
+	assert.equal(A.suggestNext('v0.4.4', '0.4.4', ['Fix crash']).version, '0.4.5');
+	assert.equal(A.suggestNext('v0.4.4', '0.4.4', ['Add music genres']).version, '0.5.0');
+	assert.equal(A.suggestNext('v0.4.4', '0.5.0', []).version, '0.5.0');
+	assert.equal(A.suggestNext('v1.2.3', '1.2.3', ['feat!: new API\n\nBREAKING']).version, '2.0.0');
+});
+
+test('versionIssues explains mismatches', () => {
+	assert.equal(A.versionIssues({ code: '0.4.4', tag: 'v0.4.4', release: 'v0.4.4' }).length, 0);
+	assert.equal(A.versionIssues({ code: '0.4.5', tag: 'v0.4.4', release: 'v0.4.4' })[0].level, 'info');
+	assert.equal(A.versionIssues({ code: '0.4.3', tag: 'v0.4.4', release: 'v0.4.4' })[0].level, 'warn');
+	assert.ok(A.versionIssues({ code: '0.4.4', readme: '0.3.0', tag: 'v0.4.4', release: 'v0.4.4' }).some((i) => /README/.test(i.text)));
+	assert.ok(A.versionIssues({ code: '0.4.5', tag: 'v0.4.5', release: 'v0.4.4' }).some((i) => /buduje/.test(i.text)));
+});
+
+test('ciVerdict: one-off workflows do not turn the app red', () => {
+	const wf = {
+		CI: [run({ created: '2026-12-18T10:00:00Z' })],
+		'Build libmpv': [run({ name: 'Build libmpv', event: 'workflow_dispatch', conclusion: 'failure', created: '2026-12-11T10:00:00Z' })]
+	};
+	assert.equal(A.ciVerdict(wf).level, 'ok');
+});
+
+test('ciVerdict: real failure is bad, GitHub cancel is only a warning', () => {
+	assert.equal(A.ciVerdict({ CI: [run({ conclusion: 'failure' })] }).level, 'bad');
+	const v = A.ciVerdict({ CI: [run({ conclusion: 'cancelled' })] }, { CI: { cancel: { cause: 'github', text: 'GitHub nie przydzielił maszyny' } } });
+	assert.equal(v.level, 'warn');
+	assert.match(v.title, /nie błąd/);
+});
+
+test('attention + summary', () => {
+	const base = { label: 'Desktop', full_name: 'o/d', kind: 'desktop', versionIssues: [], releases: [{ tag: 'v1.0.0', draft: false }], tags: ['v1.0.0'], ahead: 0, next: { version: '1.0.1' }, info: { pushed: new Date().toISOString() } };
+	const ok = A.attention([{ ...base, ci: { level: 'ok' } }], DEFAULT_SETTINGS);
+	assert.equal(A.summary(ok).title, 'Stan projektu: wszystko działa');
+	const bad = A.attention([{ ...base, ci: { level: 'bad', title: 'Coś się zepsuło', text: 't', next: 'n' } }], DEFAULT_SETTINGS);
+	assert.equal(A.summary(bad).level, 'bad');
+	assert.match(A.summary(bad).title, /1 rzecz wymaga uwagi/);
+	const errs = A.attention([1, 2, 3].map((i) => ({ label: 'P' + i, full_name: 'o/p' + i, error: 'Nie znaleziono' })), DEFAULT_SETTINGS);
+	assert.equal(errs.length, 1, 'same error on many repos is one item');
+});
+
+test('plural', () => {
+	assert.equal(A.plural(1, 'zmiana', 'zmiany', 'zmian'), 'zmiana');
+	assert.equal(A.plural(3, 'zmiana', 'zmiany', 'zmian'), 'zmiany');
+	assert.equal(A.plural(12, 'zmiana', 'zmiany', 'zmian'), 'zmian');
+	assert.equal(A.plural(22, 'zmiana', 'zmiany', 'zmian'), 'zmiany');
+});

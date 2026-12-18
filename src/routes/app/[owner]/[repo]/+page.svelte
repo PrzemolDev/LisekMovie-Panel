@@ -1,0 +1,132 @@
+<script>
+	import Icon from '#lib/components/Icon.svelte';
+	import Help from '#lib/components/Help.svelte';
+	import Status from '#lib/components/Status.svelte';
+	import Verdict from '#lib/components/Verdict.svelte';
+	import Release from '#lib/components/Release.svelte';
+	import { ago, when, state, STATE_TEXT } from '#lib/format.js';
+	import { WORKFLOW_HELP } from '#lib/glossary.js';
+
+	/** @type {{ data: any }} */
+	let { data } = $props();
+	const r = $derived(data.r);
+	const adv = $derived(data.mode === 'advanced');
+	const v = $derived(r.versions ?? {});
+</script>
+
+<svelte:head><title>{r.label} · LisekMovie Panel</title></svelte:head>
+
+<section class="head">
+	<span class="ico"><Icon name={r.icon} size={42} /></span>
+	<div>
+		<h1>{r.label}</h1>
+		<p class="mute">{r.what}</p>
+		<p class="small"><a href={r.info?.url ?? `https://github.com/${r.full_name}`} target="_blank" rel="noopener">{r.full_name}</a>{#if r.info} · ostatnia zmiana {ago(r.info.pushed)}{#if r.info.license} · licencja {r.info.license}{/if}{/if}</p>
+	</div>
+</section>
+
+{#if r.error}
+	<Verdict v={{ level: 'warn', title: 'Panel nie widzi tego repozytorium', text: r.error, next: 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.' }} />
+{:else}
+	<section class="section">
+		<header><h2>Testy (CI)</h2><Help text="CI to automatyczne testy i budowanie programu po każdej zmianie kodu. Zielone znaczy, że wszystko przeszło." /></header>
+		<Verdict v={r.ci} />
+		<div class="wfs">
+			{#each r.workflows as w}
+				<div class="card wf">
+					<div class="row"><b>{w.name}</b><Help text={WORKFLOW_HELP(w.name)} /><Status s={state(w.latest)} /><span class="mute small">{ago(w.latest.created)}</span>{#if !w.counted}<span class="mute small">(uruchamiany ręcznie lub dawno, nie wpływa na ocenę)</span>{/if}</div>
+					<div class="strip">
+						{#each [...w.history].reverse() as x}
+							<a class="lvl-{state(x)}" href={x.url} target="_blank" rel="noopener" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
+						{/each}
+					</div>
+					{#if w.detail?.cancel}<p class="small">ℹ️ {w.detail.cancel.text}</p>{/if}
+					{#if adv && w.detail?.jobs}
+						<ul class="jobs small">
+							{#each w.detail.jobs as j}<li><Status s={state(j)} /> <a href={j.url} target="_blank" rel="noopener">{j.name}</a>{#if j.failedSteps.length} · krok: <code>{j.failedSteps[0]}</code>{/if}</li>{/each}
+						</ul>
+					{/if}
+					<a class="small" href="/ci?repo={encodeURIComponent(r.full_name)}">Wszystkie uruchomienia</a>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<section class="section">
+		<header><h2>Wersje</h2><Help text="Numer wersji zapisany jest w kilku miejscach: w kodzie, w opisie (README), w tagu (etykiecie na GitHubie) i w wydaniu. Powinny się zgadzać; jeśli nie, panel to wyjaśni." /></header>
+		<div class="vers">
+			<div class="card"><span class="small mute">W kodzie <Help text="Numer wpisany w pliku programu ({v.codePath ?? 'nie znaleziono pliku'}). To wersja, którą będzie miało następne wydanie." /></span><b>{v.code ?? '—'}</b>{#if v.build}<span class="small mute">build {v.build}</span>{/if}</div>
+			<div class="card"><span class="small mute">W README <Help text="Wersja podana wprost w opisie repo na GitHubie. Wiele repo jej nie podaje i to jest w porządku." /></span><b>{v.readme ?? '—'}</b></div>
+			<div class="card"><span class="small mute">Najnowszy tag <Help text="Tag to etykieta z numerem wersji przypięta do konkretnej zmiany. Wysłanie tagu zwykle uruchamia budowanie wydania." /></span><b>{v.tag ?? '—'}</b></div>
+			<div class="card"><span class="small mute">Najnowsze wydanie <Help text="Wydanie (release) to strona z plikami do pobrania dla ludzi." /></span><b>{v.release ?? '—'}</b></div>
+		</div>
+		{#each r.versionIssues as i}<div class="gap"><Verdict v={{ level: i.level, title: i.level === 'warn' ? 'Numery się nie zgadzają' : 'Dobrze wiedzieć', text: i.text }} compact /></div>{/each}
+		{#if r.ahead > 0 || v.code}
+			<div class="card next">
+				<p><b>Następna wersja: v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA, np. 0.4.4. Poprawki podnoszą ostatnią cyfrę, nowe funkcje środkową, a duże zmiany psujące zgodność pierwszą (przed wersją 1.0 środkową)." /></p>
+				<p class="small mute">{r.next.why}</p>
+			</div>
+		{/if}
+	</section>
+
+	<section class="section">
+		<header><h2>Co nowego od ostatniego wydania ({r.ahead})</h2><Help text="Zmiany w kodzie, które jeszcze nie trafiły do ludzi. Pojawią się w następnej wersji." /></header>
+		{#if !r.unreleased.length}
+			<p class="mute">Nic. Wszystko, co jest w kodzie, zostało już wydane.</p>
+		{:else}
+			<ul class="list">
+				{#each r.unreleased as c}
+					<li><span class="who" title={c.byClaude ? 'Zmianę zrobił Claude' : 'Zmianę zrobił człowiek'}>{c.byClaude ? '🤖' : '👤'}</span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="mute small">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>
+				{/each}
+			</ul>
+			{#if r.compareUrl}<a class="small" href={r.compareUrl} target="_blank" rel="noopener">Pełne porównanie na GitHubie</a>{/if}
+		{/if}
+	</section>
+
+	{#if r.release}
+		<section class="section">
+			<header><h2>Najnowsze wydanie</h2></header>
+			<Release rel={r.release} {adv} />
+			<p class="small"><a href="/wydania?repo={encodeURIComponent(r.full_name)}">Wszystkie wydania i porównanie wersji</a></p>
+		</section>
+	{/if}
+
+	<section class="section two">
+		<div>
+			<header><h2>Otwarte pull requesty ({r.pulls.length})</h2><Help text="Pull request (PR) to propozycja zmian, która czeka na sprawdzenie przed dodaniem do kodu. Zero to normalny stan, bo zmiany zwykle idą prosto do kodu." /></header>
+			{#if !r.pulls.length}<p class="mute">Brak. Nic nie czeka na sprawdzenie.</p>{/if}
+			<ul class="list">{#each r.pulls as p}<li><a href={p.url} target="_blank" rel="noopener">#{p.number} {p.title}</a><span class="mute small">{p.draft ? 'szkic · ' : ''}{p.author} · otwarty {ago(p.created)}{p.labels.length ? ' · ' + p.labels.join(', ') : ''}</span></li>{/each}</ul>
+		</div>
+		<div>
+			<header><h2>Zgłoszenia ({r.issues.length})</h2><Help text="Issue (zgłoszenie) to zapisany problem albo pomysł. Nie blokuje programu, to lista rzeczy do zrobienia." /></header>
+			{#if !r.issues.length}<p class="mute">Brak otwartych zgłoszeń.</p>{/if}
+			<ul class="list">{#each r.issues as i}<li><a href={i.url} target="_blank" rel="noopener">#{i.number} {i.title}</a><span class="mute small">{i.author} · {ago(i.created)}{i.labels.length ? ' · ' + i.labels.join(', ') : ''}</span></li>{/each}</ul>
+		</div>
+	</section>
+
+	{#if adv && r.errors?.length}
+		<section class="section"><h2>Problemy z pobraniem danych</h2><ul class="small err">{#each r.errors as e}<li>{e}</li>{/each}</ul></section>
+	{/if}
+{/if}
+
+<style>
+	.head { display: flex; gap: 16px; align-items: flex-start; margin-top: 26px; }
+	.ico { color: var(--gold); padding-top: 6px; }
+	.wfs { display: grid; gap: 12px; margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+	.wf { display: flex; flex-direction: column; gap: 8px; }
+	.strip { display: flex; gap: 3px; flex-wrap: wrap; }
+	.strip a { width: 12px; height: 22px; border-radius: 3px; background: var(--c); display: block; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	.jobs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+	.vers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+	.vers .card { display: flex; flex-direction: column; padding: 12px 14px; }
+	.vers b { font-size: 24px; }
+	.gap { margin-top: 10px; }
+	.next { margin-top: 12px; border-color: var(--gold); }
+	.list { list-style: none; padding: 0; margin: 0; }
+	.list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+	.list a { color: var(--ink); text-decoration: none; flex: 1 1 260px; }
+	.list a:hover { color: var(--gold2); }
+	.two { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+	.two header { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+</style>

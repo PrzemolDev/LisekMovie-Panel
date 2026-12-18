@@ -1,0 +1,359 @@
+// Pure functions that turn raw GitHub data into plain-language verdicts.
+// No network or database here, so everything is unit-tested in tests/analyze.test.js.
+
+/** @typedef {'ok'|'warn'|'bad'|'run'|'info'} Level */
+
+/**
+ * Status of one run or job: what happened, in our own words.
+ * - ok: passed
+ * - bad: really failed (tests or build broke)
+ * - run: running now
+ * - queued: waiting for a GitHub machine
+ * - cancelled: stopped (by a person, by GitHub, or replaced by a newer run)
+ * - skipped: not needed this time
+ * @param {{status?: string|null, conclusion?: string|null}} x
+ */
+export function state(x) {
+	if (x.status === 'queued' || x.status === 'waiting' || x.status === 'pending' || x.status === 'requested') return 'queued';
+	if (x.status && x.status !== 'completed') return 'run';
+	switch (x.conclusion) {
+		case 'success':
+			return 'ok';
+		case 'failure':
+		case 'timed_out':
+		case 'startup_failure':
+			return 'bad';
+		case 'action_required':
+			return 'bad';
+		case 'skipped':
+		case 'neutral':
+			return 'skipped';
+		case 'cancelled':
+		case 'stale':
+			return 'cancelled';
+		default:
+			return 'skipped';
+	}
+}
+
+/**
+ * Why a run was cancelled. Real failures and cancellations look alike on GitHub,
+ * but for a non-programmer only one of them means "the program is broken".
+ * @param {any} run mapped run
+ * @param {any[]} sameWorkflowRuns all runs of this workflow, newest first
+ * @param {any[]|null} jobs mapped jobs of this run, if loaded
+ * @returns {{cause: 'superseded'|'github'|'manual'|'unknown', text: string}}
+ */
+export function cancelCause(run, sameWorkflowRuns, jobs) {
+	const newer = sameWorkflowRuns.find(
+		(r) => r.id !== run.id && r.branch === run.branch && new Date(r.created) > new Date(run.created)
+	);
+	if (newer && minutesBetween(run.created, newer.created) < 120) {
+		return {
+			cause: 'superseded',
+			text: 'Zastąpione nowszym uruchomieniem: w międzyczasie przyszła nowa zmiana, więc GitHub przerwał stare testy i zaczął od nowa. To normalne i nie jest błędem.'
+		};
+	}
+	if (jobs) {
+		const cancelled = jobs.filter((j) => state(j) === 'cancelled');
+		// A job GitHub could not give a machine to never runs a single step.
+		const neverStarted = cancelled.filter((j) => !j.stepsDone && (!j.runner || j.queuedMinutes >= 10));
+		if (neverStarted.length && neverStarted.length === cancelled.length) {
+			const names = neverStarted.map((j) => j.name).join(', ');
+			const mac = /mac|arm|aarch64/i.test(names);
+			return {
+				cause: 'github',
+				text:
+					`GitHub nie przydzielił wolnej maszyny${mac ? ' (najczęściej macOS ARM)' : ''} dla: ${names}. ` +
+					'Te joby nawet nie wystartowały. To NIE jest błąd w programie, tylko brak miejsca po stronie GitHuba.'
+			};
+		}
+	}
+	return {
+		cause: jobs ? 'manual' : 'unknown',
+		text: 'Ktoś zatrzymał ten przebieg ręcznie albo przekroczył on limit czasu. Program raczej nie jest zepsuty.'
+	};
+}
+
+/** @param {string} a @param {string} b */
+export function minutesBetween(a, b) {
+	return Math.abs(new Date(b).getTime() - new Date(a).getTime()) / 60000;
+}
+
+// Plain-language meaning of a failed step, so a red cross explains itself.
+const STEP_HELP = [
+	[/clippy/i, 'Clippy to automatyczny „recenzent” kodu Rust. Znalazł w kodzie coś do poprawy. Program zwykle działa, ale przed wydaniem trzeba to poprawić.', 'code'],
+	[/\bfmt\b|format/i, 'Sprawdzanie wyglądu kodu (wcięcia, odstępy). Program działa, to kosmetyka, łatwa do poprawy.', 'code'],
+	[/lint|swiftlint|ktlint|detekt/i, 'Automatyczny recenzent kodu znalazł problem do poprawy.', 'code'],
+	[/test/i, 'Automatyczne testy sprawdzają, czy funkcje działają jak trzeba. Któryś nie przeszedł, więc to może być prawdziwy błąd w programie.', 'code'],
+	[/fetch|download|checkout|set ?up|install|cache|toolchain|dependenc|mirror/i, 'Nie udało się pobrać narzędzi albo bibliotek. Zwykle to chwilowy problem po stronie GitHuba albo sieci, a nie błąd w kodzie.', 'retry'],
+	[/package|dmg|msi|appimage|\bdeb\b|ipa|apk|sign|bundle/i, 'Program się zbudował, ale nie udało się go spakować w plik do instalacji.', 'code'],
+	[/upload|release|publish|notes|artifact/i, 'Nie udało się wysłać plików albo opublikować wydania na GitHubie.', 'retry'],
+	[/build|compile|assemble|xcode|cargo|gradle|vite|npm/i, 'Program się nie skompilował, czyli kod w tej wersji się nie buduje.', 'code']
+];
+
+/**
+ * @param {string} jobName @param {string|undefined} stepName
+ * @returns {{text: string, fix: 'retry'|'code'}}
+ */
+export function explainFailure(jobName, stepName) {
+	const hit = STEP_HELP.find(([re]) => /** @type {RegExp} */ (re).test(stepName || '')) || STEP_HELP.find(([re]) => /** @type {RegExp} */ (re).test(jobName || ''));
+	if (!hit) return { text: 'Ten krok się nie udał. Szczegóły są w logu na GitHubie.', fix: 'code' };
+	return { text: /** @type {string} */ (hit[1]), fix: /** @type {'retry'|'code'} */ (hit[2]) };
+}
+
+export const FIX_TEXT = {
+	retry: 'Co dalej: kliknij „Uruchom ponownie nieudane”. Jeśli znowu się nie uda, pokaż to Claude’owi albo programiście.',
+	code: 'Co dalej: pokaż to Claude’owi albo programiście (np. „napraw CI w REPO”). Do czasu naprawy lepiej nie wydawać nowej wersji.'
+};
+
+// ---------- versions ----------
+
+/** Parse "v1.2.3-beta.1" into comparable parts. @param {string|null|undefined} v */
+export function parseVersion(v) {
+	const m = String(v ?? '').trim().match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+]?([0-9A-Za-z.-]+))?$/);
+	if (!m) return null;
+	return { major: +m[1], minor: +(m[2] ?? 0), patch: +(m[3] ?? 0), pre: m[4] && !/^\d+$/.test(m[4]) ? m[4] : '' };
+}
+
+/** Semver-ish compare: 1 if a > b, -1 if a < b, 0 if equal. A pre-release is lower than the release. */
+export function compareVersions(/** @type {string} */ a, /** @type {string} */ b) {
+	const x = parseVersion(a), y = parseVersion(b);
+	if (!x || !y) return String(a).localeCompare(String(b));
+	for (const k of /** @type {const} */ (['major', 'minor', 'patch'])) if (x[k] !== y[k]) return x[k] > y[k] ? 1 : -1;
+	if (x.pre === y.pre) return 0;
+	if (!x.pre) return 1;
+	if (!y.pre) return -1;
+	return x.pre.localeCompare(y.pre, 'en', { numeric: true });
+}
+
+/** Read a version number out of a file, by file name. @param {string} text @param {string} path */
+export function extractVersion(text, path) {
+	const f = path.split('/').pop() || '';
+	/** @type {string|null} */ let v = null;
+	/** @type {string|null} */ let build = null;
+	/** @type {RegExpMatchArray|null} */ let m;
+	if (f === 'Cargo.toml' || f === 'pyproject.toml') {
+		// Prefer [workspace.package] / [package] version.
+		m = text.match(/^\s*version\s*=\s*"([^"]+)"/m);
+		v = m && m[1];
+	} else if (/\.gradle(\.kts)?$/.test(f)) {
+		m = text.match(/versionName\s*=?\s*"([^"]+)"/);
+		v = m && m[1];
+		m = text.match(/versionCode\s*=?\s*(\d+)/);
+		build = m && m[1];
+	} else if (f === 'project.yml') {
+		m = text.match(/MARKETING_VERSION:\s*"?([\w.\-]+)/);
+		v = m && m[1];
+		m = text.match(/CURRENT_PROJECT_VERSION:\s*"?(\d+)/);
+		build = m && m[1];
+	} else if (f === 'package.json') {
+		try {
+			v = JSON.parse(text).version ?? null;
+		} catch {
+			v = null;
+		}
+	} else {
+		m = text.match(/\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?/);
+		v = m && m[0];
+	}
+	return v ? { version: v, build, path } : null;
+}
+
+/**
+ * The version a README talks about, e.g. "Version 0.4.4", "wersja 0.4.4" or a version badge.
+ * Returns null when the README doesn't name one clearly.
+ * @param {string} text
+ */
+export function readmeVersion(text) {
+	// Only explicit statements count; "works from version 0.2.0 on" is history, not the current version.
+	const pats = [
+		/^[\s>*_-]*(?:current|latest|aktualna|najnowsza)\s+(?:version|wersja)[*_]*\s*[:\-–]?[*_`\s]*v?(\d+\.\d+\.\d+(?:-[\w.]+)?)/im,
+		/^[\s>*_-]*(?:version|wersja)[*_]*\s*:[*_`\s]*v?(\d+\.\d+\.\d+(?:-[\w.]+)?)/im,
+		/badge\/(?:version|release|wersja)-v?(\d+\.\d+\.\d+(?:--?[\w.]+)?)-/i
+	];
+	for (const re of pats) {
+		const m = text.match(re);
+		if (m) return m[1].replace(/--/g, '-');
+	}
+	return null;
+}
+
+/**
+ * Next version to suggest, with the reason in plain words.
+ * Semver: MAJOR.MINOR.PATCH. Before 1.0, the minor number is the "big" one.
+ * @param {string|null} last last released tag
+ * @param {string|null} code version in the code
+ * @param {string[]} messages commit messages since the last tag
+ */
+export function suggestNext(last, code, messages) {
+	if (code && (!last || compareVersions(code, last) > 0)) {
+		return { version: code.replace(/^v/, ''), why: 'Ten numer jest już wpisany w kodzie.' };
+	}
+	const p = parseVersion(last ?? '0.0.0') ?? { major: 0, minor: 0, patch: 0, pre: '' };
+	const breaking = messages.some((m) => /BREAKING|!:/.test(m));
+	const feature = messages.some((m) => /^(feat|add|new)\b|^Add |dodan/i.test(m));
+	if (breaking) {
+		if (p.major === 0) return { version: `0.${p.minor + 1}.0`, why: 'Są zmiany, które coś psują w zgodności (BREAKING), więc podnosimy środkową cyfrę (przed wersją 1.0 to „duża” zmiana).' };
+		return { version: `${p.major + 1}.0.0`, why: 'Są zmiany, które coś psują w zgodności (BREAKING), więc podnosimy pierwszą cyfrę.' };
+	}
+	if (feature) return { version: `${p.major}.${p.minor + 1}.0`, why: 'Są nowe funkcje, więc podnosimy środkową cyfrę.' };
+	return { version: `${p.major}.${p.minor}.${p.patch + 1}`, why: 'Same poprawki i drobne zmiany, więc podnosimy ostatnią cyfrę.' };
+}
+
+// ---------- repo verdict ----------
+
+/**
+ * Workflows that decide whether main is OK. Manual or one-off ones (e.g. building a library once)
+ * don't turn the whole app red, and neither does one that last ran days before the rest.
+ * @param {Record<string, any[]>} byWorkflow name -> runs on main, newest first
+ */
+export function countedWorkflows(byWorkflow) {
+	const newest = Object.values(byWorkflow).reduce((a, r) => Math.max(a, new Date(r[0].created).getTime()), 0);
+	return Object.entries(byWorkflow).filter(
+		([, runs]) => ['push', 'schedule', 'merge_group'].includes(runs[0].event) && newest - new Date(runs[0].created).getTime() < 3 * 864e5
+	);
+}
+
+/**
+ * Overall verdict for one repo's CI on its main branch.
+ * @param {Record<string, any[]>} byWorkflow
+ * @param {Record<string, any>} details workflow name -> {jobs, cancel} for the latest run, when loaded
+ * @returns {{level: Level, title: string, text: string, next: string}}
+ */
+export function ciVerdict(byWorkflow, details = {}) {
+	const counted = countedWorkflows(byWorkflow);
+	if (!counted.length) {
+		return { level: 'info', title: 'Brak testów', text: 'To repozytorium nie ma ostatnio automatycznych testów na głównej gałęzi.', next: 'Nic nie musisz robić.' };
+	}
+	const latest = counted.map(([name, runs]) => ({ name, run: runs[0], st: state(runs[0]), d: details[name] }));
+	const bad = latest.filter((x) => x.st === 'bad');
+	if (bad.length) {
+		const x = bad[0];
+		const failed = x.d?.jobs?.filter((/** @type {any} */ j) => state(j) === 'bad') ?? [];
+		const ex = failed[0] ? explainFailure(failed[0].name, failed[0].failedSteps?.[0]) : null;
+		return {
+			level: 'bad',
+			title: 'Coś się zepsuło',
+			text:
+				`Testy „${x.name}” nie przeszły po zmianie „${x.run.title}”.` +
+				(failed[0] ? ` Padło: ${failed[0].name}${failed[0].failedSteps?.[0] ? `, krok „${failed[0].failedSteps[0]}”` : ''}. ${ex?.text}` : ''),
+			next: FIX_TEXT[ex?.fix ?? 'code']
+		};
+	}
+	const running = latest.filter((x) => x.st === 'run' || x.st === 'queued');
+	if (running.length) {
+		return { level: 'run', title: 'Testy właśnie trwają', text: `Teraz sprawdzane: ${running.map((x) => x.name).join(', ')}.`, next: 'Nic nie musisz robić. Panel sam pokaże wynik.' };
+	}
+	const cancelled = latest.filter((x) => x.st === 'cancelled');
+	if (cancelled.length) {
+		const c = cancelled[0].d?.cancel;
+		return {
+			level: 'warn',
+			title: 'Uwaga, ale to nie błąd w programie',
+			text: `Ostatnie testy „${cancelled[0].name}” zostały anulowane. ${c?.text ?? ''}`.trim(),
+			next: 'Możesz kliknąć „Uruchom ponownie”, żeby spróbować jeszcze raz.'
+		};
+	}
+	return { level: 'ok', title: 'Wszystko OK', text: 'Ostatnie automatyczne testy na głównej gałęzi przeszły.', next: 'Nic nie musisz robić.' };
+}
+
+/**
+ * Compare the versions found in the code, README, newest tag and newest release.
+ * @param {{code?: string|null, readme?: string|null, tag?: string|null, release?: string|null}} v
+ * @returns {{level: Level, text: string}[]}
+ */
+export function versionIssues(v) {
+	/** @type {{level: Level, text: string}[]} */
+	const out = [];
+	const norm = (/** @type {string|null|undefined} */ x) => (x ? x.replace(/^v/, '') : null);
+	const code = norm(v.code), readme = norm(v.readme), tag = norm(v.tag), rel = norm(v.release);
+	if (tag && rel && tag !== rel && compareVersions(tag, rel) > 0) {
+		out.push({ level: 'warn', text: `Jest tag v${tag}, ale najnowsze wydanie to v${rel}. Wydanie dla v${tag} albo się jeszcze buduje, albo budowanie się nie udało.` });
+	}
+	const published = rel ?? tag;
+	if (code && published && compareVersions(code, published) < 0) {
+		out.push({ level: 'warn', text: `W kodzie jest wersja ${code}, niższa niż wydana v${published}. Ktoś mógł zapomnieć podbić numer w kodzie.` });
+	}
+	if (code && published && compareVersions(code, published) > 0) {
+		out.push({ level: 'info', text: `W kodzie jest już wersja ${code}, a wydana to v${published}. Nowa wersja jest przygotowana i czeka na wydanie.` });
+	}
+	if (readme && (published || code) && readme !== published && readme !== code) {
+		out.push({ level: 'warn', text: `README podaje wersję ${readme}, a ${published ? `wydana jest v${published}` : `w kodzie jest ${code}`}. Opis na stronie repo jest nieaktualny.` });
+	}
+	return out;
+}
+
+/** @param {string|null|undefined} iso */
+export function daysSince(iso, now = Date.now()) {
+	return iso ? Math.floor((now - new Date(iso).getTime()) / 864e5) : null;
+}
+
+/**
+ * Everything that needs attention across all repos, worst first, in plain words.
+ * @param {any[]} repos analysed repo states
+ * @param {typeof import('./defaults.js').DEFAULT_SETTINGS} settings
+ */
+export function attention(repos, settings, now = Date.now()) {
+	/** @type {{level: Level, repo: string, label: string, title: string, text: string, next: string}[]} */
+	const items = [];
+	for (const r of repos) {
+		const add = (/** @type {Level} */ level, /** @type {string} */ title, /** @type {string} */ text, /** @type {string} */ next) =>
+			items.push({ level, repo: r.full_name, label: r.label, title, text, next });
+		if (r.error) {
+			add('warn', 'Panel nie widzi tego repozytorium', r.error, 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.');
+			continue;
+		}
+		if (r.ci.level === 'bad' || r.ci.level === 'warn') add(r.ci.level, r.ci.title, r.ci.text, r.ci.next);
+		for (const v of r.versionIssues) if (v.level === 'warn') add('warn', 'Numery wersji się nie zgadzają', v.text, 'Pokaż to Claude’owi albo programiście, żeby poprawił numer.');
+		const days = daysSince(r.release?.date, now);
+		if (r.ahead >= settings.releaseHintCommits || (r.ahead > 0 && days != null && days >= settings.releaseHintDays)) {
+			add('info', 'Może pora na nowe wydanie', `${r.ahead} ${plural(r.ahead, 'zmiana czeka', 'zmiany czekają', 'zmian czeka')} na wydanie${days != null ? `, ostatnie wydanie było ${days} ${plural(days, 'dzień', 'dni', 'dni')} temu` : ''}.`, `Zobacz „Wydania”: proponowana wersja v${r.next.version}.`);
+		}
+		const drafts = (r.releases ?? []).filter((/** @type {any} */ x) => x.draft);
+		if (drafts.length) add('info', 'Niewysłany szkic wydania', `Szkic ${drafts[0].tag} czeka na opublikowanie.`, 'Opublikuj go na GitHubie albo usuń, jeśli nie jest potrzebny.');
+		if (r.kind !== 'plugin' && !(r.releases ?? []).length && !r.tags?.length) add('info', 'Brak wydań', 'To repozytorium nie ma jeszcze żadnego wydania ani tagu, więc nie ma gotowych plików do pobrania.', 'Gdy kod będzie gotowy, warto wydać pierwszą wersję.');
+		const idle = daysSince(r.info?.pushed, now);
+		if (idle != null && idle >= settings.dormantDays) add('info', 'Uśpione repozytorium', `Nikt nic tu nie zmieniał od ${idle} dni.`, 'To nic złego, jeśli ten element po prostu działa. Tylko przypomnienie.');
+	}
+	// Many repos failing the same way (e.g. no access) become one item, not a wall of cards.
+	const merged = [];
+	/** @type {Map<string, any>} */
+	const seen = new Map();
+	for (const it of items) {
+		const key = it.title === 'Panel nie widzi tego repozytorium' || it.title === 'Uśpione repozytorium' ? it.title + '|' + it.text.replace(/\d+/g, '#') : null;
+		const prev = key && seen.get(key);
+		if (prev) {
+			prev.labels.push(it.label);
+			prev.label = `${prev.labels.length} repozytoriów`;
+			prev.repo = '';
+			continue;
+		}
+		const copy = { ...it, labels: [it.label] };
+		if (key) seen.set(key, copy);
+		merged.push(copy);
+	}
+	for (const m of merged) if (m.labels.length > 1) m.text = `${m.labels.join(', ')}. ${m.title === 'Uśpione repozytorium' ? 'Nikt nic tam nie zmieniał od dłuższego czasu.' : m.text}`;
+	const order = { bad: 0, warn: 1, run: 2, info: 3, ok: 4 };
+	return merged.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+/** Polish plural: 1 zmiana, 2 zmiany, 5 zmian. */
+export function plural(/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ few, /** @type {string} */ many) {
+	if (n === 1) return one;
+	const d = n % 10, h = n % 100;
+	return d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+}
+
+/**
+ * One-line project summary for the top of the page.
+ * @param {ReturnType<typeof attention>} items
+ */
+export function summary(items) {
+	const bad = items.filter((i) => i.level === 'bad').length;
+	const warn = items.filter((i) => i.level === 'warn').length;
+	const n = bad + warn;
+	if (bad) return { level: /** @type {Level} */ ('bad'), title: `Stan projektu: ${n} ${plural(n, 'rzecz wymaga', 'rzeczy wymagają', 'rzeczy wymaga')} uwagi`, text: 'Coś się zepsuło. Poniżej lista prostymi słowami, co i co z tym zrobić.' };
+	if (warn) return { level: /** @type {Level} */ ('warn'), title: `Stan projektu: ${n} ${plural(n, 'rzecz wymaga', 'rzeczy wymagają', 'rzeczy wymaga')} uwagi`, text: 'Nic nie jest zepsute, ale warto rzucić okiem.' };
+	return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Wszystkie testy przeszły i nic nie wymaga uwagi. Nic nie musisz robić.' };
+}

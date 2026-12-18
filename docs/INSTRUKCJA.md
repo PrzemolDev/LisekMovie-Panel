@@ -1,0 +1,76 @@
+# LisekMovie Panel: jak uruchomić (krok po kroku)
+
+Ta instrukcja jest dla osoby, która nie programuje. Zajmie ok. 15 minut za pierwszym razem, potem wystarczy dwuklik.
+
+Panel na twoim komputerze działa **tylko dla ciebie**: otwiera się pod adresem `http://localhost:3000` i nie jest widoczny dla innych komputerów w sieci.
+
+## 1. Zainstaluj Node.js (raz)
+
+Node.js to program, który uruchamia panel.
+
+1. Wejdź na https://nodejs.org.
+2. Kliknij duży przycisk z napisem **LTS** (wersja zalecana) i pobierz instalator dla Windows.
+3. Uruchom pobrany plik i klikaj **Next** aż do **Finish**. Niczego nie zmieniaj.
+
+## 2. Pobierz panel (raz)
+
+1. Wejdź na https://github.com/PrzemolDev/LisekMovie-Panel (musisz być zalogowany na GitHubie).
+2. Kliknij zielony przycisk **Code**, potem **Download ZIP**.
+3. Rozpakuj ZIP, np. do `D:\Claude\LisekMovie\LisekMovie-Panel`.
+
+Jeśli masz już ten folder jako klon git, zamiast tego otwórz w nim PowerShell i wpisz `git pull`.
+
+## 3. Zrób token GitHuba (raz, ok. 2 minuty)
+
+Token to „hasło dla programów”. Panel używa go tylko do **czytania** danych z GitHuba. Bez tokena panel też działa, ale GitHub pozwala wtedy tylko na 60 pytań na godzinę.
+
+1. Otwórz https://github.com/settings/personal-access-tokens/new.
+2. **Token name**: `LisekMovie Panel`.
+3. **Expiration**: krótko, np. **90 dni**. Gdy wygaśnie, zrobisz nowy tak samo.
+4. **Resource owner**: `LisekMovieApp`.
+5. **Repository access**: *Only select repositories* i zaznacz repozytoria LisekMovie (albo *Public repositories*).
+6. **Permissions → Repository permissions**: ustaw **Read-only** przy: *Actions*, *Contents*, *Issues*, *Pull requests*. (*Metadata* zaznaczy się samo.) Nic więcej.
+7. Kliknij **Generate token** i skopiuj go (zaczyna się od `github_pat_`).
+
+Tokena nikomu nie pokazuj i nie wklejaj do czatu.
+
+## 4. Pierwsze uruchomienie
+
+1. W folderze panelu kliknij dwa razy **`start-panel.bat`**.
+2. Otworzy się czarne okno. Za pierwszym razem panel pobierze biblioteki i się zbuduje (1–2 minuty).
+3. W folderze pojawi się plik **`.env`**. Otwórz go Notatnikiem, w linii `GITHUB_TOKEN=` wklej token za znakiem `=` (bez spacji), zapisz.
+4. Zamknij czarne okno i jeszcze raz kliknij dwa razy `start-panel.bat`.
+5. Przeglądarka otworzy panel sama. Jeśli nie, wpisz w niej `http://localhost:3000`.
+
+## 5. Załóż konto (raz)
+
+Panel nie ma domyślnego hasła. Kreator poprowadzi cię przez 3 kroki:
+
+1. **Kod pierwszego uruchomienia**: znajdziesz go w czarnym oknie (ramka z `=====`) albo w pliku `data\KOD-PIERWSZEGO-URUCHOMIENIA.txt`. Dzięki niemu nikt inny nie założy konta przed tobą. Potem wpisz nazwę i hasło (min. 12 znaków; najłatwiej 3–4 przypadkowe słowa).
+2. **Telefon (2FA)**: zainstaluj na telefonie aplikację z kodami (Google Authenticator, Microsoft Authenticator albo Aegis), zeskanuj kod QR i wpisz 6 cyfr.
+3. **Kody odzyskiwania**: zapisz je (wydrukuj albo w menedżerze haseł). Każdy działa raz, gdy zgubisz telefon.
+
+## 6. Na co dzień
+
+- Uruchom: dwuklik na `start-panel.bat`. Wyłącz: zamknij czarne okno.
+- Logowanie: nazwa, hasło i 6 cyfr z telefonu. Sesja trwa 7 dni.
+- Na górze strony jest jedno zdanie: **„Stan projektu: wszystko działa”** albo **„… rzeczy wymaga uwagi”** z listą prostymi słowami.
+- ✅ = wszystko OK, ⚠️ = uwaga, ale to nie błąd w programie, ❌ = coś się zepsuło. Przy każdej rzeczy jest podpowiedź „co dalej”.
+- Znaczek **?** przy każdym pojęciu: najedź myszką albo dotknij, żeby zobaczyć wyjaśnienie. Pełny słowniczek jest w zakładce **Pomoc**.
+- **Prosty / Zaawansowany** (prawy górny róg): prosty pokazuje najważniejsze rzeczy, zaawansowany także szczegóły techniczne.
+- Strona odświeża się sama. Czas ostatniej aktualizacji widać pod menu.
+
+## Gdy coś nie działa
+
+| Co widzisz | Co zrobić |
+| --- | --- |
+| „Potrzebny jest Node.js 22.13 albo nowszy” | Zainstaluj Node.js LTS (punkt 1) i uruchom ponownie. |
+| Czarne okno od razu się zamyka | Uruchom PowerShell w folderze panelu i wpisz `node scripts\panel.mjs`, zobaczysz komunikat. |
+| „Brak tokena GitHuba” na górze strony | Uzupełnij `GITHUB_TOKEN` w pliku `.env` (punkt 3–4). |
+| „Panel nie widzi tego repozytorium” | Token nie ma dostępu do tego repo albo nazwa jest zła (Ustawienia → Repozytoria). |
+| Zapomniałem hasła | Zamknij panel, usuń plik `data\panel.db` i uruchom ponownie: kreator założy nowe konto (lista repo i ustawienia wrócą do domyślnych). |
+| Zgubiłem telefon | Zaloguj się kodem odzyskiwania zamiast 6 cyfr. |
+
+## Kopia zapasowa
+
+Wszystko, co panel pamięta (konto, ustawienia, dziennik), jest w pliku `data\panel.db`. Żeby zrobić kopię na komputerze, wpisz w PowerShell w folderze panelu: `node scripts\backup.mjs` (kopie trafią do folderu `backups`). Na serwerze VPS kopia robi się sama codziennie, zob. [WDROZENIE-VPS.md](WDROZENIE-VPS.md).

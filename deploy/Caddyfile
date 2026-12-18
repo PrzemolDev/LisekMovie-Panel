@@ -1,0 +1,9 @@
+# HTTPS in front of the panel. Plain HTTP only redirects to HTTPS.
+{$PANEL_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy panel:3000
+}

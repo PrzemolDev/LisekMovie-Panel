@@ -1,0 +1,51 @@
+# LisekMovie Panel on a VPS, only behind HTTPS.
+#   1. Point a domain (e.g. panel.example.com) at the server.
+#   2. cp .env.example .env, fill GITHUB_TOKEN and PANEL_DOMAIN.
+#   3. docker compose up -d
+# Caddy gets the HTTPS certificate by itself. The panel port is never exposed to the internet.
+services:
+  panel:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ORIGIN: https://${PANEL_DOMAIN:?set PANEL_DOMAIN in .env}
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: "1"
+    volumes:
+      - panel-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - panel
+
+  # Daily copy of the database, last 14 days kept, in the "panel-backups" volume.
+  backup:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+    command: ["node", "--disable-warning=ExperimentalWarning", "scripts/backup.mjs", "--every", "86400", "--keep", "14"]
+    volumes:
+      - panel-data:/data
+      - panel-backups:/backups
+    depends_on:
+      - panel
+
+volumes:
+  panel-data:
+  panel-backups:
+  caddy-data:
