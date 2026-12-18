@@ -58,6 +58,9 @@ export function openDb(file) {
 	const db = new DatabaseSync(file);
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 	db.exec(SCHEMA);
+	// Columns added after the first release: add them to older databases.
+	const cols = /** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
+	if (!cols.includes('github_id')) db.exec('ALTER TABLE users ADD COLUMN github_id INTEGER; ALTER TABLE users ADD COLUMN github_login TEXT;');
 	return db;
 }
 

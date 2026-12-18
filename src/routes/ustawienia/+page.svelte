@@ -172,7 +172,7 @@
 </section>
 
 <section class="section">
-	<header><h2>Konto</h2></header>
+	<header id="konto"><h2>Konto</h2></header>
 	<div class="grid">
 		<form method="POST" action="?/password" use:enhance class="card">
 			<h3>Zmień hasło</h3>
@@ -191,6 +191,19 @@
 			{#if form?.codes}<p class="ok">Nowe kody (zapisz je teraz, stare już nie działają):</p><ol class="codes">{#each form.codes as c}<li><code>{c}</code></li>{/each}</ol>{/if}
 			<button>Wygeneruj nowe kody</button>
 		</form>
+		<div class="card">
+			<h3>Logowanie przez GitHub <Help text="Zamiast hasła i kodu z telefonu możesz logować się kontem GitHub (GitHub ma własne 2FA). Działa tylko konto, które tu połączysz. Wymaga aplikacji OAuth założonej na GitHubie (zobacz instrukcję)." /></h3>
+			{#if data.ghMessage}<p class="ok" role="status">{data.ghMessage}</p>{/if}
+			{#if !data.github.enabled}
+				<p class="small mute">Wyłączone. Żeby włączyć, ustaw GITHUB_OAUTH_CLIENT_ID i GITHUB_OAUTH_CLIENT_SECRET w pliku .env (instrukcja, część „Logowanie przez GitHub”).</p>
+			{:else if data.github.login}
+				<p>Połączone z kontem <b>{data.github.login}</b>.</p>
+				<form method="POST" action="?/ghUnlink" use:enhance><button>Odłącz</button></form>
+			{:else}
+				<p class="small">Twoje konto panelu nie jest jeszcze połączone z GitHubem.</p>
+				<a class="btn" href="/login/github?link=1" data-sveltekit-reload>Połącz z GitHubem</a>
+			{/if}
+		</div>
 	</div>
 </section>
 

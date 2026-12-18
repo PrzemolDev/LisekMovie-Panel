@@ -2,12 +2,13 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
+import { oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
 import { hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
 
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
-export function load({ locals }) {
+export function load({ locals, url }) {
 	const { db, gh, actionsEnabled } = app();
 	return {
 		repos: db.prepare('SELECT * FROM repos ORDER BY pinned DESC, sort, label').all(),
@@ -16,6 +17,8 @@ export function load({ locals }) {
 		token: { present: gh.hasToken, rate: { ...gh.rate } },
 		actionsEnabled,
 		writeToken: !!app().writeToken,
+		github: { enabled: !!oauthConfig(), login: /** @type {any} */ (db.prepare('SELECT github_login FROM users WHERE id = ?').get(locals.user?.id ?? -1))?.github_login ?? null },
+		ghMessage: url.searchParams.get('gh')?.slice(0, 300) ?? null,
 		update: app().updater.get(),
 		notify: (() => {
 			const n = notifySettings(db);
@@ -150,5 +153,12 @@ export const actions = {
 		const errors = await app().notifier.test(locals.user?.name ?? '?');
 		const bad = Object.entries(errors);
 		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
+	},
+	ghUnlink: async ({ locals }) => {
+		const { db } = app();
+		const row = /** @type {any} */ (db.prepare('SELECT github_login FROM users WHERE id = ?').get(locals.user?.id ?? -1));
+		db.prepare('UPDATE users SET github_id = NULL, github_login = NULL WHERE id = ?').run(locals.user?.id ?? -1);
+		audit(db, locals.user?.name ?? '?', 'odłączono konto GitHub', row?.github_login ?? '', 'ok');
+		return {};
 	},
 };

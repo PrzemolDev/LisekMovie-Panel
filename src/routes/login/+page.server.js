@@ -2,15 +2,16 @@ import { fail, redirect } from '@sveltejs/kit';
 import { app, hasUsers } from '#lib/server/app.js';
 import { SESSION_COOKIE, checkTotp, cookieOptions, createSession, hashPassword, hashRecovery, verifyPassword } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
+import { oauthConfig } from '#lib/server/oauth.js';
 
 // Used when the user name doesn't exist, so a wrong name takes as long as a wrong password.
 /** @type {Promise<string>|null} */
 let dummy = null;
 
-export function load({ locals }) {
+export function load({ locals, url }) {
 	if (locals.user) redirect(303, '/');
 	if (!hasUsers(app().db)) redirect(303, '/setup');
-	return {};
+	return { github: !!oauthConfig(), ghMessage: url.searchParams.get('gh')?.slice(0, 300) ?? null };
 }
 
 /** Only follow redirects inside the panel. @param {string|null} next */

@@ -93,6 +93,18 @@ Panel może sam napisać, gdy testy przestaną przechodzić, znowu zaczną dzia�
 
 Adresy webhooków działają jak hasła: kto je zna, może pisać na Twój kanał. Panel trzyma je tylko u siebie i nigdy nie pokazuje ich w całości.
 
+## Logowanie przez GitHub (opcjonalnie)
+
+Zamiast hasła i kodu z telefonu możesz logować się przyciskiem „Zaloguj przez GitHub”. GitHub ma własne zabezpieczenie 2FA. Hasło do panelu dalej działa.
+
+1. Wejdź na https://github.com/settings/developers → **OAuth Apps** → **New OAuth App**.
+2. **Application name**: `LisekMovie Panel`. **Homepage URL**: `http://localhost:3000` (albo adres panelu na serwerze). **Authorization callback URL**: `http://localhost:3000/login/github/callback` (na serwerze `https://twoja-domena/login/github/callback`).
+3. Kliknij **Register application**, potem **Generate a new client secret**.
+4. W pliku `.env` dopisz `GITHUB_OAUTH_CLIENT_ID=` (Client ID) i `GITHUB_OAUTH_CLIENT_SECRET=` (sekret). Uruchom panel ponownie.
+5. Zaloguj się jak zwykle, wejdź w **Ustawienia → Konto → Połącz z GitHubem** i zatwierdź na GitHubie.
+
+Od tej pory na ekranie logowania jest przycisk „Zaloguj przez GitHub”. Wejdzie tylko konto GitHub, które połączyłeś; każde inne zostanie odrzucone i zapisane w dzienniku.
+
 ## Aktualizacja
 
 - **Panel z Gita** (punkt 2): przy każdym uruchomieniu `start-panel.bat` panel sam sprawdza, czy jest nowsza wersja, pobiera ją i buduje. W trakcie pracy co kilka godzin też sprawdza; gdy coś znajdzie, na górze strony pojawi się „Nowa wersja panelu”. Wtedy wejdź w **Ustawienia → Aktualizacja panelu** i kliknij **Zaktualizuj i uruchom ponownie**. Strona odświeży się sama po 1–2 minutach. Konto, ustawienia i dziennik zostają.
