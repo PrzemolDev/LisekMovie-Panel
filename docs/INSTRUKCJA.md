@@ -86,6 +86,8 @@ Jeśli po kliknięciu przycisku panel napisze „GitHub odmówił”, sprawdź w
 - Repozytoria, w których chcesz klikać, są na liście **Only select repositories** (albo wybrane **All repositories**).
 - Organizacja może wymagać zatwierdzenia tokena. Wtedy jego właściciel zatwierdza go w ustawieniach organizacji (**Personal access tokens → Pending requests**).
 
+Jeśli w **Resource owner** widzisz tylko swoje konto, organizacja ma wyłączone tokeny fine-grained. Wtedy albo właściciel organizacji je włącza (ustawienia organizacji → **Personal access tokens** → **Allow access via fine-grained personal access tokens**), albo robisz token klasyczny: https://github.com/settings/tokens/new?scopes=repo,workflow (zaznaczone tylko **repo** i **workflow**, krótki termin ważności). Token klasyczny ma zapis do wszystkich Twoich repo, więc trzymaj go tylko w `.env`.
+
 Panel pokazuje też dokładną odpowiedź GitHuba w nawiasie, co ułatwia znalezienie przyczyny.
 
 Przyciski pojawią się na stronie każdego uruchomienia testów (Testy → kliknij nazwę) i na stronie aplikacji („Uruchom ręcznie”). Każdy przycisk najpierw pyta „na pewno?”, a wszystko trafia do **Ustawienia → Dziennik zdarzeń**. Żeby wyłączyć akcje, ustaw `PANEL_ACTIONS=0`.
