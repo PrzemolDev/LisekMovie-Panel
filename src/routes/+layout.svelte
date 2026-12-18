@@ -14,7 +14,7 @@
 		['/ci', 'Testy (CI)'],
 		['/wydania', 'Wersje i wydania'],
 		['/aktywnosc', 'Aktywność'],
-		['/zgodnosc', 'Zgodność'],
+		['/zgodnosc', 'Serwer'],
 		['/zdrowie', 'Zdrowie'],
 		['/pomoc', 'Pomoc'],
 		['/ustawienia', 'Ustawienia']
