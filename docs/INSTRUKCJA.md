@@ -29,7 +29,7 @@ Token to „hasło dla programów”. Panel używa go tylko do **czytania** dany
 3. **Expiration**: krótko, np. **90 dni**. Gdy wygaśnie, zrobisz nowy tak samo.
 4. **Resource owner**: `LisekMovieApp`.
 5. **Repository access**: *Only select repositories* i zaznacz repozytoria LisekMovie (albo *Public repositories*).
-6. **Permissions → Repository permissions**: ustaw **Read-only** przy: *Actions*, *Contents*, *Issues*, *Pull requests*. (*Metadata* zaznaczy się samo.) Nic więcej.
+6. **Permissions**: kliknij **Add permissions** i w wyszukiwarce wpisuj po kolei nazwy (nie słowo „Repository”): `Actions`, `Contents`, `Issues`, `Pull requests`. Zaznacz każde z nich. Potem zamknij listę i w tabelce przy każdym ustaw **Read-only**. (*Metadata* pojawi się sama.) Nic więcej, nigdy „Read and write”.
 7. Kliknij **Generate token** i skopiuj go (zaczyna się od `github_pat_`).
 
 Tokena nikomu nie pokazuj i nie wklejaj do czatu.
