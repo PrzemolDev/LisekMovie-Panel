@@ -1,0 +1,169 @@
+# LisekMovie Panel: user guide
+
+This guide is for someone who does not write code. The first setup takes about 15 minutes; after that, starting the panel is a double-click.
+
+On your own computer the panel is **only for you**: it opens at `http://localhost:3000` and other devices on the network cannot reach it. To run it on a server, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
+
+The panel itself is in Polish. Names of buttons and pages below are given in Polish with the English meaning in brackets where it helps.
+
+## Contents
+
+1. [Install Node.js](#1-install-nodejs-once)
+2. [Get the panel](#2-get-the-panel-once)
+3. [Create a GitHub token](#3-create-a-github-token-once-about-2-minutes)
+4. [First start](#4-first-start)
+5. [Create your account](#5-create-your-account-once)
+6. [Everyday use](#6-everyday-use)
+- [Troubleshooting](#troubleshooting)
+- [Actions: re-run, cancel, release](#actions-re-run-cancel-and-release-optional)
+- [Notifications](#notifications-optional)
+- [LisekMovie server](#lisekmovie-server-optional)
+- [Sign in with GitHub](#sign-in-with-github-optional)
+- [Updating the panel](#updating-the-panel)
+- [Backups](#backups)
+
+## 1. Install Node.js (once)
+
+Node.js is the program that runs the panel.
+
+1. Go to https://nodejs.org.
+2. Click the big **LTS** button and download the Windows installer.
+3. Run it and click **Next** until **Finish**. Do not change anything.
+
+## 2. Get the panel (once)
+
+Use Git if you can: then the panel updates itself (see [Updating the panel](#updating-the-panel)). Git is at https://git-scm.com (installer: keep clicking **Next**).
+
+1. Open PowerShell in the folder where the panel should live, e.g. `D:\Claude\LisekMovie`.
+2. Type `git clone https://github.com/PrzemolDev/LisekMovie-Panel.git` and press Enter. If Git asks you to sign in, sign in to GitHub in the window that appears.
+3. A folder `LisekMovie-Panel` appears.
+
+Without Git: on the repository page click **Code → Download ZIP** and unpack it. It works the same, but updates have to be downloaded by hand.
+
+## 3. Create a GitHub token (once, about 2 minutes)
+
+A token is a "password for programs". The panel uses it only to **read** data from GitHub. Without a token the panel still works, but GitHub then allows only 60 requests per hour.
+
+1. Open https://github.com/settings/personal-access-tokens/new.
+2. **Token name**: `LisekMovie Panel`.
+3. **Expiration**: short, e.g. **90 days**. When it expires, make a new one the same way.
+4. **Resource owner**: `LisekMovieApp` (if only your own account is listed, your own account is fine for reading public repositories).
+5. **Repository access**: *Public repositories*, or *Only select repositories* with the LisekMovie repositories ticked.
+6. **Permissions**: click **Add permissions** and search for each name in turn (not the word "Repository"): `Actions`, `Contents`, `Issues`, `Pull requests`, `Dependabot alerts`. Tick each one, close the list and set every one to **Read-only** in the table. (*Metadata* is added by itself.) Nothing else, never "Read and write" for this token.
+7. Click **Generate token** and copy it (it starts with `github_pat_`).
+
+Never show the token to anyone and never paste it into a chat.
+
+## 4. First start
+
+1. In the panel folder, double-click **`start-panel.bat`**.
+2. A black window opens. The first time, the panel downloads its libraries and builds itself (1–2 minutes).
+3. A file **`.env`** appears in the folder. Open it in Notepad, paste the token right after `GITHUB_TOKEN=` (no spaces) and save.
+4. Close the black window and double-click `start-panel.bat` again.
+5. The browser opens the panel by itself. If not, go to `http://localhost:3000`.
+
+## 5. Create your account (once)
+
+The panel has no default password. A three-step wizard guides you:
+
+1. **First-run code** (*Kod pierwszego uruchomienia*): shown in the black window (inside a `=====` frame) and saved in `data\KOD-PIERWSZEGO-URUCHOMIENIA.txt`. It makes sure nobody else creates the account before you. Then pick a name and a password (at least 12 characters; 3–4 random words are easiest).
+2. **Phone (2FA)**: install an authenticator app (Google Authenticator, Microsoft Authenticator or Aegis), scan the QR code and type the 6 digits.
+3. **Recovery codes**: save them (print them or keep them in a password manager). Each one works once, if you lose your phone.
+
+## 6. Everyday use
+
+- Start: double-click `start-panel.bat`. Stop: close the black window.
+- Sign in: name, password and the 6 digits from your phone. A session lasts 7 days.
+- The top of the page has one sentence: **"Stan projektu: wszystko działa"** (all good) or **"… wymaga uwagi"** (something needs attention), with a plain list.
+- ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
+- The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
+- **Prosty / Zaawansowany** (Simple / Advanced, top right): simple shows the essentials, advanced adds technical details.
+- The page refreshes by itself. The time of the last update is shown under the menu.
+
+Pages: **Przegląd** (overview), **Testy (CI)** (every GitHub Actions run, statistics and the most common failure reasons), **Wersje i wydania** (versions and releases, "ready to release?" checklist), **Aktywność** (commits, pull requests, issues), **Serwer** (LisekMovie server and app compatibility), **Zdrowie** (repository health), **Pomoc** (help and glossary), **Ustawienia** (settings).
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| "Potrzebny jest Node.js 22.13 albo nowszy" (Node.js too old) | Install Node.js LTS (step 1) and start again. |
+| The black window closes at once | Open PowerShell in the panel folder and type `node scripts\panel.mjs` to see the message. |
+| "Brak tokena GitHuba" (no GitHub token) at the top | Fill in `GITHUB_TOKEN` in `.env` (steps 3–4). |
+| "Panel nie widzi tego repozytorium" (panel can't see this repository) | The token has no access to it or the name is wrong (Ustawienia → Repozytoria). |
+| Forgot the password | Close the panel, delete `data\panel.db` and start again: the wizard creates a new account (repository list and settings go back to defaults). |
+| Lost the phone | Sign in with a recovery code instead of the 6 digits. |
+| A GitHub "Select an account" window on every start | See [Updating the panel](#updating-the-panel). |
+
+## Actions: re-run, cancel and release (optional)
+
+By default the panel only reads. You can let it re-run tests, cancel them, start workflows by hand (e.g. "Sync release notes") and release new versions.
+
+1. Create a second token for writing (see below).
+2. In `.env` add two lines: `PANEL_ACTIONS=1` and `GITHUB_WRITE_TOKEN=` with the token right after `=`.
+3. Restart the panel.
+
+**Which token.** The LisekMovie repositories belong to the `LisekMovieApp` organization, so the write token must be allowed to write there:
+
+- **Fine-grained token** (preferred): https://github.com/settings/personal-access-tokens/new, **Resource owner** `LisekMovieApp`, the LisekMovie repositories selected, **Actions: Read and write** and, for releasing, **Contents: Read and write**. The organization may need to approve it (organization settings → **Personal access tokens → Pending requests**).
+- If **Resource owner** lists only your own account, the organization has fine-grained tokens turned off. Either its owner turns them on (organization settings → **Personal access tokens** → **Allow access via fine-grained personal access tokens**), or you use a **classic token**: https://github.com/settings/tokens/new?scopes=repo,workflow with only **repo** and **workflow** ticked and a short expiry. A classic token can write to all of your repositories, so keep it only in `.env`.
+
+A token whose Resource owner is your own account can read the public repositories but cannot change anything in them. When GitHub refuses an action, the panel says why in plain words and shows GitHub's own message in brackets.
+
+Where the buttons are:
+
+- **Re-run / cancel**: on the page of every run (Testy → click its name).
+- **Start a workflow by hand** (*Uruchom ręcznie*): on the app page.
+- **Release** (*Wydaj vX.Y.Z*): under **Wersje i wydania**, each app has a **Gotowe do wydania?** (ready to release?) checklist: new changes, version bumped in the code, tests passed on the newest commit, release notes file `docs/releases/vX.Y.Z.md`. When everything is green, the button appears. The panel checks again that nobody pushed in the meantime and creates the tag on the newest commit; the repository's release workflow then builds and publishes the files, exactly as with a tag pushed from a computer.
+- **📋 Skopiuj dla Claude'a** (copy for Claude): on the page of a failed run. It copies a ready bug report (repository, commit, failed job and step, error lines, links) to paste to Claude or a developer. This one needs no write token.
+
+Every action asks "are you sure?" first and is written to **Ustawienia → Dziennik zdarzeń** (audit log). To switch actions off, set `PANEL_ACTIONS=0`.
+
+## Notifications (optional)
+
+The panel can tell you when tests start failing, recover, or a new version is released. Set it up in **Ustawienia → Powiadomienia**.
+
+- **Discord** (simplest): in your Discord server open **Server Settings → Integrations → Webhooks → New Webhook**, choose a channel, click **Copy Webhook URL** and paste it into the panel. Click **Zapisz** (save), then **Wyślij wiadomość testową** (send a test message).
+- **E-mail**: set `SMTP_URL` in `.env` (your mail server; Gmail needs an "app password"), restart the panel and enter your address in the panel.
+- **Webhook**: any HTTPS address; the panel signs each message with HMAC (`X-LisekMovie-Signature`).
+- **Quiet hours**: e.g. 22:00–08:00. Nothing arrives during that time; you get one summary in the morning.
+
+Webhook addresses work like passwords: whoever knows one can post to your channel. The panel keeps them to itself and never shows them in full.
+
+## LisekMovie server (optional)
+
+The **Serwer** page shows the version and features of the LisekMovie server your apps connect to, and which app needs what (`compat.json` in each app repository).
+
+- `LISEK_SERVER_URL`: the same address the apps use, e.g. `http://192.168.1.20:8096`. The panel only asks the public `/api/health` and `/api/client/hello`, without signing in.
+- `LISEK_STATS_KEY` (optional): an API key with the **stats** scope, created by the server admin (admin panel → API). Read-only; adds watch statistics.
+
+## Sign in with GitHub (optional)
+
+Instead of the password and phone code you can sign in with a "Zaloguj przez GitHub" button. GitHub has its own 2FA. The password keeps working.
+
+1. Go to https://github.com/settings/developers → **OAuth Apps** → **New OAuth App**.
+2. **Application name**: `LisekMovie Panel`. **Homepage URL**: `http://localhost:3000` (or the panel's server address). **Authorization callback URL**: `http://localhost:3000/login/github/callback` (on a server `https://your-domain/login/github/callback`).
+3. Click **Register application**, then **Generate a new client secret**.
+4. In `.env` add `GITHUB_OAUTH_CLIENT_ID=` (Client ID) and `GITHUB_OAUTH_CLIENT_SECRET=` (the secret). Restart the panel.
+5. Sign in as usual, open **Ustawienia → Konto → Połącz z GitHubem** (connect with GitHub) and confirm on GitHub.
+
+From then on the sign-in page has the GitHub button. Only the GitHub account you connected gets in; any other is refused and logged.
+
+## Updating the panel
+
+- **Installed with Git** (step 2): every time you start `start-panel.bat`, the panel checks for a newer version, downloads it and rebuilds. While running it also checks every few hours; when it finds one, "Nowa wersja panelu" (new panel version) appears at the top. Open **Ustawienia → Aktualizacja panelu** and click **Zaktualizuj i uruchom ponownie** (update and restart). The page reloads by itself after 1–2 minutes. Account, settings and log stay.
+- **Installed from a ZIP**: close the panel, download the new ZIP and unpack it over the old files. Keep the `data` folder and `.env`. Then start `start-panel.bat`.
+- **On a VPS (Docker)**: in the panel folder run `git pull && docker compose up -d --build`.
+
+If a GitHub **"Select an account"** window appears when the panel checks for updates (you have several GitHub accounts saved in Windows), run this once in PowerShell in the panel folder:
+
+```
+git config credential.https://github.com.username YOUR_GITHUB_NAME
+```
+
+From then on Git uses that account for the panel and stops asking.
+
+To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`.
+
+## Backups
+
+Everything the panel remembers (account, settings, log) is in `data\panel.db`. To make a copy on your computer, run `node scripts\backup.mjs` in PowerShell in the panel folder (copies go to `backups`). On a VPS a copy is made every day, see [DEPLOY-VPS.md](DEPLOY-VPS.md).

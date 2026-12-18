@@ -73,7 +73,7 @@
 				{#if data.actionsEnabled}
 					<Confirm action="?/release" label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
 				{:else}
-					<p class="small mute">Wydanie robi się, wysyłając tag {rd.tag} (z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja, część „Akcje”).</p>
+					<p class="small mute">Wydanie robi się, wysyłając tag {rd.tag} (z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja docs/USER-GUIDE.md, część „Actions”).</p>
 				{/if}
 			{:else if r.ahead > 0}
 				<p class="small mute">Proponowany numer następnej wersji: <b>v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA. Poprawki podnoszą ostatnią cyfrę (0.4.4 → 0.4.5), nowe funkcje środkową (0.4.4 → 0.5.0), a zmiany psujące zgodność pierwszą (przed 1.0 środkową)." />. {r.next.why}</p>

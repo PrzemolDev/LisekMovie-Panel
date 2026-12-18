@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Every LisekMovie app, build and release on one page.</strong><br />
-  Internal status panel for the LisekMovie project: SvelteKit · SQLite · GitHub API, in plain Polish
+  Internal status and management panel for the LisekMovie project · SvelteKit · SQLite · GitHub API
 </p>
 
 <p align="center">
@@ -15,29 +15,38 @@
   <img alt="SvelteKit" src="https://img.shields.io/badge/SvelteKit-Svelte%205-ff3e00?logo=svelte&logoColor=white" />
   <img alt="SQLite" src="https://img.shields.io/badge/storage-SQLite-555" />
   <img alt="Login" src="https://img.shields.io/badge/login-password%20%2B%202FA-bda24d" />
-  <img alt="Language" src="https://img.shields.io/badge/UI-Polski-555" />
+  <img alt="UI language" src="https://img.shields.io/badge/UI-Polish-555" />
 </p>
 
 <p align="center">
-  <a href="docs/INSTRUKCJA.md">Jak uruchomić (PL)</a> ·
+  <a href="docs/USER-GUIDE.md">User guide</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/WDROZENIE-VPS.md">VPS</a> ·
-  <a href="#development">Development</a>
+  <a href="#configuration">Configuration</a> ·
+  <a href="docs/DEPLOY-VPS.md">VPS</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
 ---
 
-Internal status and management panel for the LisekMovie project: one page that shows, in plain Polish, whether every LisekMovie app is OK, what every GitHub Actions run did, which version each app is on, and what needs attention.
+One page that shows whether every LisekMovie app is OK, what every GitHub Actions run did, which version each app is on, and what needs attention. It is written for someone who does not code: the interface is in plain Polish, every status has a verdict (✅ / ⚠️ / ❌), a "what next" hint and a **?** tooltip, and a glossary with LisekMovie examples is built in.
 
-- **Who it is for:** someone who does not code. Every status has a plain-language verdict (✅ / ⚠️ / ❌), a "what next" hint, and a **?** tooltip. A glossary with LisekMovie examples is built in.
-- **What it shows:** project summary and "needs attention" list, app cards, versions (code, README, tag, release) with mismatch warnings, CI per workflow with a 14-day chart, a page per run (failed step explained, GitHub error annotations, jobs per machine, queue time, artifacts), releases with notes, files, SHA-256 and downloads, version comparison, timeline, PRs and issues, repo health (Dependabot alerts and updates, licence, docs), and app/server compatibility (live server version and feature flags vs. each app's `compat.json`).
-- **Actions (optional, off by default):** re-run failed / all, cancel, start `workflow_dispatch` workflows with their inputs; each one confirmed in the page and written to the audit log.
-- **Notifications:** Discord, HTTPS webhook (HMAC-signed) or e-mail (SMTP) when tests break or recover and when a version is released; quiet hours.
-- **Updates itself** when installed with `git clone` (on start, or from Settings).
-- **Security:** login required (argon2id password + TOTP 2FA + one-time recovery codes, first-run wizard with a console code, no default password; optional sign in with a linked GitHub account). GitHub token only on the server. Read-only by default.
+## Features
 
-Start here: **[docs/INSTRUKCJA.md](docs/INSTRUKCJA.md)** (Polish, step by step). Server setup: [docs/WDROZENIE-VPS.md](docs/WDROZENIE-VPS.md).
+- **Overview**: one sentence with the project state, a "needs attention" list, app cards, a timeline of releases, commits and CI results with filters.
+- **CI (GitHub Actions)**: every run of every repository with status, branch or tag, trigger, duration and queue time; real failures told apart from runs cancelled by GitHub (e.g. no macOS ARM runner) or replaced by a newer push; a 14-day chart; statistics per workflow (pass rate, average time), the most common failure reasons in plain words, and machine time per app.
+- **Run page**: jobs grouped by machine, the failed step explained, GitHub's error annotations, artifacts with expiry, and a **copy for Claude** button that puts a ready bug report on the clipboard.
+- **Versions and releases**: version in the code, README, newest tag and newest release, with mismatch warnings; release notes, files, SHA-256 and download counts; changes since the last release with a semver suggestion; comparing two versions; a **ready to release?** checklist (new changes, bumped version, green tests on the newest commit, release notes file).
+- **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
+- **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
+- **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
+- **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
+- **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
+- **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
+- **Self-update**: a Git install updates itself on start or from Settings.
+- **Security**: login required (argon2id password, TOTP 2FA, one-time recovery codes, first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
+
+The repository list (by default the server, Desktop, Android, iOS and the 10 metadata plugins of `LisekMovieApp`) is edited in Settings; nothing about the repositories is hard-coded.
 
 ## Screenshots
 
@@ -50,22 +59,66 @@ Start here: **[docs/INSTRUKCJA.md](docs/INSTRUKCJA.md)** (Polish, step by step).
   <img src="docs/assets/screens/ci.jpg" alt="Tests (CI): every run explained, GitHub cancellations told apart from real errors" width="32%" />
   <img src="docs/assets/screens/releases.jpg" alt="Versions and releases: notes, files, SHA-256, compare" width="32%" />
 </p>
+<p align="center">
+  <img src="docs/assets/screens/run.jpg" alt="Failed run: what broke in plain words, re-run buttons, copy for Claude" width="49%" />
+  <img src="docs/assets/screens/ci-stats.jpg" alt="CI statistics: most common failure reasons, pass rate and average time per workflow" width="49%" />
+</p>
 
 ## Quick start
 
+Needs Node.js 22.13 or newer (LTS recommended).
+
 ```sh
+git clone https://github.com/PrzemolDev/LisekMovie-Panel.git
+cd LisekMovie-Panel
 npm run panel          # installs, builds and starts on http://localhost:3000 (localhost only)
 ```
 
-On Windows you can double-click `start-panel.bat`. Needs Node.js 22.13+ (LTS recommended).
+On Windows, double-click `start-panel.bat` instead. The first start creates `.env` from `.env.example`; put a read-only GitHub token in `GITHUB_TOKEN`, start again and follow the setup wizard. Step by step for non-programmers: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. On a server: [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).
+
+## Configuration
+
+All settings are environment variables in `.env` (see [.env.example](.env.example)). Everything else (repository list, thresholds, notifications, simple/advanced mode) is set in the panel.
+
+| Variable | Purpose |
+| --- | --- |
+| `GITHUB_TOKEN` | Read-only GitHub token. Without it GitHub allows 60 requests per hour. |
+| `PORT`, `PANEL_HOST`, `DATA_DIR`, `ORIGIN` | Port (default 3000), listen address (default `127.0.0.1`), database folder (default `data`), public URL behind HTTPS. |
+| `PANEL_ACTIONS`, `GITHUB_WRITE_TOKEN` | Turn on write actions (`1`) and the token used only for them. |
+| `PANEL_AUTO_UPDATE` | Git install: pull a newer panel on start (`1`, default) or not (`0`). |
+| `SMTP_URL`, `SMTP_FROM` | Mail server for e-mail notifications. |
+| `LISEK_SERVER_URL`, `LISEK_STATS_KEY` | LisekMovie server for the compatibility page; optional `stats` API key. |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Optional sign-in with a linked GitHub account. |
+| `PANEL_DOMAIN` | Docker Compose only: the domain Caddy gets a certificate for. |
+
+Development and test only: `GITHUB_API_URL` (e.g. the mock), `GITHUB_OAUTH_URL`, `PANEL_SETUP_CODE` (fixed first-run code), `PANEL_NO_COLLECTOR`, `PANEL_NO_BROWSER`.
 
 ## Development
 
 ```sh
-npm run mock           # fake GitHub API on :5181 from tests/fixtures/github
+npm install
+npm run mock                                     # fake GitHub API on :5181 from tests/fixtures/github
 GITHUB_API_URL=http://127.0.0.1:5181 npm run dev
-npm test               # unit tests
-npm run build && npm run test:smoke
+npm test                                         # unit tests (node:test)
+npm run check                                    # svelte-check (types)
+npm run build && npm run test:smoke              # starts the built panel against the mock
+npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
 ```
 
-Stack: SvelteKit 5 (adapter-node) + SQLite (built-in `node:sqlite`). No native modules, so it installs the same on Windows, macOS and Linux.
+Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build.
+
+How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, comments and docs are in English; the interface text is Polish.
+
+## Security
+
+- Nothing is visible without signing in. Passwords are hashed with argon2id; sign-in needs a TOTP code; 5 failed attempts per 15 minutes at most.
+- The session cookie is `HttpOnly` and `SameSite=Strict` (and `Secure` over HTTPS). Responses carry CSP, `X-Frame-Options: DENY` and, over HTTPS, HSTS.
+- GitHub tokens and other secrets live only in `.env` on the machine running the panel. The browser never receives them, and secrets saved in Settings (webhook URLs) are shown masked.
+- Locally the panel listens on `127.0.0.1` only. On a VPS it sits behind Caddy with HTTPS.
+- Write actions are off by default, confirmed in the page, re-checked on the server and logged (who, what, when, result).
+
+`.env` and `data/` are in `.gitignore`. Never commit them.
+
+## License
+
+Private, internal project. All rights reserved.

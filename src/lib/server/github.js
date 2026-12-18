@@ -139,7 +139,7 @@ export function explainWriteError(status, gm = '') {
 	if (/lifetime|expir/i.test(gm)) return 'Organizacja nie pozwala na tokeny z tak długim terminem ważności. Zrób nowy token z krótszym terminem.';
 	if (/forbids access via a fine-grained|fine-grained personal access tokens/i.test(gm)) return 'Organizacja blokuje tokeny tego typu. Właściciel organizacji musi je dopuścić w ustawieniach organizacji.';
 	if (/rate limit/i.test(gm) || status === 429) return 'Skończył się limit zapytań do GitHuba. Spróbuj za kilkanaście minut.';
-	if (status === 403) return 'GitHub odmówił. Token potrzebuje uprawnienia „Actions: Read and write” dla tego repozytorium (instrukcja, część „Akcje”).';
+	if (status === 403) return 'GitHub odmówił. Token potrzebuje uprawnienia „Actions: Read and write” dla tego repozytorium (instrukcja docs/USER-GUIDE.md, część „Actions”).';
 	return describe(status);
 }
 

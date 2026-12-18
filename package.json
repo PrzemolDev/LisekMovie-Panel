@@ -14,7 +14,7 @@
 		"start": "node --env-file-if-exists=.env build/index.js",
 		"test": "node --test --no-warnings tests/*.test.js",
 		"mock": "node tools/mock-github.mjs",
-		"record-fixtures": "node --env-file-if-exists=.env tools/record-fixtures.mjs",
+		"record-fixtures": "node tools/mock-github.mjs --gh --record",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
 		"test:smoke": "node tests/smoke.mjs"
@@ -36,7 +36,7 @@
 		"otpauth": "^9.6.0",
 		"qrcode": "^1.5.4"
 	},
-	"description": "Internal status and management panel for the LisekMovie project",
+	"description": "Internal status and management panel for the LisekMovie project: CI, versions, releases and health of every app on one page.",
 	"engines": {
 		"node": ">=22.13"
 	}

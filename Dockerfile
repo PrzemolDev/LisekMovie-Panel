@@ -1,4 +1,4 @@
-# LisekMovie Panel for a server (VPS). See docs/WDROZENIE-VPS.md.
+# LisekMovie Panel for a server (VPS). See docs/DEPLOY-VPS.md.
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

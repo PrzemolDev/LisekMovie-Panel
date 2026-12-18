@@ -1,0 +1,74 @@
+# Architecture
+
+LisekMovie Panel is one SvelteKit application (Svelte 5, adapter-node): the same Node.js process serves the pages, runs the background loop that talks to GitHub and keeps its state in one SQLite file. There is no separate backend, queue or database server.
+
+```
+browser ──HTTPS/HTTP──▶ SvelteKit (pages + form actions + /api/*)
+   ▲                         │
+   └──── SSE /api/events ◀── collector (background loop) ──▶ GitHub REST API (ETag cache)
+                             │                          └──▶ LisekMovie server (/api/health, /api/client/hello, stats)
+                             ▼
+                        SQLite (data/panel.db): users, sessions, settings, repo list, HTTP cache, audit log
+```
+
+## Data flow
+
+1. `src/lib/server/app.js` creates one shared instance of everything on first use: database, GitHub client, collector, login limiter, updater, notifier, server probe.
+2. The **collector** (`collector.js`) asks GitHub about every repository on the list, every `pollSeconds` (faster while runs are in progress). Slow data (releases, tags, version files, README, commits, PRs, issues, health, `compat.json`, release notes) is refreshed only after a push or every 10 minutes; CI runs every cycle.
+3. Raw answers are turned into plain-language verdicts by **pure functions** in `analyze.js` (no network, no database, unit-tested). The result is one in-memory **snapshot**.
+4. Pages read the snapshot in their `load` functions. Open pages get a new snapshot over **SSE** (`/api/events`) and re-run `load`.
+5. Write actions are SvelteKit form actions. They re-check permissions and state on the server, call GitHub with the write token and write an audit entry.
+
+The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` does not count against the rate limit), limits concurrency, tracks the rate limit and turns errors into plain words (`explainWriteError` for refused actions, using GitHub's own message).
+
+## Source layout
+
+| Path | What it is |
+| --- | --- |
+| `src/hooks.server.js` | Session check on every request, security headers (CSP, frame, HSTS), redirect to `/setup` or `/login`. |
+| `src/lib/server/app.js` | Wires the shared services together from environment variables. |
+| `src/lib/server/db.js` | SQLite schema, migrations, settings, audit log. |
+| `src/lib/server/auth.js` | argon2id passwords, TOTP, recovery codes, sessions, login rate limit. |
+| `src/lib/server/oauth.js` | Optional GitHub sign-in for one linked account. |
+| `src/lib/server/github.js` | REST client: ETag cache, rate limit, concurrency, errors in plain words. |
+| `src/lib/server/collector.js` | Background loop that builds the snapshot. |
+| `src/lib/server/analyze.js` | Pure logic: run state, cancel causes, failure explanations, versions and semver, CI verdicts, attention list, CI statistics, release readiness, compatibility matrix. |
+| `src/lib/server/actions.js`, `dispatch.js` | Re-run / cancel, `workflow_dispatch` inputs read from the workflow YAML. |
+| `src/lib/server/health.js` | Dependabot alerts and updates, community profile, docs checklist. |
+| `src/lib/server/lisekserver.js` | Probe of the LisekMovie server: version, feature flags, watch statistics. |
+| `src/lib/server/notify.js` | Event detection, Discord / webhook (HMAC) / e-mail, quiet hours with a queue. |
+| `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. |
+| `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
+| `src/lib/glossary.js`, `format.js`, `notes.js` | Shared by server and browser: glossary and help texts, Polish formatting, release notes to safe blocks. |
+| `src/lib/components/` | UI pieces: `Help` (the **?** tooltip), `Verdict`, `Status`, `Confirm`, `CiChart`, `CopyText`, cards, timeline. |
+| `scripts/panel.mjs` | Launcher for desktops: Node version check, `.env` from the example, `git pull`, install, build when needed, start, restart on exit code 75. |
+| `scripts/backup.mjs` | Consistent copy of the SQLite database. |
+| `tools/mock-github.mjs` | Fake GitHub API from fixtures (with ETags and rate-limit headers); `--gh --record` fills missing fixtures through `gh api`. |
+| `tests/` | Unit tests (`node:test`), smoke test against the built panel and the mock, GitHub fixtures. |
+| `Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile` | VPS deployment: panel + Caddy (HTTPS) + daily backup. |
+
+## Routes
+
+URLs are Polish because they are part of the interface.
+
+| Route | Page |
+| --- | --- |
+| `/` | Overview (Przegląd) |
+| `/ci` | Tests (CI): all runs, chart, statistics |
+| `/run/[owner]/[repo]/[id]` | One run: jobs, failed steps, annotations, artifacts, actions, copy for Claude |
+| `/app/[owner]/[repo]` | One app: CI, versions, unreleased changes, manual workflows |
+| `/wydania` | Versions and releases: notes, files, compare, ready to release, release action |
+| `/aktywnosc` | Activity: commits, pull requests, issues, quiet repositories |
+| `/zgodnosc` | Server and compatibility (menu label "Serwer") |
+| `/zdrowie` | Repository health |
+| `/pomoc` | Help and glossary |
+| `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |
+| `/setup`, `/login`, `/logout` | First-run wizard and sign-in |
+| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode` | SSE stream, manual refresh, version compare, simple/advanced mode |
+
+## Conventions
+
+- Code, comments, commits and docs are in English. Text shown in the interface is Polish and written for non-programmers: every status says what happened and what to do next.
+- Logic that can be pure goes into `analyze.js` and gets a unit test.
+- Nothing about the LisekMovie repositories is hard-coded beyond the editable defaults.
+- Secrets come only from environment variables and never reach the browser.

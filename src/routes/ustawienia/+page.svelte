@@ -139,7 +139,7 @@
 		{:else if data.update.mode === 'docker'}
 			<p>Panel działa w Dockerze. Żeby go zaktualizować, na serwerze w folderze panelu wpisz: <code>git pull && docker compose up -d --build</code></p>
 		{:else if data.update.mode === 'zip'}
-			<p>Ten panel został pobrany jako ZIP, więc nie umie zaktualizować się sam. Pobierz nowy ZIP i rozpakuj go w to samo miejsce (folder <code>data</code> i plik <code>.env</code> zostaw), albo zainstaluj panel przez <code>git clone</code>, wtedy aktualizacja będzie jednym przyciskiem. Zobacz instrukcję, punkt „Aktualizacja”.</p>
+			<p>Ten panel został pobrany jako ZIP, więc nie umie zaktualizować się sam. Pobierz nowy ZIP i rozpakuj go w to samo miejsce (folder <code>data</code> i plik <code>.env</code> zostaw), albo zainstaluj panel przez <code>git clone</code>, wtedy aktualizacja będzie jednym przyciskiem. Zobacz instrukcję docs/USER-GUIDE.md, część „Updating the panel”.</p>
 		{:else}
 			{#if data.update.error}<p class="err" role="alert">{data.update.error}</p>{/if}
 			{#if form?.updateError}<p class="err" role="alert">{form.updateError}</p>{/if}
@@ -195,7 +195,7 @@
 			<h3>Logowanie przez GitHub <Help text="Zamiast hasła i kodu z telefonu możesz logować się kontem GitHub (GitHub ma własne 2FA). Działa tylko konto, które tu połączysz. Wymaga aplikacji OAuth założonej na GitHubie (zobacz instrukcję)." /></h3>
 			{#if data.ghMessage}<p class="ok" role="status">{data.ghMessage}</p>{/if}
 			{#if !data.github.enabled}
-				<p class="small mute">Wyłączone. Żeby włączyć, ustaw GITHUB_OAUTH_CLIENT_ID i GITHUB_OAUTH_CLIENT_SECRET w pliku .env (instrukcja, część „Logowanie przez GitHub”).</p>
+				<p class="small mute">Wyłączone. Żeby włączyć, ustaw GITHUB_OAUTH_CLIENT_ID i GITHUB_OAUTH_CLIENT_SECRET w pliku .env (instrukcja docs/USER-GUIDE.md, część „Sign in with GitHub”).</p>
 			{:else if data.github.login}
 				<p>Połączone z kontem <b>{data.github.login}</b>.</p>
 				<form method="POST" action="?/ghUnlink" use:enhance><button>Odłącz</button></form>
