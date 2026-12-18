@@ -130,6 +130,10 @@ Od tej pory na ekranie logowania jest przycisk „Zaloguj przez GitHub”. Wejdz
 - **Panel z ZIP-a**: zamknij panel, pobierz nowy ZIP i rozpakuj go w to samo miejsce, zastępując pliki. Folder `data` i plik `.env` zostaw. Potem uruchom `start-panel.bat`.
 - **Na serwerze VPS (Docker)**: w folderze panelu `git pull && docker compose up -d --build`.
 
+Jeśli przy sprawdzaniu aktualizacji wyskakuje okienko GitHub „Select an account” (masz w Windows zapisane kilka kont GitHub), wpisz raz w PowerShell w folderze panelu:
+`git config credential.https://github.com.username TWOJA_NAZWA_NA_GITHUBIE`
+Od tej pory panel używa tego konta i nie pyta.
+
 Żeby wyłączyć automatyczne pobieranie przy starcie, dopisz w `.env` linię `PANEL_AUTO_UPDATE=0`.
 
 ## Kopia zapasowa
