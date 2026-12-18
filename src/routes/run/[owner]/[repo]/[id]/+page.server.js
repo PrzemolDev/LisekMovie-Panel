@@ -4,6 +4,7 @@ import { mapRun } from '#lib/server/collector.js';
 import { cancelCause, jobDetail, runVerdict, state } from '#lib/server/analyze.js';
 import { ACTIONS, actionsFor, runAction } from '#lib/server/actions.js';
 import { audit } from '#lib/server/db.js';
+import { explainWriteError } from '#lib/server/github.js';
 
 // Loaded on demand (not by the background loop): one run with its jobs, steps,
 // error annotations and artifacts. Only repos from the panel's own list are allowed.
@@ -67,10 +68,10 @@ export const actions = {
 			setTimeout(() => collector.refresh(), 3000);
 			return { actOk: `Wysłane do GitHuba: ${ACTIONS[key].label.toLowerCase()}. Wynik pojawi się za chwilę.` };
 		} catch (e) {
-			const msg = /** @type {Error} */ (e).message;
-			audit(db, who, ACTIONS[key].label, target, 'błąd: ' + msg);
-			const status = /** @type {any} */ (e).status;
-			return fail(502, { actError: status === 403 || status === 401 ? `${msg}. Token potrzebuje uprawnienia „Actions: Read and write” (zobacz instrukcję, część „Akcje”).` : msg });
+			const x = /** @type {any} */ (e);
+			const msg = x.status ? explainWriteError(x.status, x.ghMessage) : x.message;
+			audit(db, who, ACTIONS[key].label, target, `błąd: ${x.status ?? ''} ${x.ghMessage || x.message}`.trim());
+			return fail(502, { actError: msg + (x.ghMessage ? ` (GitHub: „${x.ghMessage}”)` : '') });
 		}
 	}
 };

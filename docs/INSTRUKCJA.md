@@ -81,6 +81,13 @@ Domyślnie panel tylko czyta. Możesz pozwolić mu ponawiać testy, anulować je
 2. W pliku `.env` dopisz dwie linie: `PANEL_ACTIONS=1` oraz `GITHUB_WRITE_TOKEN=` i wklej token za znakiem `=`.
 3. Uruchom panel ponownie.
 
+Jeśli po kliknięciu przycisku panel napisze „GitHub odmówił”, sprawdź w ustawieniach tokena:
+- **Resource owner** to `LisekMovieApp`, a nie Twoje konto. Token z Twoim kontem jako właścicielem może czytać publiczne repo, ale nie może w nich nic zmieniać.
+- Repozytoria, w których chcesz klikać, są na liście **Only select repositories** (albo wybrane **All repositories**).
+- Organizacja może wymagać zatwierdzenia tokena. Wtedy jego właściciel zatwierdza go w ustawieniach organizacji (**Personal access tokens → Pending requests**).
+
+Panel pokazuje też dokładną odpowiedź GitHuba w nawiasie, co ułatwia znalezienie przyczyny.
+
 Przyciski pojawią się na stronie każdego uruchomienia testów (Testy → kliknij nazwę) i na stronie aplikacji („Uruchom ręcznie”). Każdy przycisk najpierw pyta „na pewno?”, a wszystko trafia do **Ustawienia → Dziennik zdarzeń**. Żeby wyłączyć akcje, ustaw `PANEL_ACTIONS=0`.
 
 ## Powiadomienia (opcjonalnie)

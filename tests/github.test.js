@@ -31,3 +31,11 @@ test('404 becomes a plain-language error', async () => {
 	const gh = createGitHub({ db: openDb(':memory:'), fetchImpl: fakeFetch().fn, apiUrl: 'https://api.test' });
 	await assert.rejects(gh.get('repos/a/missing'), (e) => e.status === 404 && /Nie znaleziono/.test(e.message));
 });
+
+test('explainWriteError: plain words for refused actions', async () => {
+	const { explainWriteError } = await import('../src/lib/server/github.js');
+	assert.match(explainWriteError(403, 'Resource not accessible by personal access token'), /Resource owner/);
+	assert.match(explainWriteError(403, 'Approval pending'), /zatwierdzić/);
+	assert.match(explainWriteError(401), /wygasł/);
+	assert.match(explainWriteError(403, ''), /Read and write/);
+});

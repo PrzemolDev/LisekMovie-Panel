@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
+import { explainWriteError } from '#lib/server/github.js';
 import { manualWorkflows, readInputs } from '#lib/server/dispatch.js';
 
 /** @param {{owner: string, repo: string}} params */
@@ -40,9 +41,10 @@ export const actions = {
 			setTimeout(() => collector.refresh(), 4000);
 			return { dispatchOk: `Uruchomiono „${wf.name}”. Pojawi się w Testach (CI) za kilka sekund.`, workflow: wf.id };
 		} catch (e) {
-			const msg = /** @type {Error} */ (e).message;
-			audit(db, who, 'uruchomienie ręczne', target, 'błąd: ' + msg);
-			return fail(502, { dispatchError: msg, workflow: wf.id });
+			const x = /** @type {any} */ (e);
+			const msg = x.status ? explainWriteError(x.status, x.ghMessage) : x.message;
+			audit(db, who, 'uruchomienie ręczne', target, `błąd: ${x.status ?? ''} ${x.ghMessage || x.message}`.trim());
+			return fail(502, { dispatchError: msg + (x.ghMessage ? ` (GitHub: „${x.ghMessage}”)` : ''), workflow: wf.id });
 		}
 	}
 };

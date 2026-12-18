@@ -99,8 +99,14 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 			body: payload ? JSON.stringify(payload) : undefined
 		});
 		readRate(res);
-		if (!res.ok) throw new GitHubError(describe(res.status), res.status);
 		const text = await res.text();
+		if (!res.ok) {
+			let gm = '';
+			try { gm = String(JSON.parse(text).message || ''); } catch {}
+			const e = new GitHubError(describe(res.status), res.status);
+			/** @type {any} */ (e).ghMessage = gm;
+			throw e;
+		}
 		return text ? JSON.parse(text) : null;
 	}
 
@@ -119,6 +125,22 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 /** @param {string} body @param {boolean|undefined} raw */
 function decode(body, raw) {
 	return raw ? body : JSON.parse(body);
+}
+
+/**
+ * Plain words for a refused write (re-run, cancel, dispatch), from GitHub's own message.
+ * @param {number} status @param {string} [gm]
+ */
+export function explainWriteError(status, gm = '') {
+	if (status === 401) return 'Token do akcji jest nieprawidłowy albo wygasł. Zrób nowy i wklej go w .env jako GITHUB_WRITE_TOKEN.';
+	if (/not accessible by personal access token|not accessible by integration/i.test(gm))
+		return 'Token nie ma dostępu do zapisu w tym repozytorium. Sprawdź w ustawieniach tokena: „Resource owner” musi być organizacja, do której należy repo (np. LisekMovieApp, a nie Twoje konto), repo musi być na liście, a „Actions” ustawione na „Read and write”.';
+	if (/approv|pending/i.test(gm)) return 'Organizacja jeszcze nie zatwierdziła tego tokena. Właściciel organizacji musi go zatwierdzić w ustawieniach organizacji (Personal access tokens → Pending requests).';
+	if (/lifetime|expir/i.test(gm)) return 'Organizacja nie pozwala na tokeny z tak długim terminem ważności. Zrób nowy token z krótszym terminem.';
+	if (/forbids access via a fine-grained|fine-grained personal access tokens/i.test(gm)) return 'Organizacja blokuje tokeny tego typu. Właściciel organizacji musi je dopuścić w ustawieniach organizacji.';
+	if (/rate limit/i.test(gm) || status === 429) return 'Skończył się limit zapytań do GitHuba. Spróbuj za kilkanaście minut.';
+	if (status === 403) return 'GitHub odmówił. Token potrzebuje uprawnienia „Actions: Read and write” dla tego repozytorium (instrukcja, część „Akcje”).';
+	return describe(status);
 }
 
 /** @param {number} status */
