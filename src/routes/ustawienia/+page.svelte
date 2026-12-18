@@ -6,6 +6,7 @@
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 	let updating = $state(false);
+	const adv = $derived(data.mode === 'advanced');
 	// After "update and restart" the panel is down for a while: wait until it answers again, then reload.
 	function waitForRestart() {
 		let wentDown = false;
@@ -87,6 +88,48 @@
 	</form>
 </section>
 
+<section class="section" id="powiadomienia">
+	<header><h2>Powiadomienia</h2><Help text="Panel może sam dać znać, gdy coś się stanie: testy przestały przechodzić, znowu działają, wyszła nowa wersja. Wiadomość przychodzi na Discorda, na e-mail albo do innego programu (webhook). Adresy są przechowywane tylko na serwerze panelu." /></header>
+	{#if form?.notifyOk}<p class="ok" role="status">{form.notifyOk}</p>{/if}
+	{#if form?.notifyError}<p class="err" role="alert">{form.notifyError}</p>{/if}
+	{#each Object.entries(data.notify.errors) as [k, v]}<p class="err small">Ostatnia próba ({k}) nie udała się: {v}</p>{/each}
+	<form method="POST" action="?/notifySave" class="card nform" use:enhance>
+		<label for="discord">Discord: adres webhooka <Help text="Na Discordzie: Ustawienia serwera → Integracje → Webhooki → Nowy webhook → Kopiuj URL. Wklej go tutaj. Wiadomości pojawią się na wybranym kanale." /></label>
+		<input id="discord" name="discord" placeholder={data.notify.discord || 'https://discord.com/api/webhooks/…'} autocomplete="off" />
+		{#if data.notify.discord}<label class="chk small"><input type="checkbox" name="discord_clear" /> usuń Discorda</label>{/if}
+
+		<label for="email">E-mail <Help text="Adres, na który przyjdą powiadomienia. Wymaga ustawienia serwera poczty (SMTP_URL w pliku .env), zobacz instrukcję." /></label>
+		<input id="email" name="email" type="email" value={data.notify.email} placeholder="ty@example.com" />
+		{#if data.notify.email && !data.notify.hasMailer}<p class="small warn">Brak SMTP_URL w pliku .env, więc e-maile nie będą wysyłane.</p>{/if}
+
+		{#if adv}
+			<label for="webhook">Webhook (dla programistów) <Help text="Panel wyśle POST z JSON-em pod ten adres. Jeśli podasz sekret, każda wiadomość ma nagłówek X-LisekMovie-Signature: sha256=HMAC(sekret, treść)." /></label>
+			<input id="webhook" name="webhook" placeholder={data.notify.webhook || 'https://…'} autocomplete="off" />
+			{#if data.notify.webhook}<label class="chk small"><input type="checkbox" name="webhook_clear" /> usuń webhook</label>{/if}
+			<label for="webhookSecret">Sekret do podpisu {data.notify.hasSecret ? '(ustawiony)' : ''}</label>
+			<input id="webhookSecret" name="webhookSecret" type="password" autocomplete="new-password" placeholder={data.notify.hasSecret ? '•••••• (zostaw puste, żeby nie zmieniać)' : ''} />
+		{:else}
+			<p class="small mute">Webhook dla innych programów jest w trybie Zaawansowanym.</p>
+		{/if}
+
+		<fieldset>
+			<legend>O czym powiadamiać</legend>
+			{#each data.notify.kinds as k (k.k)}
+				<label class="chk"><input type="checkbox" name="ev_{k.k}" checked={data.notify.events[k.k]} /> {k.label}</label>
+			{/each}
+		</fieldset>
+
+		<fieldset>
+			<legend>Ciche godziny <Help text="W tym czasie panel nic nie wysyła. Wszystko, co się wydarzy, przyjdzie w jednej wiadomości po końcu cichych godzin. Godziny według czasu polskiego." /></legend>
+			<label class="chk"><input type="checkbox" name="quiet_on" checked={data.notify.quiet.on} /> włączone</label>
+			<div class="row">od <input name="quiet_from" type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> do <input name="quiet_to" type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> (pełne godziny)</div>
+		</fieldset>
+
+		<div class="row"><button class="primary">Zapisz powiadomienia</button></div>
+	</form>
+	<form method="POST" action="?/notifyTest" use:enhance style="margin-top:8px"><button>Wyślij wiadomość testową</button></form>
+</section>
+
 <section class="section" id="aktualizacja">
 	<header><h2>Aktualizacja panelu</h2><Help text="Panel sam sprawdza co kilka godzin, czy na GitHubie jest jego nowsza wersja. Aktualizacja pobiera zmiany, buduje panel od nowa i uruchamia go ponownie. Twoje konto, ustawienia i dziennik zostają." /></header>
 	<div class="card">
@@ -162,6 +205,9 @@
 </section>
 
 <style>
+	.nform { display: grid; gap: 6px; max-width: 640px; }
+	.nform fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; }
+	.nform legend { font-weight: 600; padding: 0 4px; }
 	.rowform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 	.rowform input, .rowform select { width: auto; flex: 1 1 140px; }
 	.chk { display: flex; gap: 6px; align-items: center; margin: 0; font-weight: 400; white-space: nowrap; }

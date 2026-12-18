@@ -187,3 +187,24 @@ jobs:
 	assert.deepEqual(actionsFor('run'), ['cancel']);
 	assert.deepEqual(actionsFor('bad'), ['rerun-failed', 'rerun']);
 });
+
+test('notifications: detect new failures, fixes and releases once', async () => {
+	const { detect, isQuiet, isDiscordUrl } = await import('../src/lib/server/notify.js');
+	const run = (/** @type {number} */ id, /** @type {string} */ conclusion) => ({ id, name: 'CI', status: 'completed', conclusion, title: 'Change', sha: 'abc1234', url: 'u', created: '2026-12-18T10:00:00Z' });
+	const repo = (/** @type {any} */ latest, /** @type {string[]} */ tags) => [{ full_name: 'o/r', label: 'Desktop', workflows: [{ name: 'CI', counted: true, latest, detail: null }], releases: tags.map((t) => ({ tag: t, url: 'r', assets: [] })) }];
+	const seen = { wf: {}, releases: {} };
+	const s = { queueStuckMinutes: 15 };
+	assert.deepEqual(detect(repo(run(1, 'success'), ['v1.0.0']), seen, s), [], 'first look only remembers');
+	assert.deepEqual(detect(repo(run(1, 'success'), ['v1.0.0']), seen, s), []);
+	const bad = detect(repo(run(2, 'failure'), ['v1.0.0']), seen, s);
+	assert.equal(bad.length, 1);
+	assert.equal(bad[0].kind, 'ci_failed');
+	assert.deepEqual(detect(repo(run(2, 'failure'), ['v1.0.0']), seen, s), [], 'same failure is not repeated');
+	const fixed = detect(repo(run(3, 'success'), ['v1.1.0', 'v1.0.0']), seen, s);
+	assert.deepEqual(fixed.map((e) => e.kind).sort(), ['ci_fixed', 'release']);
+	assert.equal(isQuiet({ on: true, from: 22, to: 8 }, 'Europe/Warsaw', new Date('2026-12-18T22:30:00Z')), true);
+	assert.equal(isQuiet({ on: true, from: 22, to: 8 }, 'Europe/Warsaw', new Date('2026-12-18T12:00:00Z')), false);
+	assert.equal(isQuiet({ on: false, from: 22, to: 8 }, 'Europe/Warsaw', new Date('2026-12-18T22:30:00Z')), false);
+	assert.equal(isDiscordUrl('https://discord.com/api/webhooks/123/abc-DEF_1'), true);
+	assert.equal(isDiscordUrl('https://evil.example/api/webhooks/123/abc'), false);
+});

@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
+import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
 import { hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
 
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -16,6 +17,10 @@ export function load({ locals }) {
 		actionsEnabled,
 		writeToken: !!app().writeToken,
 		update: app().updater.get(),
+		notify: (() => {
+			const n = notifySettings(db);
+			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
+		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
 		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all()
 	};
@@ -115,5 +120,35 @@ export const actions = {
 		audit(db, locals.user?.name ?? '?', 'aktualizacja panelu', `${u.commit ?? '?'} +${u.behind}`, 'restart');
 		updater.restart();
 		return { updating: true };
+	},
+	notifySave: async ({ request, locals }) => {
+		const { db } = app();
+		const f = await request.formData();
+		const n = notifySettings(db);
+		/** @param {'discord'|'webhook'|'webhookSecret'} k */
+		const secret = (k) => (f.get(k + '_clear') ? '' : str(f, k) || n[k]);
+		const discord = secret('discord');
+		const webhook = secret('webhook');
+		const email = str(f, 'email');
+		if (discord && !isDiscordUrl(discord)) return fail(400, { notifyError: 'To nie wygląda na adres webhooka Discorda (https://discord.com/api/webhooks/…).' });
+		if (webhook && !isHttpsUrl(webhook)) return fail(400, { notifyError: 'Adres webhooka musi zaczynać się od https://.' });
+		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { notifyError: 'Nieprawidłowy adres e-mail.' });
+		const hour = (/** @type {string} */ k, /** @type {number} */ d) => Math.min(23, Math.max(0, Number(f.get(k) ?? d) || 0));
+		setSetting(db, 'notify', {
+			discord,
+			webhook,
+			webhookSecret: secret('webhookSecret'),
+			email,
+			events: Object.fromEntries(Object.keys(EVENT_KINDS).map((k) => [k, f.get('ev_' + k) === 'on'])),
+			quiet: { on: f.get('quiet_on') === 'on', from: hour('quiet_from', 22), to: hour('quiet_to', 8) },
+			tz: n.tz
+		});
+		audit(db, locals.user?.name ?? '?', 'ustawienia powiadomień', [discord && 'Discord', webhook && 'webhook', email && 'e-mail'].filter(Boolean).join(', ') || 'wyłączone', 'ok');
+		return { notifyOk: 'Zapisano.' };
+	},
+	notifyTest: async ({ locals }) => {
+		const errors = await app().notifier.test(locals.user?.name ?? '?');
+		const bad = Object.entries(errors);
+		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
 	},
 };

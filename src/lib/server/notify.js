@@ -1,0 +1,205 @@
+// Notifications: tell the owner on Discord, a webhook or e-mail when something important happens
+// (tests broke on the main branch, tests are green again, a new version was released).
+// Settings and secrets (webhook URLs) stay in the panel's database, never in the browser.
+import { createHmac } from 'node:crypto';
+import { getSetting, setSetting, audit } from './db.js';
+import * as A from './analyze.js';
+
+export const EVENT_KINDS = {
+	ci_failed: { label: 'Testy nie przeszły na głównej gałęzi', default: true },
+	ci_fixed: { label: 'Testy znowu przechodzą', default: true },
+	release: { label: 'Nowa wersja wydana', default: true },
+	ci_cancelled_github: { label: 'GitHub anulował testy (brak maszyny)', default: false },
+	stuck: { label: 'Testy utknęły w kolejce', default: false }
+};
+
+export const DEFAULT_NOTIFY = {
+	discord: '',
+	webhook: '',
+	webhookSecret: '',
+	email: '',
+	events: Object.fromEntries(Object.entries(EVENT_KINDS).map(([k, v]) => [k, v.default])),
+	quiet: { on: false, from: 22, to: 8 },
+	tz: 'Europe/Warsaw'
+};
+
+/** @param {import('node:sqlite').DatabaseSync} db */
+export const notifySettings = (db) => {
+	const s = getSetting(db, 'notify', {});
+	return { ...DEFAULT_NOTIFY, ...s, events: { ...DEFAULT_NOTIFY.events, ...(s.events ?? {}) }, quiet: { ...DEFAULT_NOTIFY.quiet, ...(s.quiet ?? {}) } };
+};
+
+/** A Discord webhook address, nothing else. @param {string} u */
+export const isDiscordUrl = (u) => /^https:\/\/(discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u);
+/** @param {string} u */
+export const isHttpsUrl = (u) => {
+	try {
+		return new URL(u).protocol === 'https:';
+	} catch {
+		return false;
+	}
+};
+
+/** Show only the start of a secret address. @param {string} u */
+export const mask = (u) => (u ? u.slice(0, Math.min(36, Math.floor(u.length / 2))) + '…' : '');
+
+/**
+ * What changed between two looks at GitHub, as notification events.
+ * `seen` remembers what was already announced, so a restart doesn't repeat anything.
+ * @param {any[]} repos collector snapshot repos
+ * @param {{wf: Record<string, {id: number, state: string}>, releases: Record<string, string[]>, seeded?: boolean}} seen
+ * @param {{queueStuckMinutes: number}} settings
+ */
+export function detect(repos, seen, settings, now = Date.now()) {
+	/** @type {{kind: keyof typeof EVENT_KINDS, repo: string, label: string, title: string, text: string, url: string, level: 'bad'|'ok'|'warn'|'info'}[]} */
+	const ev = [];
+	const first = !seen.seeded;
+	for (const r of repos) {
+		if (r.error) continue;
+		for (const w of r.workflows || []) {
+			if (!w.counted) continue;
+			const key = `${r.full_name}|${w.name}`;
+			const x = w.latest;
+			const st = A.state(x);
+			const prev = seen.wf[key];
+			if (prev && prev.id === x.id && prev.state === st) continue;
+			if (st === 'queued' && A.minutesBetween(x.created, new Date(now).toISOString()) >= settings.queueStuckMinutes && prev?.state !== 'stuck') {
+				if (!first) ev.push({ kind: 'stuck', repo: r.full_name, label: r.label, title: `${r.label}: testy „${w.name}” czekają na maszynę`, text: `Czekają już ${Math.round(A.minutesBetween(x.created, new Date(now).toISOString()))} min. Zwykle to brak wolnej maszyny po stronie GitHuba (najczęściej macOS ARM).`, url: x.url, level: 'warn' });
+				seen.wf[key] = { id: x.id, state: 'stuck' };
+				continue;
+			}
+			if (st === 'run' || st === 'queued') continue;
+			const wasBad = prev?.state === 'bad';
+			seen.wf[key] = { id: x.id, state: st };
+			if (first) continue;
+			if (st === 'bad' && prev?.id !== x.id) {
+				const why = w.detail?.jobs?.find((/** @type {any} */ j) => j.failedSteps?.length);
+				const ex = A.explainFailure(why?.name ?? '', why?.failedSteps?.[0]);
+				ev.push({ kind: 'ci_failed', repo: r.full_name, label: r.label, title: `❌ ${r.label}: testy „${w.name}” nie przeszły`, text: `Zmiana: „${x.title}” (${x.sha}). ${ex.text}`, url: x.url, level: 'bad' });
+			} else if (st === 'ok' && wasBad) {
+				ev.push({ kind: 'ci_fixed', repo: r.full_name, label: r.label, title: `✅ ${r.label}: testy „${w.name}” znowu przechodzą`, text: `Zmiana: „${x.title}” (${x.sha}).`, url: x.url, level: 'ok' });
+			} else if (st === 'cancelled' && w.detail?.cancel?.cause === 'github') {
+				ev.push({ kind: 'ci_cancelled_github', repo: r.full_name, label: r.label, title: `⚠️ ${r.label}: GitHub anulował testy „${w.name}”`, text: w.detail.cancel.text, url: x.url, level: 'warn' });
+			}
+		}
+		const tags = (r.releases || []).filter((/** @type {any} */ x) => !x.draft && !x.helper).map((/** @type {any} */ x) => x.tag);
+		const known = seen.releases[r.full_name];
+		if (known && !first) {
+			for (const rel of (r.releases || []).filter((/** @type {any} */ x) => !x.draft && !x.helper && !known.includes(x.tag))) {
+				ev.push({ kind: 'release', repo: r.full_name, label: r.label, title: `🎉 ${r.label}: nowa wersja ${rel.tag}${rel.pre ? ' (testowa)' : ''}`, text: `${rel.assets?.length ?? 0} plików do pobrania.`, url: rel.url, level: 'ok' });
+			}
+		}
+		seen.releases[r.full_name] = [...new Set([...(known ?? []), ...tags])].slice(-50);
+	}
+	seen.seeded = true;
+	return ev;
+}
+
+/** Is it quiet time now (hours in the owner's time zone)? @param {{on: boolean, from: number, to: number}} q @param {string} tz */
+export function isQuiet(q, tz, now = new Date()) {
+	if (!q.on || q.from === q.to) return false;
+	const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(now));
+	return q.from < q.to ? h >= q.from && h < q.to : h >= q.from || h < q.to;
+}
+
+const COLOR = { bad: 0xff5f5f, ok: 0x3ecf8e, warn: 0xf0a83c, info: 0xbda24d };
+
+/**
+ * @param {{ db: import('node:sqlite').DatabaseSync, collector: any, fetchImpl?: typeof fetch, mailer?: (to: string, subject: string, text: string) => Promise<void>, log?: (m: string) => void }} deps
+ */
+export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log = console.log }) {
+	/** @type {Record<string, string>} */
+	const lastError = {};
+
+	/** @param {any[]} events @param {ReturnType<typeof notifySettings>} cfg */
+	async function send(events, cfg) {
+		if (!events.length) return;
+		const digest = events.length > 1;
+		const title = digest ? `LisekMovie: ${events.length} ${A.plural(events.length, 'zdarzenie', 'zdarzenia', 'zdarzeń')}` : events[0].title;
+		const text = events.map((e) => (digest ? `• ${e.title}\n  ${e.text}\n  ${e.url}` : `${e.text}\n${e.url}`)).join('\n');
+		/** @type {Promise<void>[]} */
+		const jobs = [];
+		if (cfg.discord) {
+			jobs.push(
+				post('discord', cfg.discord, {
+					username: 'LisekMovie Panel',
+					embeds: events.slice(0, 10).map((e) => ({ title: e.title.slice(0, 256), description: e.text.slice(0, 2000), url: e.url, color: COLOR[/** @type {keyof typeof COLOR} */ (e.level)] ?? COLOR.info, footer: { text: e.label } }))
+				})
+			);
+		}
+		if (cfg.webhook) jobs.push(post('webhook', cfg.webhook, { source: 'lisekmovie-panel', events: events.map(({ kind, repo, label, title, text, url, level }) => ({ kind, repo, label, title, text, url, level })) }, cfg.webhookSecret));
+		if (cfg.email && mailer) {
+			jobs.push(
+				mailer(cfg.email, title, text).then(
+					() => void delete lastError.email,
+					(e) => void (lastError.email = String(e.message || e))
+				)
+			);
+		}
+		await Promise.all(jobs);
+	}
+
+	/** @param {string} name @param {string} url @param {any} body @param {string} [secret] */
+	async function post(name, url, body, secret) {
+		const json = JSON.stringify(body);
+		/** @type {Record<string, string>} */
+		const headers = { 'Content-Type': 'application/json', 'User-Agent': 'lisekmovie-panel' };
+		if (secret) headers['X-LisekMovie-Signature'] = 'sha256=' + createHmac('sha256', secret).update(json).digest('hex');
+		try {
+			const res = await fetchImpl(url, { method: 'POST', headers, body: json, signal: AbortSignal.timeout(15000) });
+			if (!res.ok) throw new Error(res.status === 404 || res.status === 401 ? 'zły adres (serwer go nie zna, sprawdź czy webhook nie został usunięty)' : res.status === 429 ? 'za dużo wiadomości naraz, spróbuj za chwilę' : `serwer odpowiedział błędem ${res.status}`);
+			delete lastError[name];
+		} catch (e) {
+			const m = /** @type {Error} */ (e).message;
+			lastError[name] = /fetch failed|ENOTFOUND|ECONNREFUSED|timeout|aborted/i.test(m) ? 'brak połączenia z serwerem (internet albo zły adres)' : m;
+			log(`notify ${name}: ${lastError[name]}`);
+		}
+	}
+
+	/** @param {any} snapshot */
+	async function onSnapshot(snapshot) {
+		const cfg = notifySettings(db);
+		const seen = getSetting(db, 'notify_seen', { wf: {}, releases: {} });
+		const settings = { queueStuckMinutes: 15, ...getSetting(db, 'settings', {}) };
+		const events = detect(snapshot.repos, seen, settings).filter((e) => cfg.events[e.kind]);
+		setSetting(db, 'notify_seen', seen);
+		/** @type {any[]} */
+		const queue = getSetting(db, 'notify_queue', []);
+		const enabled = cfg.discord || cfg.webhook || cfg.email;
+		if (!enabled) return;
+		if (isQuiet(cfg.quiet, cfg.tz)) {
+			if (events.length) setSetting(db, 'notify_queue', [...queue, ...events].slice(-50));
+			return;
+		}
+		const all = [...queue, ...events];
+		if (queue.length) setSetting(db, 'notify_queue', []);
+		await send(all, cfg);
+	}
+
+	return {
+		start() {
+			collector.subscribe((/** @type {any} */ s) => onSnapshot(s).catch((e) => log('notify: ' + e.message)));
+		},
+		lastError: () => ({ ...lastError }),
+		/** Send a test message to every configured channel. @param {string} who */
+		async test(who) {
+			const cfg = notifySettings(db);
+			await send([{ kind: 'release', repo: '', label: 'Panel', title: '🔔 Test powiadomień z LisekMovie Panel', text: `Jeśli to widzisz, powiadomienia działają. Wysłał: ${who}.`, url: 'https://github.com/LisekMovieApp', level: 'info' }], cfg);
+			audit(db, who, 'test powiadomień', '', Object.keys(lastError).length ? 'błąd: ' + JSON.stringify(lastError) : 'ok');
+			return { ...lastError };
+		}
+	};
+}
+
+/** E-mail through SMTP, set in .env as SMTP_URL (e.g. smtps://user:pass@smtp.example.com:465). */
+export function createMailer() {
+	const url = process.env.SMTP_URL?.trim();
+	if (!url) return undefined;
+	const from = process.env.SMTP_FROM?.trim() || 'LisekMovie Panel <panel@localhost>';
+	/** @type {any} */
+	let t;
+	return async (/** @type {string} */ to, /** @type {string} */ subject, /** @type {string} */ text) => {
+		t ??= (await import('nodemailer')).createTransport(url);
+		await t.sendMail({ from, to, subject, text });
+	};
+}

@@ -83,6 +83,16 @@ Domyślnie panel tylko czyta. Możesz pozwolić mu ponawiać testy, anulować je
 
 Przyciski pojawią się na stronie każdego uruchomienia testów (Testy → kliknij nazwę) i na stronie aplikacji („Uruchom ręcznie”). Każdy przycisk najpierw pyta „na pewno?”, a wszystko trafia do **Ustawienia → Dziennik zdarzeń**. Żeby wyłączyć akcje, ustaw `PANEL_ACTIONS=0`.
 
+## Powiadomienia (opcjonalnie)
+
+Panel może sam napisać, gdy testy przestaną przechodzić, znowu zaczną działać albo wyjdzie nowa wersja. Ustawiasz to w **Ustawienia → Powiadomienia**.
+
+- **Discord** (najprościej): na swoim serwerze Discord wejdź w **Ustawienia serwera → Integracje → Webhooki → Nowy webhook**, wybierz kanał, kliknij **Kopiuj URL webhooka** i wklej go w panelu. Kliknij **Zapisz**, potem **Wyślij wiadomość testową**.
+- **E-mail**: w pliku `.env` ustaw `SMTP_URL` (serwer poczty; dla Gmaila potrzebne jest „hasło do aplikacji”), uruchom panel ponownie i wpisz swój adres w panelu.
+- **Ciche godziny**: np. od 22 do 8. W tym czasie nic nie przychodzi, a rano dostaniesz jedno podsumowanie.
+
+Adresy webhooków działają jak hasła: kto je zna, może pisać na Twój kanał. Panel trzyma je tylko u siebie i nigdy nie pokazuje ich w całości.
+
 ## Aktualizacja
 
 - **Panel z Gita** (punkt 2): przy każdym uruchomieniu `start-panel.bat` panel sam sprawdza, czy jest nowsza wersja, pobiera ją i buduje. W trakcie pracy co kilka godzin też sprawdza; gdy coś znajdzie, na górze strony pojawi się „Nowa wersja panelu”. Wtedy wejdź w **Ustawienia → Aktualizacja panelu** i kliknij **Zaktualizuj i uruchom ponownie**. Strona odświeży się sama po 1–2 minutach. Konto, ustawienia i dziennik zostają.
