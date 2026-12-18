@@ -1,11 +1,55 @@
-<!-- A small "?" that explains a term in plain words. Works with mouse hover, keyboard focus and a tap on phones. -->
+<!-- A small "?" that explains a term in plain words. Works with mouse hover, keyboard focus and a tap on phones.
+     The bubble is placed in the window (position: fixed) and kept inside the screen: above the "?" when there
+     is room, otherwise below it, and moved sideways near the edges. -->
 <script>
 	/** @type {{ text: string, label?: string }} */
 	let { text, label = 'Co to znaczy?' } = $props();
 	const id = 'h' + Math.random().toString(36).slice(2, 9);
+	/** @type {HTMLSpanElement|undefined} */
+	let btn = $state();
+	/** @type {HTMLSpanElement|undefined} */
+	let tip = $state();
+	let open = $state(false);
+	let style = $state('');
+
+	const M = 8; // gap from the "?" and from the screen edge
+
+	function show() {
+		open = true;
+		requestAnimationFrame(place);
+	}
+	function hide() {
+		open = false;
+	}
+	function place() {
+		if (!btn || !tip) return;
+		const b = btn.getBoundingClientRect();
+		const t = tip.getBoundingClientRect();
+		const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+		let left = b.left + b.width / 2 - t.width / 2;
+		left = Math.max(M, Math.min(left, vw - t.width - M));
+		let top = b.top - t.height - M;
+		if (top < M) top = Math.min(b.bottom + M, vh - t.height - M);
+		style = `left:${Math.round(left)}px;top:${Math.round(Math.max(M, top))}px`;
+	}
 </script>
 
-<span class="help" tabindex="0" role="button" aria-label={label} aria-describedby={id}>?<span class="tip" role="tooltip" {id}>{text}</span></span>
+<svelte:window onscroll={() => open && place()} onresize={() => open && place()} />
+
+<span
+	class="help"
+	tabindex="0"
+	role="button"
+	aria-label={label}
+	aria-describedby={id}
+	bind:this={btn}
+	onmouseenter={show}
+	onmouseleave={hide}
+	onfocus={show}
+	onblur={hide}
+	onkeydown={(e) => e.key === 'Escape' && hide()}
+	>?<span class="tip" class:open role="tooltip" {id} bind:this={tip} {style}>{text}</span></span
+>
 
 <style>
 	.help {
@@ -14,10 +58,10 @@
 		flex: none; margin-inline: 4px; background: var(--bg2);
 	}
 	.tip {
-		display: none; position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-		width: max-content; max-width: min(320px, 80vw); padding: 10px 12px; border-radius: 10px; background: #2a251c; color: #f4efe4;
+		position: fixed; left: 0; top: 0; z-index: 1000; visibility: hidden; pointer-events: none;
+		width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px; background: #2a251c; color: #f4efe4;
 		border: 1px solid var(--gold); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 	}
-	.help:hover .tip, .help:focus .tip, .help:focus-within .tip { display: block; }
+	.tip.open { visibility: visible; }
 </style>
