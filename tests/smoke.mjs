@@ -39,7 +39,12 @@ try {
 	assert.equal(r.status, 403, 'cross-site form post is refused');
 	console.log('smoke: OK');
 } finally {
-	for (const p of procs) p.kill('SIGKILL');
-	rmSync(data, { recursive: true, force: true });
+	await Promise.all(procs.map((p) => p.exitCode !== null || p.signalCode !== null ? null : new Promise((res) => { p.once('exit', res); p.kill('SIGKILL'); })));
+	try {
+		rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+	} catch (e) {
+		// Windows can keep the SQLite file locked for a moment; a leftover temp dir is harmless.
+		console.warn('smoke: could not remove temp dir:', e.message);
+	}
 }
 process.exit(process.exitCode ?? 0);

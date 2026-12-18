@@ -45,4 +45,4 @@ jobs:
       - name: Build image
         run: docker build -t lisekmovie-panel:ci .
       - name: Validate compose file
-        run: PANEL_DOMAIN=panel.example.com docker compose config --quiet
+        run: cp .env.example .env && PANEL_DOMAIN=panel.example.com docker compose config --quiet
