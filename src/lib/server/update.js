@@ -11,7 +11,7 @@ const CHECK_MS = 6 * 60 * 60 * 1000;
 /** @param {string[]} args @param {string} cwd @returns {Promise<string>} */
 function git(args, cwd) {
 	return new Promise((resolve, reject) => {
-		execFile('git', args, { cwd, timeout: 60000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } }, (err, out, errOut) =>
+		execFile('git', args, { cwd, timeout: 60000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, out, errOut) =>
 			err ? reject(new Error(String(errOut || err.message).trim().split('\n').pop())) : resolve(String(out).trim())
 		);
 	});
