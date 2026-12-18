@@ -4,11 +4,15 @@
 	import Status from '#lib/components/Status.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Release from '#lib/components/Release.svelte';
-	import { ago, when, state, STATE_TEXT } from '#lib/format.js';
+	import { enhance } from '$app/forms';
+	import { ago, when, state as runState, STATE_TEXT } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
 
-	/** @type {{ data: any }} */
-	let { data } = $props();
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
+	/** @type {string|null} */
+	let openWf = $state(null);
+	let sending = $state(false);
 	const r = $derived(data.r);
 	const adv = $derived(data.mode === 'advanced');
 	const v = $derived(r.versions ?? {});
@@ -34,16 +38,16 @@
 		<div class="wfs">
 			{#each r.workflows as w}
 				<div class="card wf">
-					<div class="row"><b>{w.name}</b><Help text={WORKFLOW_HELP(w.name)} /><Status s={state(w.latest)} /><span class="mute small">{ago(w.latest.created)}</span>{#if !w.counted}<span class="mute small">(uruchamiany ręcznie lub dawno, nie wpływa na ocenę)</span>{/if}</div>
+					<div class="row"><b>{w.name}</b><Help text={WORKFLOW_HELP(w.name)} /><Status s={runState(w.latest)} /><span class="mute small">{ago(w.latest.created)}</span>{#if !w.counted}<span class="mute small">(uruchamiany ręcznie lub dawno, nie wpływa na ocenę)</span>{/if}</div>
 					<div class="strip">
 						{#each [...w.history].reverse() as x}
-							<a class="lvl-{state(x)}" href="/run/{r.full_name}/{x.id}" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
+							<a class="lvl-{runState(x)}" href="/run/{r.full_name}/{x.id}" title="{when(x.created)} · {STATE_TEXT[runState(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[runState(x)]}</span></a>
 						{/each}
 					</div>
 					{#if w.detail?.cancel}<p class="small">ℹ️ {w.detail.cancel.text}</p>{/if}
 					{#if adv && w.detail?.jobs}
 						<ul class="jobs small">
-							{#each w.detail.jobs as j}<li><Status s={state(j)} /> <a href={j.url} target="_blank" rel="noopener">{j.name}</a>{#if j.failedSteps.length} · krok: <code>{j.failedSteps[0]}</code>{/if}</li>{/each}
+							{#each w.detail.jobs as j}<li><Status s={runState(j)} /> <a href={j.url} target="_blank" rel="noopener">{j.name}</a>{#if j.failedSteps.length} · krok: <code>{j.failedSteps[0]}</code>{/if}</li>{/each}
 						</ul>
 					{/if}
 					<a class="small" href="/ci?repo={encodeURIComponent(r.full_name)}">Wszystkie uruchomienia</a>
@@ -51,6 +55,44 @@
 			{/each}
 		</div>
 	</section>
+
+	{#if data.manual.length}
+		<section class="section">
+			<header><h2>Uruchom ręcznie</h2><Help text="Niektóre workflow można uruchomić przyciskiem, bez zmiany w kodzie, np. synchronizację notatek do wydania. Panel pokazuje tylko te, które to pozwalają. Każde uruchomienie trafia do dziennika." /></header>
+			{#if form?.dispatchOk}<p class="ok" role="status">{form.dispatchOk}</p>{/if}
+			{#if form?.dispatchError}<p class="err" role="alert">{form.dispatchError}</p>{/if}
+			<div class="wfs">
+				{#each data.manual as w (w.id)}
+					<div class="card">
+						<div class="row"><b>{w.name}</b><Help text={WORKFLOW_HELP(w.name)} />{#if adv}<code class="small">{w.path}</code>{/if}</div>
+						{#if openWf !== String(w.id)}
+							<button type="button" onclick={() => (openWf = String(w.id))}>Uruchom…</button>
+						{:else}
+							<form method="POST" action="?/dispatch" class="disp" use:enhance={() => { sending = true; return async ({ update }) => { await update({ reset: false }); sending = false; openWf = null; }; }}>
+								<input type="hidden" name="workflow" value={w.id} />
+								<p class="small">Uruchomi się na gałęzi <b>{r.info?.branch ?? 'main'}</b>.</p>
+								{#each w.inputs as i (i.name)}
+									<label for="in-{w.id}-{i.name}">{i.description || i.name}{#if i.required} <span class="err">*</span>{/if}</label>
+									{#if i.type === 'choice'}
+										<select id="in-{w.id}-{i.name}" name="in_{i.name}">{#each i.options as o}<option value={o} selected={o === i.default}>{o}</option>{/each}</select>
+									{:else if i.type === 'boolean'}
+										<label class="chk"><input id="in-{w.id}-{i.name}" type="checkbox" name="in_{i.name}" value="true" checked={i.default === 'true'} /> tak</label>
+									{:else}
+										<input id="in-{w.id}-{i.name}" name="in_{i.name}" value={i.default} required={i.required} inputmode={i.type === 'number' ? 'decimal' : undefined} />
+									{/if}
+								{/each}
+								<p class="small mute">Na pewno? GitHub od razu zacznie ten workflow. Wpis trafi do dziennika zdarzeń.</p>
+								<div class="row">
+									<button class="primary" disabled={sending}>{sending ? 'Wysyłam…' : 'Tak, uruchom'}</button>
+									<button type="button" onclick={() => (openWf = null)} disabled={sending}>Nie</button>
+								</div>
+							</form>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<section class="section">
 		<header><h2>Wersje</h2><Help text="Numer wersji zapisany jest w kilku miejscach: w kodzie, w opisie (README), w tagu (etykiecie na GitHubie) i w wydaniu. Powinny się zgadzać; jeśli nie, panel to wyjaśni." /></header>
@@ -110,6 +152,7 @@
 {/if}
 
 <style>
+	.disp { display: grid; gap: 6px; margin-top: 8px; }
 	.head { display: flex; gap: 16px; align-items: flex-start; margin-top: 26px; }
 	.ico { color: var(--gold); padding-top: 6px; }
 	.wfs { display: grid; gap: 12px; margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }

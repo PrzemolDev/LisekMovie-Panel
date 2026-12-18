@@ -14,6 +14,7 @@ export function load({ locals }) {
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
 		token: { present: gh.hasToken, rate: { ...gh.rate } },
 		actionsEnabled,
+		writeToken: !!app().writeToken,
 		update: app().updater.get(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
 		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all()

@@ -2,11 +2,13 @@
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Confirm from '#lib/components/Confirm.svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { ago, bytes, dur, when } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
 
-	/** @type {{ data: any }} */
-	let { data } = $props();
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
 	const run = $derived(data.run);
 	const adv = $derived(data.mode === 'advanced');
 	const EVENT = /** @type {Record<string,string>} */ ({ push: 'nowa zmiana w kodzie', pull_request: 'pull request', workflow_dispatch: 'uruchomione ręcznie', schedule: 'harmonogram', release: 'wydanie' });
@@ -36,7 +38,18 @@
 		<span class="mute small">{EVENT[run.event] ?? run.event}{run.actor ? ` · ${run.actor}` : ''} · start {ago(run.created)} ({when(run.created)}) · trwało {dur(run.started, run.state === 'run' || run.state === 'queued' ? null : run.updated)}{#if run.attempt > 1} · próba {run.attempt}{/if}</span>
 	</p>
 	<Verdict v={data.verdict} />
-	<p class="small"><a href={run.url} target="_blank" rel="noopener">Otwórz na GitHubie</a> (pełne logi, przycisk „Re-run”)</p>
+	{#if form?.actOk}<p class="ok" role="status">{form.actOk}</p>{/if}
+	{#if form?.actError}<p class="err" role="alert">{form.actError}</p>{/if}
+	{#if data.actions.length}
+		<div class="acts">
+			{#each data.actions as a (a.key)}
+				<Confirm action="?/act" label={a.label} text={a.confirm} fields={{ action: a.key }} danger={a.key === 'cancel'} onDone={() => setTimeout(invalidateAll, 4000)} />
+			{/each}
+		</div>
+	{:else if !data.actionsEnabled}
+		<p class="small mute">Ponawianie i anulowanie z panelu jest wyłączone. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, dopisz w pliku .env PANEL_ACTIONS=1 i daj tokenowi uprawnienie Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika." /></p>
+	{/if}
+	<p class="small"><a href={run.url} target="_blank" rel="noopener">Otwórz na GitHubie</a> (pełne logi)</p>
 </section>
 
 <section class="section">
@@ -109,6 +122,7 @@
 </section>
 
 <style>
+	.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 12px 0; }
 	h1 { display: flex; align-items: center; gap: 8px; }
 	.plat { margin: 18px 0 8px; font-size: 16px; }
 	.job { margin-bottom: 10px; border-left: 3px solid var(--c); }

@@ -73,6 +73,16 @@ Panel nie ma domyślnego hasła. Kreator poprowadzi cię przez 3 kroki:
 | Zapomniałem hasła | Zamknij panel, usuń plik `data\panel.db` i uruchom ponownie: kreator założy nowe konto (lista repo i ustawienia wrócą do domyślnych). |
 | Zgubiłem telefon | Zaloguj się kodem odzyskiwania zamiast 6 cyfr. |
 
+## Akcje: ponawianie i anulowanie testów (opcjonalnie)
+
+Domyślnie panel tylko czyta. Możesz pozwolić mu ponawiać testy, anulować je i uruchamiać workflow ręcznie (np. „Sync release notes”).
+
+1. Zrób drugi token tak jak w punkcie 3, nazwij go `LisekMovie Panel – akcje`, ale przy **Actions** ustaw **Read and write** (reszta Read-only).
+2. W pliku `.env` dopisz dwie linie: `PANEL_ACTIONS=1` oraz `GITHUB_WRITE_TOKEN=` i wklej token za znakiem `=`.
+3. Uruchom panel ponownie.
+
+Przyciski pojawią się na stronie każdego uruchomienia testów (Testy → kliknij nazwę) i na stronie aplikacji („Uruchom ręcznie”). Każdy przycisk najpierw pyta „na pewno?”, a wszystko trafia do **Ustawienia → Dziennik zdarzeń**. Żeby wyłączyć akcje, ustaw `PANEL_ACTIONS=0`.
+
 ## Aktualizacja
 
 - **Panel z Gita** (punkt 2): przy każdym uruchomieniu `start-panel.bat` panel sam sprawdza, czy jest nowsza wersja, pobiera ją i buduje. W trakcie pracy co kilka godzin też sprawdza; gdy coś znajdzie, na górze strony pojawi się „Nowa wersja panelu”. Wtedy wejdź w **Ustawienia → Aktualizacja panelu** i kliknij **Zaktualizuj i uruchom ponownie**. Strona odświeży się sama po 1–2 minutach. Konto, ustawienia i dziennik zostają.

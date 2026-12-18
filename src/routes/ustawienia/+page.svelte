@@ -124,7 +124,7 @@
 		<p>Token GitHuba: {#if data.token.present}<b class="ok">ustawiony</b> (wartość nigdy nie jest pokazywana){:else}<b class="err">brak</b>: dopisz <code>GITHUB_TOKEN=…</code> w pliku <code>.env</code> i uruchom panel ponownie.{/if}
 			<Help text="Token to hasło dla programów. Panel używa go tylko po stronie serwera, przeglądarka nigdy go nie widzi. Wystarczy token tylko do odczytu." /></p>
 		{#if data.token.rate.remaining != null}<p>Limit zapytań: zostało <b>{data.token.rate.remaining}</b> z {data.token.rate.limit}, odnowi się {when(new Date(data.token.rate.reset).toISOString())}. Odpowiedzi z pamięci podręcznej oszczędziły {data.token.rate.saved} zapytań.</p>{/if}
-		<p>Akcje (ponawianie i anulowanie testów): <b>{data.actionsEnabled ? 'włączone' : 'wyłączone'}</b>. <Help text="Domyślnie panel tylko czyta. Akcje włącza administrator osobno (etap 3), każda wymaga potwierdzenia i trafia do dziennika." /></p>
+		<p>Akcje (ponawianie, anulowanie, uruchamianie ręczne): <b>{data.actionsEnabled ? 'włączone' : 'wyłączone'}</b>{#if data.actionsEnabled} · token do akcji: <b>{data.writeToken ? 'osobny' : 'ten sam co do czytania'}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
 	</div>
 </section>
 

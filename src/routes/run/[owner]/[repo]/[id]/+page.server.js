@@ -1,12 +1,14 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { mapRun } from '#lib/server/collector.js';
 import { cancelCause, jobDetail, runVerdict, state } from '#lib/server/analyze.js';
+import { ACTIONS, actionsFor, runAction } from '#lib/server/actions.js';
+import { audit } from '#lib/server/db.js';
 
 // Loaded on demand (not by the background loop): one run with its jobs, steps,
 // error annotations and artifacts. Only repos from the panel's own list are allowed.
 export async function load({ params }) {
-	const { gh, collector } = app();
+	const { gh, collector, actionsEnabled } = app();
 	const s = collector.get();
 	const name = `${params.owner}/${params.repo}`.toLowerCase();
 	const r = s.repos.find((/** @type {any} */ x) => x.full_name.toLowerCase() === name);
@@ -37,8 +39,38 @@ export async function load({ params }) {
 		const forCause = jobs.map((/** @type {any} */ j) => ({ ...j, stepsDone: !j.neverStarted, runner: j.runner, queuedMinutes: j.queuedMinutes ?? 0, status: 'completed', conclusion: j.state === 'cancelled' ? 'cancelled' : 'success' }));
 		const cause = st === 'cancelled' ? cancelCause(run, same, forCause) : null;
 		const artifacts = (rawArtifacts.artifacts || []).map((/** @type {any} */ a) => ({ id: a.id, name: a.name, size: a.size_in_bytes, expired: a.expired, expires: a.expires_at, created: a.created_at }));
-		return { repo: { full_name: n, label: r.label }, run: { ...run, state: st }, jobs, artifacts, cause, verdict: runVerdict(st, jobs, cause) };
+		return { repo: { full_name: n, label: r.label }, run: { ...run, state: st }, jobs, artifacts, cause, verdict: runVerdict(st, jobs, cause), actions: actionsEnabled ? actionsFor(st).map((k) => ({ key: k, ...ACTIONS[k] })) : [], actionsEnabled };
 	} catch (e) {
 		error(/** @type {any} */ (e).status === 404 ? 404 : 502, /** @type {Error} */ (e).message);
 	}
 }
+
+export const actions = {
+	act: async ({ params, request, locals }) => {
+		const { gh, db, collector, actionsEnabled, writeToken } = app();
+		if (!actionsEnabled) return fail(403, { actError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		const r = collector.get().repos.find((/** @type {any} */ x) => x.full_name.toLowerCase() === `${params.owner}/${params.repo}`.toLowerCase());
+		if (!r || !/^\d{1,20}$/.test(params.id)) return fail(404, { actError: 'Nie ma takiego uruchomienia.' });
+		const key = /** @type {keyof typeof ACTIONS} */ (String((await request.formData()).get('action') ?? ''));
+		if (!(key in ACTIONS)) return fail(400, { actError: 'Nieznana akcja.' });
+		const who = locals.user?.name ?? '?';
+		const target = `${r.full_name} #${params.id}`;
+		try {
+			// Check the state again right before acting: the page may be a few minutes old.
+			const st = state(await gh.get(`repos/${r.full_name}/actions/runs/${params.id}`, { fresh: true }));
+			if (!actionsFor(st).includes(key)) {
+				audit(db, who, ACTIONS[key].label, target, 'odrzucone: zmienił się stan');
+				return fail(409, { actError: 'Stan tego uruchomienia się zmienił. Odśwież stronę i spróbuj jeszcze raz.' });
+			}
+			await runAction(gh, r.full_name, key, params.id, writeToken);
+			audit(db, who, ACTIONS[key].label, target, 'ok');
+			setTimeout(() => collector.refresh(), 3000);
+			return { actOk: `Wysłane do GitHuba: ${ACTIONS[key].label.toLowerCase()}. Wynik pojawi się za chwilę.` };
+		} catch (e) {
+			const msg = /** @type {Error} */ (e).message;
+			audit(db, who, ACTIONS[key].label, target, 'błąd: ' + msg);
+			const status = /** @type {any} */ (e).status;
+			return fail(502, { actError: status === 403 || status === 401 ? `${msg}. Token potrzebuje uprawnienia „Actions: Read and write” (zobacz instrukcję, część „Akcje”).` : msg });
+		}
+	}
+};

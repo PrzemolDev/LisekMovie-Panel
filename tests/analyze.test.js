@@ -147,3 +147,43 @@ test('runVerdict: failure says what broke, cancel is not an error', () => {
 	assert.match(c.next ?? '', /ponownie/);
 	assert.equal(A.runVerdict('ok', jobs, null).level, 'ok');
 });
+
+test('dispatchInputs reads workflow_dispatch inputs', async () => {
+	const { dispatchInputs, actionsFor } = await import('../src/lib/server/actions.js');
+	assert.equal(dispatchInputs('on:\n  push:\n    branches: [main]\n'), null);
+	assert.deepEqual(dispatchInputs('on:\n  workflow_dispatch:\n  push:\n'), []);
+	assert.deepEqual(dispatchInputs('on: [push, workflow_dispatch]\n'), []);
+	const y = `name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build" # e.g. 0.5.0
+        required: true
+        type: string
+      channel:
+        description: Channel
+        type: choice
+        default: beta
+        options:
+          - beta
+          - stable
+      dry_run:
+        type: boolean
+        default: 'true'
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+`;
+	const r = dispatchInputs(y);
+	assert.equal(r?.length, 3);
+	assert.deepEqual(r?.[0], { name: 'version', description: 'Version to build', type: 'string', required: true, default: '', options: [] });
+	assert.deepEqual(r?.[1].options, ['beta', 'stable']);
+	assert.equal(r?.[1].default, 'beta');
+	assert.equal(r?.[2].type, 'boolean');
+	assert.equal(r?.[2].default, 'true');
+	assert.deepEqual(actionsFor('run'), ['cancel']);
+	assert.deepEqual(actionsFor('bad'), ['rerun-failed', 'rerun']);
+});

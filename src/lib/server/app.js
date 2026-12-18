@@ -50,6 +50,8 @@ function init() {
 		limiter: createLimiter(),
 		/** True when actions (re-run, cancel) are switched on. Stage 3. */
 		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		/** Optional separate token with write access (Actions: Read and write). Falls back to GITHUB_TOKEN. */
+		writeToken: process.env.GITHUB_WRITE_TOKEN?.trim() || undefined,
 		getSetupCode: () => setupCode,
 		setupDone() {
 			setupCode = null;
