@@ -357,3 +357,79 @@ export function summary(items) {
 	if (warn) return { level: /** @type {Level} */ ('warn'), title: `Stan projektu: ${n} ${plural(n, 'rzecz wymaga', 'rzeczy wymagają', 'rzeczy wymaga')} uwagi`, text: 'Nic nie jest zepsute, ale warto rzucić okiem.' };
 	return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Wszystkie testy przeszły i nic nie wymaga uwagi. Nic nie musisz robić.' };
 }
+
+// ---------- one run in detail ----------
+
+/**
+ * Plain name of the machine a job ran on, from its name and runner labels.
+ * @param {{name?: string, labels?: string[]}} job
+ */
+export function platformOf(job) {
+	const s = `${job.name ?? ''} ${(job.labels ?? []).join(' ')}`.toLowerCase();
+	const arm = /arm|aarch64|-14\b|-15\b|-26\b|macos-latest(?!-large)/.test(s) && !/x64|x86|intel|-13\b/.test(s);
+	if (/mac|darwin|ios|xcode/.test(s)) return arm ? 'macOS ARM' : /x64|x86|intel|-13\b/.test(s) ? 'macOS Intel' : 'macOS';
+	if (/win/.test(s)) return /arm/.test(s) ? 'Windows ARM' : 'Windows';
+	if (/ubuntu|linux/.test(s)) return /arm|aarch64/.test(s) ? 'Linux ARM' : 'Linux';
+	return 'GitHub';
+}
+
+/**
+ * What one job did, with the failed step explained in plain words.
+ * @param {any} j raw job from the GitHub API (with steps)
+ */
+export function jobDetail(j) {
+	const steps = (j.steps || []).map((/** @type {any} */ s) => ({ n: s.number, name: s.name, state: state(s), started: s.started_at, completed: s.completed_at }));
+	const failed = steps.find((/** @type {any} */ s) => s.state === 'bad');
+	const st = state(j);
+	const queued = j.created_at && j.started_at ? minutesBetween(j.created_at, j.started_at) : null;
+	const neverStarted = st === 'cancelled' && !steps.some((/** @type {any} */ s) => s.state !== 'skipped' && s.state !== 'queued' && s.state !== 'cancelled');
+	return {
+		id: j.id,
+		name: j.name,
+		platform: platformOf({ name: j.name, labels: j.labels }),
+		state: st,
+		started: j.started_at,
+		completed: j.completed_at,
+		queuedMinutes: queued,
+		runner: j.runner_name || null,
+		url: j.html_url,
+		steps,
+		failedStep: failed?.name ?? null,
+		explain: st === 'bad' ? explainFailure(j.name, failed?.name) : null,
+		neverStarted
+	};
+}
+
+/**
+ * One verdict for a whole run, for the run details page.
+ * @param {string} st state of the run
+ * @param {any[]} jobs from jobDetail()
+ * @param {{cause: string, text: string}|null} cause from cancelCause()
+ * @returns {{level: Level, title: string, text: string, next?: string}}
+ */
+export function runVerdict(st, jobs, cause) {
+	const bad = jobs.filter((j) => j.state === 'bad');
+	if (st === 'ok') return { level: 'ok', title: 'Wszystko przeszło', text: `Wszystkie ${jobs.length} ${plural(jobs.length, 'zadanie', 'zadania', 'zadań')} zakończyły się sukcesem.`, next: 'Nic nie musisz robić.' };
+	if (st === 'run' || st === 'queued') {
+		const waiting = jobs.filter((j) => j.state === 'queued');
+		return {
+			level: 'run',
+			title: st === 'queued' ? 'Czeka na maszynę GitHuba' : 'Testy właśnie trwają',
+			text: waiting.length ? `Czekają na wolną maszynę: ${waiting.map((j) => j.platform).filter((v, i, a) => a.indexOf(v) === i).join(', ')}.` : 'Strona odświeży się sama, gdy będzie wynik.',
+			next: 'Poczekaj. Zwykle trwa to kilka do kilkunastu minut.'
+		};
+	}
+	if (st === 'cancelled') {
+		return { level: 'warn', title: 'Anulowane, to nie jest błąd w programie', text: cause?.text ?? '', next: cause?.cause === 'github' ? 'Co dalej: uruchom ponownie nieudane zadania na GitHubie. Zwykle za drugim razem maszyna się znajdzie.' : 'Nic nie musisz robić.' };
+	}
+	if (st === 'bad') {
+		const retryOnly = bad.length > 0 && bad.every((j) => j.explain?.fix === 'retry');
+		return {
+			level: 'bad',
+			title: `Nie udało się: ${bad.map((j) => j.name).join(', ') || 'jedno z zadań'}`,
+			text: bad[0]?.explain?.text ?? 'Szczegóły są w logu na GitHubie.',
+			next: FIX_TEXT[retryOnly ? 'retry' : 'code']
+		};
+	}
+	return { level: 'info', title: 'Pominięte', text: 'GitHub uznał, że tym razem testy nie są potrzebne.' };
+}

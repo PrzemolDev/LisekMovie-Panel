@@ -37,7 +37,7 @@
 					<div class="row"><b>{w.name}</b><Help text={WORKFLOW_HELP(w.name)} /><Status s={state(w.latest)} /><span class="mute small">{ago(w.latest.created)}</span>{#if !w.counted}<span class="mute small">(uruchamiany ręcznie lub dawno, nie wpływa na ocenę)</span>{/if}</div>
 					<div class="strip">
 						{#each [...w.history].reverse() as x}
-							<a class="lvl-{state(x)}" href={x.url} target="_blank" rel="noopener" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
+							<a class="lvl-{state(x)}" href="/run/{r.full_name}/{x.id}" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
 						{/each}
 					</div>
 					{#if w.detail?.cancel}<p class="small">ℹ️ {w.detail.cancel.text}</p>{/if}

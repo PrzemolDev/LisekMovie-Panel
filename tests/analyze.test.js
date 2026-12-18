@@ -113,3 +113,37 @@ test('plural', () => {
 	assert.equal(A.plural(12, 'zmiana', 'zmiany', 'zmian'), 'zmian');
 	assert.equal(A.plural(22, 'zmiana', 'zmiany', 'zmian'), 'zmiany');
 });
+
+test('platformOf names the machine in plain words', () => {
+	assert.equal(A.platformOf({ name: 'player tests (bundled libmpv, macos-aarch64)' }), 'macOS ARM');
+	assert.equal(A.platformOf({ name: 'player tests (bundled libmpv, macos-x86_64)' }), 'macOS Intel');
+	assert.equal(A.platformOf({ name: 'build', labels: ['macos-15'] }), 'macOS ARM');
+	assert.equal(A.platformOf({ name: 'build', labels: ['windows-latest'] }), 'Windows');
+	assert.equal(A.platformOf({ name: 'x', labels: ['ubuntu-24.04-arm'] }), 'Linux ARM');
+	assert.equal(A.platformOf({ name: 'fmt, clippy, tests', labels: ['ubuntu-latest'] }), 'Linux');
+	assert.equal(A.platformOf({ name: 'package ${{ matrix.target }}' }), 'GitHub');
+});
+
+test('jobDetail explains the failed step and spots a job that never started', () => {
+	const bad = A.jobDetail({ id: 1, name: 'fmt, clippy, tests', status: 'completed', conclusion: 'failure', labels: ['ubuntu-latest'], created_at: '2026-12-18T10:00:00Z', started_at: '2026-12-18T10:00:30Z',
+		steps: [{ number: 1, name: 'Set up job', status: 'completed', conclusion: 'success' }, { number: 2, name: 'Run cargo clippy', status: 'completed', conclusion: 'failure' }] });
+	assert.equal(bad.state, 'bad');
+	assert.equal(bad.failedStep, 'Run cargo clippy');
+	assert.match(bad.explain.text, /Clippy/);
+	assert.equal(bad.neverStarted, false);
+	const stuck = A.jobDetail({ id: 2, name: 'macos-aarch64', status: 'completed', conclusion: 'cancelled', steps: [] });
+	assert.equal(stuck.neverStarted, true);
+	assert.equal(stuck.platform, 'macOS ARM');
+});
+
+test('runVerdict: failure says what broke, cancel is not an error', () => {
+	const jobs = [A.jobDetail({ id: 1, name: 'tests', status: 'completed', conclusion: 'failure', steps: [{ number: 1, name: 'Run tests', status: 'completed', conclusion: 'failure' }] })];
+	const v = A.runVerdict('bad', jobs, null);
+	assert.equal(v.level, 'bad');
+	assert.match(v.title, /tests/);
+	const c = A.runVerdict('cancelled', [], { cause: 'github', text: 'brak maszyny' });
+	assert.equal(c.level, 'warn');
+	assert.match(c.title, /nie jest błąd/);
+	assert.match(c.next ?? '', /ponownie/);
+	assert.equal(A.runVerdict('ok', jobs, null).level, 'ok');
+});

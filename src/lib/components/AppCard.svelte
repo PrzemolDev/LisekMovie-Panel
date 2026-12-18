@@ -45,7 +45,7 @@
 					<span class="mute">{w.name}</span>
 					<span class="strip">
 						{#each [...w.history].reverse() as x}
-							<a class="lvl-{state(x)}" href={x.url} target="_blank" rel="noopener" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
+							<a class="lvl-{state(x)}" href="/run/{r.full_name}/{x.id}" title="{when(x.created)} · {STATE_TEXT[state(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[state(x)]}</span></a>
 						{/each}
 					</span>
 				</div>
