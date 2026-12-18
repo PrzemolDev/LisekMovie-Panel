@@ -313,6 +313,7 @@ export function attention(repos, settings, now = Date.now()) {
 		const drafts = (r.releases ?? []).filter((/** @type {any} */ x) => x.draft);
 		if (drafts.length) add('info', 'Niewysłany szkic wydania', `Szkic ${drafts[0].tag} czeka na opublikowanie.`, 'Opublikuj go na GitHubie albo usuń, jeśli nie jest potrzebny.');
 		if (r.kind !== 'plugin' && !(r.releases ?? []).length && !r.tags?.length) add('info', 'Brak wydań', 'To repozytorium nie ma jeszcze żadnego wydania ani tagu, więc nie ma gotowych plików do pobrania.', 'Gdy kod będzie gotowy, warto wydać pierwszą wersję.');
+		for (const h of r.health?.items ?? []) if (h.level === 'bad') add('bad', h.title, h.text, 'Zobacz zakładkę „Zdrowie”.');
 		const idle = daysSince(r.info?.pushed, now);
 		if (idle != null && idle >= settings.dormantDays) add('info', 'Uśpione repozytorium', `Nikt nic tu nie zmieniał od ${idle} dni.`, 'To nic złego, jeśli ten element po prostu działa. Tylko przypomnienie.');
 	}

@@ -14,6 +14,7 @@
 		['/ci', 'Testy (CI)'],
 		['/wydania', 'Wersje i wydania'],
 		['/aktywnosc', 'Aktywność'],
+		['/zdrowie', 'Zdrowie'],
 		['/pomoc', 'Pomoc'],
 		['/ustawienia', 'Ustawienia']
 	];

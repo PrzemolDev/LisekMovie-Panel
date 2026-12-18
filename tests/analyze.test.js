@@ -208,3 +208,17 @@ test('notifications: detect new failures, fixes and releases once', async () => 
 	assert.equal(isDiscordUrl('https://discord.com/api/webhooks/123/abc-DEF_1'), true);
 	assert.equal(isDiscordUrl('https://evil.example/api/webhooks/123/abc'), false);
 });
+
+test('healthReport: serious alerts are bad, missing licence is a warning', async () => {
+	const { healthReport } = await import('../src/lib/server/health.js');
+	const base = { readme: true, license: true, security: true, dependabotConfig: true, percent: 80 };
+	const ok = healthReport({ ...base, alerts: { critical: 0, high: 0, medium: 0, low: 0, total: 0 } }, { info: { description: 'x' }, workflows: [{}], pulls: [] });
+	assert.equal(ok.level, 'ok');
+	assert.equal(ok.score, 100);
+	const bad = healthReport({ ...base, license: false, alerts: { critical: 1, high: 2, medium: 0, low: 0, total: 3 } }, { info: { description: 'x' }, workflows: [{}], pulls: [{ author: 'dependabot[bot]', created: new Date().toISOString() }] });
+	assert.equal(bad.level, 'bad');
+	assert.equal(bad.depPrs, 1);
+	assert.ok(bad.items.some((i) => /Brak licencji/.test(i.title)));
+	const perm = healthReport({ ...base, alerts: { unknown: 'permission' } }, { info: { description: 'x' }, workflows: [{}], pulls: [] });
+	assert.match(perm.items[0].text, /Dependabot alerts: Read-only/);
+});

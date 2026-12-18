@@ -3,6 +3,7 @@
 import { getSetting, setSetting } from './db.js';
 import { DEFAULT_SETTINGS, KINDS } from './defaults.js';
 import * as A from './analyze.js';
+import { healthReport, loadHealth } from './health.js';
 
 const VERSION_CANDIDATES = ['Cargo.toml', 'app/build.gradle.kts', 'build.gradle.kts', 'project.yml', 'package.json', 'web/package.json', 'pyproject.toml', 'VERSION'];
 const SLOW_MS = 10 * 60 * 1000;
@@ -151,7 +152,8 @@ export function createCollector({ db, gh, log = console.log }) {
 				return { ahead: c.ahead_by, url: c.html_url, commits: (c.commits || []).slice(-50).reverse().map(mapCommit) };
 			}, null);
 		}
-		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors };
+		const health = await loadHealth(gh, n, info.branch).catch(() => null);
+		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health };
 	}
 
 	/** @param {any} cfg */
@@ -209,7 +211,8 @@ export function createCollector({ db, gh, log = console.log }) {
 		const versionTags = s.tags.filter((/** @type {string} */ t) => A.parseVersion(t));
 		const versions = { code: s.version?.version ?? null, build: s.version?.build ?? null, codePath: s.version?.path ?? null, readme: s.readme, tag: versionTags[0] ?? null, release: release?.tag ?? null };
 		const sinceTag = s.compare?.commits ?? [];
-		return {
+		/** @type {any} */
+		const out = {
 			...base,
 			info,
 			runs,
@@ -230,6 +233,8 @@ export function createCollector({ db, gh, log = console.log }) {
 			issues: s.issues,
 			errors
 		};
+		out.health = healthReport(s.health, out);
+		return out;
 	}
 
 	/** Merge recent happenings from all repos into one timeline. @param {any[]} repos */

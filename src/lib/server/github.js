@@ -3,10 +3,11 @@
 // so polling unchanged data costs nothing.
 
 export class GitHubError extends Error {
-	/** @param {string} message @param {number} status */
-	constructor(message, status) {
+	/** @param {string} message @param {number} status @param {string} [ghMessage] GitHub's own (English) message */
+	constructor(message, status, ghMessage = '') {
 		super(message);
 		this.status = status;
+		this.ghMessage = ghMessage;
 	}
 }
 
@@ -71,7 +72,8 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		if (!res.ok) {
 			// When limited, old data is better than nothing.
 			if (cached && (res.status === 403 || res.status === 429)) return decode(cached.body, o.raw);
-			throw new GitHubError(describe(res.status), res.status);
+			const msg = await res.text().then((t) => { try { return String(JSON.parse(t).message || ''); } catch { return ''; } }, () => '');
+			throw new GitHubError(describe(res.status), res.status, msg);
 		}
 		const body = await res.text();
 		putCache.run(key, res.headers.get('etag'), body, Date.now());
