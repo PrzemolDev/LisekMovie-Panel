@@ -4,6 +4,7 @@
 </script>
 
 <div class="auth card">
+	<img src="/logo.svg" alt="" width="72" height="72" style="display:block;margin:0 auto 8px" />
 	<h1>Pierwsze uruchomienie</h1>
 	{#if data.step === 'totp'}
 		<h2>Krok 2 z 3: telefon (2FA)</h2>

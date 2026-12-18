@@ -6,6 +6,7 @@
 </script>
 
 <div class="auth card">
+	<img class="logo" src="/logo.svg" alt="" width="96" height="96" />
 	<h1>LisekMovie <span>Panel</span></h1>
 	<p class="mute">Wewnętrzny panel projektu. Zaloguj się, żeby zobaczyć stan aplikacji.</p>
 	<form method="POST" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }}>
@@ -23,6 +24,7 @@
 
 <style>
 	.auth { max-width: 440px; margin: 10vh auto; }
+	.logo { display: block; width: 96px; height: 96px; margin: 0 auto 8px; filter: drop-shadow(0 0 14px rgba(189, 162, 77, 0.35)); }
 	h1 { font-size: 30px; } h1 span { color: var(--gold); }
 	button { margin-top: 16px; width: 100%; justify-content: center; }
 </style>

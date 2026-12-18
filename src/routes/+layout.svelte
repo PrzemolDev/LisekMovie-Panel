@@ -60,7 +60,7 @@
 {#if data.user}
 	<header class="top">
 		<div class="wrap bar">
-			<a class="logo" href="/"><span class="mark lvl-{data.status?.level}" aria-hidden="true"></span>LisekMovie <b>Panel</b></a>
+			<a class="logo" href="/"><span class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span class="mark lvl-{data.status?.level}" aria-hidden="true"></span></span>LisekMovie <b>Panel</b></a>
 			<nav aria-label="Główne">
 				{#each NAV as [href, label]}
 					<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>{label}</a>
@@ -102,7 +102,11 @@
 	.bar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding-top: 12px; padding-bottom: 8px; }
 	.logo { font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 10px; }
 	.logo b { color: var(--gold); }
-	.mark { width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--gold)); box-shadow: 0 0 12px var(--c, var(--gold)); }
+	.brand { position: relative; display: inline-flex; flex: none; }
+	.brand img { display: block; width: 40px; height: 40px; filter: drop-shadow(0 0 8px rgba(189, 162, 77, 0.35)); }
+	/* Small dot on the logo: colour of the overall project state. */
+	.mark { position: absolute; right: -2px; bottom: 2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--bg);
+		background: var(--c, var(--gold)); box-shadow: 0 0 8px var(--c, var(--gold)); }
 	nav { display: flex; gap: 2px; flex-wrap: wrap; }
 	nav a { color: var(--mute); text-decoration: none; padding: 8px 12px; border-radius: 9px; }
 	nav a:hover { color: var(--ink); }
