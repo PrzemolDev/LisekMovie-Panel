@@ -31,8 +31,11 @@
 Internal status and management panel for the LisekMovie project: one page that shows, in plain Polish, whether every LisekMovie app is OK, what every GitHub Actions run did, which version each app is on, and what needs attention.
 
 - **Who it is for:** someone who does not code. Every status has a plain-language verdict (✅ / ⚠️ / ❌), a "what next" hint, and a **?** tooltip. A glossary with LisekMovie examples is built in.
-- **What it shows (stage 1):** project summary, "needs attention" list, app cards, versions (code, README, tag, release) with mismatch warnings, CI status per workflow, releases with notes, files, SHA-256 checksums and downloads, version comparison, timeline, open PRs and issues, dormant repos.
-- **Security:** login required (argon2id password + TOTP 2FA + one-time recovery codes, first-run wizard with a console code, no default password). GitHub token only on the server. Read-only by default.
+- **What it shows:** project summary and "needs attention" list, app cards, versions (code, README, tag, release) with mismatch warnings, CI per workflow with a 14-day chart, a page per run (failed step explained, GitHub error annotations, jobs per machine, queue time, artifacts), releases with notes, files, SHA-256 and downloads, version comparison, timeline, PRs and issues, repo health (Dependabot alerts and updates, licence, docs), and app/server compatibility (live server version and feature flags vs. each app's `compat.json`).
+- **Actions (optional, off by default):** re-run failed / all, cancel, start `workflow_dispatch` workflows with their inputs; each one confirmed in the page and written to the audit log.
+- **Notifications:** Discord, HTTPS webhook (HMAC-signed) or e-mail (SMTP) when tests break or recover and when a version is released; quiet hours.
+- **Updates itself** when installed with `git clone` (on start, or from Settings).
+- **Security:** login required (argon2id password + TOTP 2FA + one-time recovery codes, first-run wizard with a console code, no default password; optional sign in with a linked GitHub account). GitHub token only on the server. Read-only by default.
 
 Start here: **[docs/INSTRUKCJA.md](docs/INSTRUKCJA.md)** (Polish, step by step). Server setup: [docs/WDROZENIE-VPS.md](docs/WDROZENIE-VPS.md).
 
