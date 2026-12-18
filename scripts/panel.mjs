@@ -51,7 +51,8 @@ function update() {
 	say('Sprawdzam, czy jest nowsza wersja panelu…');
 	const f = git(['fetch', '--quiet', 'origin', branch]);
 	if (f.error || f.status !== 0) {
-		console.log('  Nie udało się połączyć z GitHubem (to nic, uruchamiam obecną wersję).' + (f.error ? ' Czy Git jest zainstalowany?' : ''));
+		const auth = /could not read Username|Authentication failed|terminal prompts disabled/i.test(f.stderr || '');
+		console.log('  Nie udało się połączyć z GitHubem (to nic, uruchamiam obecną wersję).' + (f.error ? ' Czy Git jest zainstalowany?' : auth ? ' Git nie pamięta logowania: wpisz `git config --global credential.helper manager`, potem `git fetch` i zaloguj się.' : ''));
 		return;
 	}
 	const behind = Number(git(['rev-list', '--count', `HEAD..origin/${branch}`]).stdout?.trim()) || 0;
