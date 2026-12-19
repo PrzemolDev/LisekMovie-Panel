@@ -5,22 +5,25 @@ import { app } from '#lib/server/app.js';
 import { envArg } from '#lib/server/host.js';
 import { ENV_FIELDS, backupInfo, machineAct, machineRead } from '#lib/server/machine.js';
 
-export async function load({ depends }) {
+export function load({ depends }) {
 	depends('app:host');
 	const { host, actionsEnabled } = app();
 	if (!host.config.configured) return { configured: false };
 	const h = host.get();
-	const [backups, env, job] = await Promise.all([machineRead('db-backups'), machineRead('env-get'), machineRead('job-log')]);
+	// Not awaited: the page shows at once and these arrive when the machine answers (SvelteKit streams them).
+	const backups = machineRead('db-backups', { ttlMs: 30000 }).then((b) => (b.error ? { error: b.error } : { ...b, files: (b.files ?? []).map((/** @type {any} */ f) => ({ ...f, ...backupInfo(f.name) })) }));
+	const env = machineRead('env-get', { ttlMs: 30000 });
+	const job = machineRead('job-log').then((j) => (j.error ? null : { ...j.job, text: String(j.text ?? '') }));
 	return {
 		configured: true,
 		actionsEnabled,
 		root: !!h.status?.rootHelper,
 		service: h.status?.service ?? null,
 		update: h.status?.update ?? null,
-		backups: backups.error ? { error: backups.error } : { ...backups, files: (backups.files ?? []).map((/** @type {any} */ f) => ({ ...f, ...backupInfo(f.name) })) },
-		env: env.error ? { error: env.error } : env,
+		backups,
+		env,
 		fields: ENV_FIELDS.map(({ re, ...f }) => f),
-		job: job.error ? null : { ...job.job, text: String(job.text ?? '') }
+		job
 	};
 }
 

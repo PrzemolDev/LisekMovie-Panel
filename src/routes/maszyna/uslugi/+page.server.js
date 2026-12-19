@@ -19,14 +19,14 @@ const RESULT = /** @type {Record<string, string>} */ ({
 /** The most telling lines of a unit's log. @param {string} log */
 const reasonLines = (log) => log.split('\n').filter((l) => /error|fail|denied|no space|not found|cannot|unable|refus|timed out|killed|invalid/i.test(l)).slice(-5);
 
-export async function load() {
+export function load({ depends }) {
+	depends('app:host');
 	const { host, actionsEnabled } = app();
 	if (!host.config.configured) return { configured: false };
-	try {
-		const r = await host.call('units', 60000);
-		return {
-			configured: true,
-			actionsEnabled,
+	// Not awaited: the page shows at once and the list arrives when the machine answers.
+	const units = host
+		.call('units', 60000)
+		.then((r) => ({
 			root: !!r.root,
 			failed: (r.failed ?? []).map((/** @type {any} */ u) => ({
 				...u,
@@ -35,10 +35,9 @@ export async function load() {
 				reason: reasonLines(u.log ?? ''),
 				isServer: u.unit === host.get().status?.service?.name
 			}))
-		};
-	} catch (e) {
-		return { configured: true, error: /** @type {Error} */ (e).message, failed: [] };
-	}
+		}))
+		.catch((e) => ({ error: /** @type {Error} */ (e).message, root: false, failed: [] }));
+	return { configured: true, actionsEnabled, units };
 }
 
 const ACT = /** @type {Record<string, {label: string, reauth: boolean}>} */ ({

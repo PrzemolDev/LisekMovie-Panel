@@ -6,9 +6,14 @@
 	import CopyText from '#lib/components/CopyText.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { later } from '#lib/later.svelte.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const U = later(() => data.units);
+	/** @type {any} */
+	const un = $derived(/** @type {any} */ (U.value) ?? { failed: [], root: false });
 	const adv = $derived(data.mode === 'advanced');
 	const when = (/** @type {string} */ t) => {
 		const d = new Date(String(t).replace(/^[A-Za-z]{3} /, '').replace(/ [A-Z]{2,5}$/, ''));
@@ -22,15 +27,17 @@
 	<header><h1>Usługi systemowe</h1><Help text="Usługi to programy, które system uruchamia sam w tle: serwer LisekMovie, połączenie sieciowe, sprawdzanie aktualizacji i wiele innych. Ta strona pokazuje te, które się wyłączyły z błędem, dlaczego, i co można z nimi zrobić." /></header>
 	{#if !data.configured}
 		<p class="mute">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
-	{:else if data.error}
-		<p class="err">{data.error}</p>
-	{:else if !data.failed.length}
+	{:else if !U.ready}
+		<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o usługi…</p>
+	{:else if un.error}
+		<p class="err">{un.error}</p>
+	{:else if !un.failed.length}
 		<Verdict hero v={{ level: 'ok', title: 'Wszystkie usługi działają', text: 'Żadna usługa nie wyłączyła się z błędem. Nic nie musisz robić.' }} />
 	{:else}
-		<Verdict hero v={{ level: data.failed.some((/** @type {any} */ u) => u.isServer) ? 'bad' : 'warn', title: `Usługi z błędem: ${data.failed.length}`, text: 'Niżej każda z nich: do czego służy, dlaczego się wyłączyła i co możesz zrobić.', next: 'Najpierw spróbuj „Uruchom ponownie”. Jeśli usługa jest niepotrzebna (np. drukarki na serwerze), możesz ją wyłączyć.' }} />
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> Na maszynie nie ma jeszcze pomocnika administratora, więc przyciski niżej są wyłączone. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		<Verdict hero v={{ level: un.failed.some((/** @type {any} */ u) => u.isServer) ? 'bad' : 'warn', title: `Usługi z błędem: ${un.failed.length}`, text: 'Niżej każda z nich: do czego służy, dlaczego się wyłączyła i co możesz zrobić.', next: 'Najpierw spróbuj „Uruchom ponownie”. Jeśli usługa jest niepotrzebna (np. drukarki na serwerze), możesz ją wyłączyć.' }} />
+		{#if !un.root}<p class="small notice"><Icon name="lock" size={14} /> Na maszynie nie ma jeszcze pomocnika administratora, więc przyciski niżej są wyłączone. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
 		<div class="list">
-			{#each data.failed as u}
+			{#each un.failed as u}
 				<article class="card">
 					<div class="hd"><h2>{u.info ? u.info[0].toUpperCase() + u.info.slice(1) : u.description || u.unit}</h2><Status s={u.isServer ? 'bad' : 'warn'} text="wyłączona z błędem" /></div>
 					<p class="small mute mono">{u.unit}{#if u.info && u.description}{' '}· {u.description}{/if}</p>
@@ -45,9 +52,9 @@
 					{#if form?.unit === u.unit && form?.err}<p class="err small">{form.err}</p>{/if}
 					{#if data.actionsEnabled}
 						<div class="acts">
-							<Confirm action="?/act" icon="restart" primary label="Uruchom ponownie" blocked={data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Usługa uruchomiona ponownie" fields={{ a: 'unit-restart', unit: u.unit }} text="System spróbuje uruchomić tę usługę jeszcze raz. Jeśli przyczyna błędu dalej istnieje, usługa znowu się wyłączy, ale nic się nie zepsuje." />
-							<Confirm action="?/act" icon="eye" label="Ukryj błąd" blocked={data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Błąd ukryty" fields={{ a: 'unit-reset', unit: u.unit }} text="Usługa zostanie oznaczona jako sprawdzona i zniknie z listy błędów. Niczego nie uruchamia ani nie wyłącza. Użyj, gdy błąd był jednorazowy." />
-							{#if !u.isServer}<Confirm action="?/act" icon="power" label="Wyłącz usługę" danger totp blocked={data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Usługa wyłączona" fields={{ a: 'unit-disable', unit: u.unit }} text="Usługa zostanie zatrzymana i nie będzie się uruchamiać przy starcie maszyny. Rób to tylko z usługami, których serwer nie potrzebuje (np. drukarki, Bluetooth, modem). Można ją później włączyć z powrotem." />{/if}
+							<Confirm action="?/act" icon="restart" primary label="Uruchom ponownie" blocked={un.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Usługa uruchomiona ponownie" fields={{ a: 'unit-restart', unit: u.unit }} text="System spróbuje uruchomić tę usługę jeszcze raz. Jeśli przyczyna błędu dalej istnieje, usługa znowu się wyłączy, ale nic się nie zepsuje." />
+							<Confirm action="?/act" icon="eye" label="Ukryj błąd" blocked={un.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Błąd ukryty" fields={{ a: 'unit-reset', unit: u.unit }} text="Usługa zostanie oznaczona jako sprawdzona i zniknie z listy błędów. Niczego nie uruchamia ani nie wyłącza. Użyj, gdy błąd był jednorazowy." />
+							{#if !u.isServer}<Confirm action="?/act" icon="power" label="Wyłącz usługę" danger totp blocked={un.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Usługa wyłączona" fields={{ a: 'unit-disable', unit: u.unit }} text="Usługa zostanie zatrzymana i nie będzie się uruchamiać przy starcie maszyny. Rób to tylko z usługami, których serwer nie potrzebuje (np. drukarki, Bluetooth, modem). Można ją później włączyć z powrotem." />{/if}
 						</div>
 					{/if}
 					<div class="acts">
@@ -65,6 +72,7 @@
 </section>
 
 <style>
+	.loading { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
 	.list { display: grid; gap: 14px; margin-top: 14px; }
 	.hd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 	article h2 { margin: 0; font-size: var(--t-lg); }

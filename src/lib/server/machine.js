@@ -32,6 +32,7 @@ export async function machineAct(locals, o) {
 			return fail(409, { ...extra, actError: explainAgent(r.message) });
 		}
 		audit(db, who, o.label, target, 'ok');
+		forgetReads();
 		host.check().catch(() => {});
 		return { ...extra, actOk: o.ok, result: r };
 	} catch (e) {
@@ -41,16 +42,36 @@ export async function machineAct(locals, o) {
 	}
 }
 
-/** Read-only agent call for a page: the answer, or {error} in plain words. @param {string} cmd */
-export async function machineRead(cmd, timeoutMs = 60000) {
-	try {
-		const r = await app().host.call(cmd, timeoutMs);
-		if (r?.ok === false) return { error: explainAgent(r.message) };
-		return r ?? { error: 'Brak odpowiedzi' };
-	} catch (e) {
-		return { error: /** @type {Error} */ (e).message };
-	}
+/** Answers kept for a short while, so moving between tabs does not wait for SSH every time. */
+const G = /** @type {any} */ (globalThis);
+const cache = /** @type {Map<string, {at: number, stamp: string, p: Promise<any>}>} */ (G.__lmpMachineCache ??= new Map());
+
+/** Changes whenever a job or an update finishes, so cached answers made before it are not reused. */
+function stamp() {
+	const s = app().host.get().status;
+	return `${s?.job?.state}:${s?.job?.finished}:${s?.update?.state}:${s?.update?.finished}`;
 }
+
+/**
+ * Read-only agent call for a page: the answer, or {error} in plain words.
+ * @param {string} cmd
+ * @param {{ timeoutMs?: number, ttlMs?: number }} [o] ttlMs: reuse an answer this young (0 = always ask)
+ */
+export function machineRead(cmd, { timeoutMs = 60000, ttlMs = 0 } = {}) {
+	const now = Date.now(), st = stamp();
+	const hit = cache.get(cmd);
+	if (ttlMs && hit && now - hit.at < ttlMs && hit.stamp === st) return hit.p;
+	const p = app()
+		.host.call(cmd, timeoutMs)
+		.then((r) => (r?.ok === false ? { error: explainAgent(r.message) } : (r ?? { error: 'Brak odpowiedzi' })))
+		.catch((e) => ({ error: /** @type {Error} */ (e).message }));
+	cache.set(cmd, { at: now, stamp: st, p });
+	p.then((r) => r?.error && cache.delete(cmd));
+	return p;
+}
+
+/** Forget cached answers (after an action changed something). */
+export const forgetReads = () => cache.clear();
 
 /** "lisekmovie-db-20261219-143012-1.0.0-beta+ab6ac22-panel.sql.gz" -> when, version, kind. @param {string} name */
 export function backupInfo(name) {

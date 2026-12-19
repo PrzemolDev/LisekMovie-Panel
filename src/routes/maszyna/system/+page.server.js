@@ -3,12 +3,15 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { machineAct, machineRead } from '#lib/server/machine.js';
 
-export async function load({ depends }) {
+export function load({ depends }) {
 	depends('app:host');
 	const { host, actionsEnabled } = app();
 	if (!host.config.configured) return { configured: false };
 	const h = host.get();
-	const [apt, power, job] = await Promise.all([machineRead('apt-list', 90000), machineRead('power-status'), machineRead('job-log')]);
+	// Not awaited: the page shows at once and these arrive when the machine answers (SvelteKit streams them).
+	const apt = machineRead('apt-list', { timeoutMs: 90000, ttlMs: 10 * 60000 });
+	const power = machineRead('power-status', { ttlMs: 30000 });
+	const job = machineRead('job-log').then((j) => (j.error ? null : { ...j.job, text: String(j.text ?? '') }));
 	return {
 		configured: true,
 		actionsEnabled,
@@ -17,7 +20,7 @@ export async function load({ depends }) {
 		update: h.status?.update ?? null,
 		apt,
 		power,
-		job: job.error ? null : { ...job.job, text: String(job.text ?? '') }
+		job
 	};
 }
 

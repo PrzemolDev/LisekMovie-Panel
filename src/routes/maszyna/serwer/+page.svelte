@@ -8,23 +8,36 @@
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ago, bytes } from '#lib/format.js';
+	import { later } from '#lib/later.svelte.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 	const adv = $derived(data.mode === 'advanced');
+	// Streamed from the machine: the page shows at once, these fill in.
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const B = later(() => backups);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const E = later(() => env);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const J = later(() => data.job);
+	/** @type {any} */
+	const backups = $derived(/** @type {any} */ (B.value) ?? { files: [] });
+	/** @type {any} */
+	const env = $derived(/** @type {any} */ (E.value) ?? { values: {} });
 	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
-	const job = $derived(data.job);
+	/** @type {any} */
+	const job = $derived(/** @type {any} */ (J.value));
 	const jobRunning = $derived(job?.state === 'running');
-	const updating = $derived(data.update?.state === 'running' || data.backups?.updating);
+	const updating = $derived(data.update?.state === 'running' || backups?.updating);
 	const busyWhy = $derived(updating ? 'Trwa aktualizacja serwera. Poczekaj, aż się skończy.' : jobRunning ? 'Trwa inne zadanie. Poczekaj, aż się skończy.' : null);
 	const dbJob = $derived(job && /^db-/.test(job.name ?? ''));
 	let showLog = $state(false);
 	const KIND = /** @type {Record<string, string>} */ ({ update: 'przed aktualizacją', panel: 'zrobiona w panelu', 'before-restore': 'przed przywróceniem', other: 'inna' });
 	const fmt = (/** @type {number|null} */ t) => (t ? new Date(t).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }) : '?');
-	const newest = $derived(data.backups?.files?.[0]);
+	const newest = $derived(backups?.files?.[0]);
 
 	// Settings form: values as on the machine, or the default when the line is missing.
-	const val = (/** @type {any} */ f) => data.env?.values?.[f.key] ?? f.def;
+	const val = (/** @type {any} */ f) => env?.values?.[f.key] ?? f.def;
 	const shownFields = $derived((data.fields ?? []).filter((/** @type {any} */ f) => adv || !f.advanced));
 	/** @type {HTMLFormElement|undefined} */
 	let envForm = $state();
@@ -65,26 +78,28 @@
 
 		<article class="card" id="kopie">
 			<div class="hd"><h2><Icon name="database" size={18} />Kopie bazy danych</h2><Help text="Baza danych to wszystko oprócz samych plików filmów: konta, biblioteki, obejrzane odcinki, postęp oglądania, ustawienia. Kopia to jeden spakowany plik na maszynie. Skrypt aktualizacji trzyma 5 najnowszych kopii, starsze usuwa sam." /></div>
-			{#if data.backups.error}
-				<p class="err">{data.backups.error}</p>
+			{#if !B.ready}
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o kopie bazy…</p>
+			{:else if backups.error}
+				<p class="err">{backups.error}</p>
 			{:else}
-				{#if !data.backups.files.length}
+				{#if !backups.files.length}
 					<Verdict compact v={{ level: 'warn', title: 'Nie ma jeszcze żadnej kopii', text: 'Zrób pierwszą teraz. Trwa zwykle kilkanaście sekund.' }} />
 				{:else}
-					<Verdict compact v={{ level: newest && Date.now() - newest.at < 14 * 864e5 ? 'ok' : 'warn', title: `Ostatnia kopia: ${ago(newest.at)}`, text: `${fmt(newest.at)}, ${bytes(newest.size)}. Kopii na maszynie: ${data.backups.files.length}.`, next: Date.now() - newest.at < 14 * 864e5 ? undefined : 'Ostatnia kopia jest starsza niż 2 tygodnie. Zrób nową.' }} />
+					<Verdict compact v={{ level: newest && Date.now() - newest.at < 14 * 864e5 ? 'ok' : 'warn', title: `Ostatnia kopia: ${ago(newest.at)}`, text: `${fmt(newest.at)}, ${bytes(newest.size)}. Kopii na maszynie: ${backups.files.length}.`, next: Date.now() - newest.at < 14 * 864e5 ? undefined : 'Ostatnia kopia jest starsza niż 2 tygodnie. Zrób nową.' }} />
 				{/if}
-				{#if !data.backups.pgDump}<p class="small warnline"><Icon name="warn" size={14} />Na maszynie nie ma programu pg_dump, więc kopia się nie uda. Kolega może go doinstalować (pakiet postgresql-client).</p>{/if}
+				{#if !backups.pgDump}<p class="small warnline"><Icon name="warn" size={14} />Na maszynie nie ma programu pg_dump, więc kopia się nie uda. Kolega może go doinstalować (pakiet postgresql-client).</p>{/if}
 				{#if data.actionsEnabled}
 					<div class="acts">
-						<Confirm action="?/backup" icon="database" primary label="Zrób kopię teraz" blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)} text="Maszyna zapisze kopię całej bazy danych do jednego pliku w {data.backups.dir}. Serwer działa dalej, nikt nic nie zauważy. Potrzeba co najmniej 500 MB wolnego miejsca." />
+						<Confirm action="?/backup" icon="database" primary label="Zrób kopię teraz" blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)} text="Maszyna zapisze kopię całej bazy danych do jednego pliku w {backups.dir}. Serwer działa dalej, nikt nic nie zauważy. Potrzeba co najmniej 500 MB wolnego miejsca." />
 					</div>
 				{/if}
-				{#if data.backups.files.length}
+				{#if backups.files.length}
 					<div class="card flat tbl">
 						<table class="stack">
 							<thead><tr><th>Kiedy</th><th>Rodzaj</th><th class="num">Rozmiar</th>{#if adv}<th>Wersja serwera</th>{/if}<th><span class="sr">Akcje</span></th></tr></thead>
 							<tbody>
-								{#each data.backups.files as b}
+								{#each backups.files as b}
 									<tr>
 										<td data-l="Kiedy">{fmt(b.at)}<div class="small mute">{ago(b.at)}</div></td>
 										<td data-l="Rodzaj">{KIND[b.kind]}</td>
@@ -116,14 +131,16 @@
 
 		<article class="card" id="ustawienia">
 			<div class="hd"><h2><Icon name="settings" size={18} />Ustawienia serwera</h2><Help text="Ustawienia z pliku .env serwera. Panel pokazuje tylko te, które nie są tajne (hasła i klucze zostają na maszynie). Większość ustawień serwera jest w panelu administratora na stronie LisekMovie." /></div>
-			{#if data.env.error}
-				<p class="err">{data.env.error}</p>
+			{#if !E.ready}
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o ustawienia…</p>
+			{:else if env.error}
+				<p class="err">{env.error}</p>
 			{:else}
 				{#if !adv}<p class="small mute">Tryb prosty pokazuje bezpieczne ustawienia. Pozostałe są w trybie Zaawansowanym.</p>{/if}
 				<form bind:this={envForm} method="POST" action="?/preview" class="env" use:enhance={() => async ({ update }) => update({ reset: false })}>
 					{#each shownFields as f}
 						<div class="field">
-							<label for="e-{f.key}">{f.label}{#if data.env.values[f.key] == null}{' '}<span class="small mute">(domyślnie)</span>{/if}</label>
+							<label for="e-{f.key}">{f.label}{#if env.values[f.key] == null}{' '}<span class="small mute">(domyślnie)</span>{/if}</label>
 							{#if f.bool}
 								<select id="e-{f.key}" name={f.key} value={val(f)}><option value="1">włączone</option><option value="0">wyłączone</option></select>
 							{:else if f.options && !adv}
@@ -149,11 +166,11 @@
 						</div>
 					{/if}
 				{/if}
-				{#if data.actionsEnabled && data.env.undo > 0}
+				{#if data.actionsEnabled && env.undo > 0}
 					<div class="acts">
 						<Confirm action="?/undo" icon="undo" label="Cofnij ostatnią zmianę" blocked={noRoot ?? busyWhy} interrupts="Serwer uruchomi się ponownie: kilkusekundowa przerwa w oglądaniu."
 							text="Ustawienia serwera wrócą do stanu sprzed ostatniej zmiany zrobionej w panelu, a serwer uruchomi się ponownie." />
-						<span class="small mute">Zapisanych wersji do cofnięcia: {data.env.undo}</span>
+						<span class="small mute">Zapisanych wersji do cofnięcia: {env.undo}</span>
 					</div>
 				{/if}
 			{/if}
@@ -162,6 +179,7 @@
 {/if}
 
 <style>
+	.loading { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
 	.card { margin-top: 14px; }
 	.hd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 	.hd h2, .hd h3 { margin: 0; display: inline-flex; gap: 8px; align-items: center; }

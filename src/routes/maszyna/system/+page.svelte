@@ -8,33 +8,46 @@
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ago } from '#lib/format.js';
+	import { later } from '#lib/later.svelte.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 	const adv = $derived(data.mode === 'advanced');
+	// Streamed from the machine: the page shows at once, these fill in.
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const A = later(() => apt);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const PW = later(() => power);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const J = later(() => data.job);
+	/** @type {any} */
+	const apt = $derived(/** @type {any} */ (A.value));
+	/** @type {any} */
+	const power = $derived(/** @type {any} */ (PW.value));
 	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
-	const job = $derived(data.job);
+	/** @type {any} */
+	const job = $derived(/** @type {any} */ (J.value));
 	const jobRunning = $derived(job?.state === 'running');
 	const updating = $derived(data.update?.state === 'running');
 	const busyWhy = $derived(updating ? 'Trwa aktualizacja serwera LisekMovie. Poczekaj, aż się skończy.' : jobRunning ? 'Trwa inne zadanie. Poczekaj, aż się skończy.' : null);
 	const aptJob = $derived(job && /^apt-/.test(job.name ?? ''));
 	let showLog = $state(false);
-	const pk = $derived(data.apt?.packages ?? []);
+	const pk = $derived(apt?.packages ?? []);
 	const sec = $derived(pk.filter((/** @type {any} */ p) => p.security));
-	const stale = $derived(!data.apt?.refreshed || Date.now() / 1000 - data.apt.refreshed > 3 * 86400);
+	const stale = $derived(!apt?.refreshed || Date.now() / 1000 - apt.refreshed > 3 * 86400);
 	let all = $state(false);
 	const listed = $derived(all || adv ? pk : pk.slice(0, 12));
 	const kernel = (/** @type {string} */ n) => /^linux-(image|modules|headers)|^linux-generic/.test(n);
 	const verdict = $derived(
-		data.apt?.error
-			? { level: 'bad', title: 'Nie udało się sprawdzić aktualizacji', text: data.apt.error }
+		apt?.error
+			? { level: 'bad', title: 'Nie udało się sprawdzić aktualizacji', text: apt.error }
 			: sec.length
 				? { level: 'warn', title: `Aktualizacje bezpieczeństwa: ${sec.length}`, text: `Łatki na znane luki w zabezpieczeniach. Wszystkich aktualizacji: ${pk.length}.`, next: 'Zainstaluj aktualizacje bezpieczeństwa. Serwer zwykle działa dalej bez przerwy.' }
 				: pk.length
 					? { level: 'info', title: `Dostępne aktualizacje: ${pk.length}`, text: 'Żadna nie jest pilna (brak łatek bezpieczeństwa).', next: 'Możesz je zainstalować w wolnej chwili, najlepiej gdy nikt nie ogląda.' }
 					: { level: 'ok', title: 'System jest aktualny', text: stale ? 'Ale lista nie była dawno odświeżana. Kliknij „Sprawdź aktualizacje”.' : 'Nic nie musisz robić.' }
 	);
-	const sched = $derived(data.power?.scheduled ? { at: new Date(data.power.scheduled), mode: data.power.mode } : null);
+	const sched = $derived(power?.scheduled ? { at: new Date(power.scheduled), mode: power.mode } : null);
 	let at = $state('04:00');
 	let what = $state('reboot');
 	const onJobLine = (/** @type {string} */ l) => {
@@ -53,10 +66,13 @@
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />Aktualizacje systemu</h2><Help text="Nowe wersje programów systemowych (Ubuntu/Debian). „Bezpieczeństwa” łatają znane luki i warto je instalować szybko. Serwer LisekMovie aktualizuje się osobno, w Przeglądzie." /></div>
+			{#if !A.ready}
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Sprawdzam na maszynie, co jest do zaktualizowania (kilka sekund)…</p>
+			{:else}
 			<Verdict compact v={verdict} />
-			{#if data.apt?.refreshed}<p class="small mute">Lista sprawdzona {ago(data.apt.refreshed * 1000)}.</p>{/if}
-			{#if data.apt?.reboot}<p class="small warnline"><Icon name="restart" size={14} /><span><b>Po aktualizacjach trzeba uruchomić maszynę ponownie</b>, żeby zadziałały (np. nowe jądro systemu). Możesz to zaplanować niżej, np. na noc.</span></p>{/if}
-			{#if data.actionsEnabled && !data.apt?.error}
+			{#if apt?.refreshed}<p class="small mute">Lista sprawdzona {ago(apt.refreshed * 1000)}.</p>{/if}
+			{#if apt?.reboot}<p class="small warnline"><Icon name="restart" size={14} /><span><b>Po aktualizacjach trzeba uruchomić maszynę ponownie</b>, żeby zadziałały (np. nowe jądro systemu). Możesz to zaplanować niżej, np. na noc.</span></p>{/if}
+			{#if data.actionsEnabled && !apt?.error}
 				<div class="acts">
 					<Confirm action="?/refresh" icon="refresh" label="Sprawdź aktualizacje" blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)} text="Maszyna pobierze aktualną listę pakietów. Niczego nie instaluje. Trwa zwykle pół minuty." />
 					{#if sec.length}<Confirm action="?/upgrade" icon="shield" primary label="Zainstaluj aktualizacje bezpieczeństwa" fields={{ which: 'security' }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
@@ -79,7 +95,8 @@
 					</table>
 					{#if !adv && pk.length > listed.length}<button class="ghost" onclick={() => (all = true)}>Pokaż wszystkie ({pk.length})</button>{/if}
 				</div>
-				{#if data.apt.remove > 0}<p class="small warnline"><Icon name="warn" size={14} />Pełna aktualizacja chciałaby usunąć {data.apt.remove} pakietów, więc „Zainstaluj wszystkie” się zatrzyma. Pokaż to koledze.</p>{/if}
+				{#if apt.remove > 0}<p class="small warnline"><Icon name="warn" size={14} />Pełna aktualizacja chciałaby usunąć {apt.remove} pakietów, więc „Zainstaluj wszystkie” się zatrzyma. Pokaż to koledze.</p>{/if}
+			{/if}
 			{/if}
 			{#if aptJob || showLog}
 				<div class="job">
@@ -122,6 +139,7 @@
 {/if}
 
 <style>
+	.loading { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
 	.card { margin-top: 14px; }
 	.hd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 	.hd h2, .hd h3 { margin: 0; display: inline-flex; gap: 8px; align-items: center; }

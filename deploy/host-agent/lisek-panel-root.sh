@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=4
+HELPER_VERSION=5
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -269,7 +269,9 @@ APT_OPTS=(-o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg:
 # Packages with a newer version, from the last package list refresh (read-only, simulated).
 apt_list() {
 	command -v apt-get >/dev/null || die "no apt"
-	local stamp first=1 name old new sec
+	local stamp first=1 name old new sec sim
+	# one simulated run (it takes seconds on a slow machine), read twice
+	sim=$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null)
 	stamp=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null)
 	printf '{"ok":true,"refreshed":%s,"reboot":%s,"rebootPkgs":%s,"packages":[' "${stamp:-null}" \
 		"$([ -f /var/run/reboot-required ] && echo true || echo false)" "$(js "$(cat /var/run/reboot-required.pkgs 2>/dev/null | sort -u | head -n 20)")"
@@ -278,11 +280,11 @@ apt_list() {
 		[ $first = 1 ] || printf ','
 		first=0
 		printf '{"name":%s,"from":%s,"to":%s,"security":%s}' "$(js "$name")" "$(js "$old")" "$(js "$new")" "$sec"
-	done < <(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | awk '/^Inst /{
+	done < <(printf '%s\n' "$sim" | awk '/^Inst /{
 		old = "-"; if ($3 ~ /^\[/) { old = $3; gsub(/[\[\]]/, "", old) }
 		m = $0; sub(/^[^(]*\(/, "", m); split(m, a, " ")
 		print $2, old, a[1], (m ~ /-security|Debian-Security/ ? "true" : "false") }')
-	printf '],"remove":%s}\n' "$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Remv ')"
+	printf '],"remove":%s}\n' "$(printf '%s\n' "$sim" | grep -c '^Remv ')"
 }
 apt_refresh() { env $APT_ENV apt-get "${APT_OPTS[@]}" update 2>&1; }
 apt_upgrade() {
