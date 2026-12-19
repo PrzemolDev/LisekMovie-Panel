@@ -104,7 +104,8 @@ if (args.includes('--allow-restart')) {
 }
 
 // 2. Install the agent and allow the key, in one ssh session (one password prompt).
-const agent = readFileSync(join(root, 'deploy/host-agent/lisek-host-agent.sh')).toString('base64');
+// A Windows checkout may have turned LF into CRLF; bash on the machine needs LF.
+const agent = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-host-agent.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
 const installer = `set -e
 umask 077
 mkdir -p "$HOME/.lisek-panel" "$HOME/.ssh"
