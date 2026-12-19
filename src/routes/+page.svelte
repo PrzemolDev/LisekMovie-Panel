@@ -36,7 +36,7 @@
 					<span class="ai"><Icon name={a.level} size={20} /></span>
 					<div class="ab">
 						<p class="at"><span class="chip lvl-{a.level}">{a.level === 'bad' ? 'Błąd' : 'Uwaga'}</span>{a.title}</p>
-						<p class="ad">{#if a.repo}<a href="/app/{a.repo}">{a.label}</a>: {:else if a.label}{a.label}: {/if}{a.text}</p>
+						<p class="ad">{#if a.repo}<a href="/app/{a.repo}">{a.label}</a>:{' '}{:else if a.label}{a.label}:{' '}{/if}{a.text}</p>
 						{#if a.next}<p class="an">{a.next}</p>{/if}
 						{#if action(a)}<a class="btn {a.level === 'bad' ? 'primary' : ''}" href={action(a)?.[0]}>{action(a)?.[1]}</a>{/if}
 					</div>
