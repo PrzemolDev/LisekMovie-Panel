@@ -1,2 +1,6 @@
 # Shell scripts run on Linux: keep LF even in a Windows checkout
 *.sh text eol=lf
+# Windows scripts: CRLF in a Windows checkout (PowerShell 5.1 and wscript expect it)
+*.ps1 text eol=crlf
+*.vbs text eol=crlf
+*.ico binary

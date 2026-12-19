@@ -19,7 +19,9 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
 		"test:smoke": "node tests/smoke.mjs",
 		"host-setup": "node scripts/host-setup.mjs",
-		"test:visual": "node tests/visual.mjs"
+		"test:visual": "node tests/visual.mjs",
+		"tray": "node scripts/tray.mjs",
+		"autostart": "node scripts/tray.mjs autostart"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^6.0.7",

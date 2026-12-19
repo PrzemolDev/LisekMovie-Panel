@@ -75,6 +75,8 @@ The panel has no default password. A three-step wizard guides you:
 ## 6. Everyday use
 
 - Start: double-click `start-panel.bat`. Stop: close the black window.
+- **Without a window, in the tray (Windows):** `npm run tray` starts the panel in the background with a fox icon next to the clock. Left click opens the panel; right click: **Otwórz panel**, **Uruchom ponownie**, **Pokaż dziennik (log)** (`data\panel.log`), **Uruchamiaj razem z Windows**, **Zakończ**. The icon turns grey and shows a notice when the panel stops.
+- **Start with Windows:** `npm run autostart -- on` (or the menu item above) puts a shortcut in the Startup folder: after you sign in, the panel starts quietly as the tray icon, without opening the browser. `npm run autostart -- off` undoes it.
 - Sign in: name, password and the 6 digits from your phone. A session lasts 7 days.
 - The top of the page has one sentence: **"Stan projektu: wszystko działa"** (all good) or **"… wymaga uwagi"** (something needs attention), with a plain list.
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
