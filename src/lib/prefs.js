@@ -22,6 +22,6 @@ export const ADVANCED_ADDS = [
 	['Wersje i wydania', 'liczba zmienionych plików w porównaniu wersji i początek sumy kontrolnej (SHA-256) przy każdym pliku.'],
 	['Serwer', 'wersja API serwera i aplikacji, techniczne nazwy funkcji serwera.'],
 	['Zdrowie', 'ocena „Community profile” liczona przez GitHuba.'],
-	['Maszyna', 'obciążenie procesora (1/5/15 min), szczegóły usługi serwera (systemd, PID), wersja kodu z SHA, „Zaktualizuj oszczędnie”, wszystkie karty sieciowe, BIOS, tryb procesora, PID programów, pełny log błędnej aktualizacji i usług, identyfikatory pozycji sprzątania.'],
+	['Maszyna', 'obciążenie procesora (1/5/15 min), szczegóły usługi serwera (systemd, PID), wersja kodu z SHA, „Zaktualizuj oszczędnie”, wszystkie karty sieciowe, BIOS, tryb procesora, PID programów, pełny log błędnej aktualizacji i usług, identyfikatory pozycji sprzątania; zakładka Terminal (tylko administrator, jeśli włączony).'],
 	['Ustawienia', 'webhook dla innych programów z podpisem HMAC.']
 ];

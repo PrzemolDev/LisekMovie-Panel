@@ -28,7 +28,7 @@ const procs = [
 		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'VISUAL1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0' }
 	})
 ];
-const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/zdrowie', '/pomoc', '/ustawienia'];
+const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/zdrowie', '/pomoc', '/ustawienia'];
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);
 /** @type {string[]} */
 const problems = [];

@@ -3,7 +3,7 @@
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
 	import Icon from '#lib/components/Icon.svelte';
-	const TABS = [
+	const ALL = [
 		['/maszyna', 'Przegląd', 'gauge'],
 		['/maszyna/serwer', 'Serwer', 'server'],
 		['/maszyna/system', 'System', 'shield'],
@@ -12,8 +12,11 @@
 		['/maszyna/siec', 'Sieć', 'network'],
 		['/maszyna/harmonogram', 'Harmonogram', 'calendar'],
 		['/maszyna/pliki', 'Pliki', 'folder'],
-		['/maszyna/diagnostyka', 'Diagnostyka', 'health']
+		['/maszyna/diagnostyka', 'Diagnostyka', 'health'],
+		['/maszyna/terminal', 'Terminal', 'terminal']
 	];
+	// The terminal (Etap 4) is for administrators in advanced mode only.
+	const TABS = $derived(ALL.filter(([h]) => h !== '/maszyna/terminal' || (page.data.mode === 'advanced' && page.data.user?.role === 'admin')));
 	// Same alert list as the sidebar: each alert counts on the sub-page that fixes it.
 	const count = $derived.by(() => {
 		/** @type {Record<string, {n: number, bad: boolean}>} */

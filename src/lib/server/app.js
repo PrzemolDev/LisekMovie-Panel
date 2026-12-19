@@ -11,6 +11,8 @@ import { createUpdater } from './update.js';
 import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
+import { createTerminals } from './terminal.js';
+import { audit } from './db.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -32,6 +34,7 @@ function init() {
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev) });
+	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') host.start();
 	const updater = createUpdater();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
@@ -59,6 +62,7 @@ function init() {
 		notifier,
 		lisek,
 		host,
+		terminals,
 		hasMailer: !!mailer,
 		dataDir,
 		limiter: createLimiter(),

@@ -4,13 +4,16 @@
 //   npm run host-setup                      install or update the agent, allow the panel's key
 //   npm run host-setup -- --root            install the root helper (restart services, clean the disk; asks for the sudo password)
 //   npm run host-setup -- --remove          take the key and the agent off the machine
+//   npm run host-setup -- --terminal        allow the browser terminal (Etap 4): a second key that may only open
+//                                           a shell as this user, through ~/.lisek-panel/terminal.sh, with a time limit
+//   npm run host-setup -- --terminal-off    take the terminal key and script off the machine again
 //
 // It makes an SSH key for the panel (data/host_key), copies deploy/host-agent/lisek-host-agent.sh to
 // ~/.lisek-panel/agent.sh on the machine and adds the key to ~/.ssh/authorized_keys with
 // command="…agent.sh",restrict: that key can run only the agent, never a shell.
 // The machine's password is typed only into ssh's own prompt. This script never sees or saves it.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +81,51 @@ echo "Gotowe: klucz panelu i agent usunięte."
 	process.exit(code);
 }
 
+// Etap 4: the browser terminal. Its own key (data/host_term_key), allowed only to run terminal.sh,
+// which opens a shell as this user (never root) with a time limit. Off until this is run.
+if (args.includes('--terminal') || args.includes('--terminal-off')) {
+	const termKey = join(dataDir, 'host_term_key');
+	if (args.includes('--terminal-off')) {
+		console.log(`Wyłączam terminal na ${cfg.target}. ssh zapyta o hasło do maszyny.`);
+		const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
+f="$HOME/.ssh/authorized_keys"
+[ -f "$f" ] && { grep -v ' lisekmovie-panel-terminal$' "$f" > "$f.tmp" || true; cat "$f.tmp" > "$f"; rm -f "$f.tmp"; }
+rm -f "$HOME/.lisek-panel/terminal.sh"
+echo "Terminal wyłączony na maszynie."
+`);
+		if (code === 0) for (const f of [termKey, termKey + '.pub']) rmSync(f, { force: true });
+		process.exit(code);
+	}
+	if (!existsSync(termKey)) {
+		if (!have('ssh-keygen')) fail('Brak programu ssh-keygen (Klient OpenSSH).');
+		const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'lisekmovie-panel-terminal', '-f', termKey], { stdio: 'inherit' });
+		if (r.status !== 0) fail('Nie udało się utworzyć klucza terminala.');
+	}
+	if (process.platform === 'win32') spawnSync('icacls', [termKey, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], { stdio: 'ignore' });
+	const tpub = readFileSync(termKey + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' lisekmovie-panel-terminal';
+	if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ lisekmovie-panel-terminal$/.test(tpub)) fail('Klucz publiczny terminala ma nieoczekiwany format.');
+	const tsh = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-terminal.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
+	console.log('Włączam terminal w przeglądarce: osobny klucz, który może tylko otworzyć powłokę jako ten użytkownik (nie root), z limitem czasu.');
+	console.log('W panelu terminal działa dopiero po PANEL_TERMINAL=1 w .env, tylko dla administratora, po haśle i kodzie 2FA.\n');
+	const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
+umask 077
+mkdir -p "$HOME/.lisek-panel" "$HOME/.ssh"
+echo '${tsh}' | base64 -d > "$HOME/.lisek-panel/terminal.sh.new"
+chmod 700 "$HOME/.lisek-panel/terminal.sh.new"
+mv "$HOME/.lisek-panel/terminal.sh.new" "$HOME/.lisek-panel/terminal.sh"
+f="$HOME/.ssh/authorized_keys"
+touch "$f"
+grep -v ' lisekmovie-panel-terminal$' "$f" > "$f.tmp" || true
+echo 'command="'"$HOME"'/.lisek-panel/terminal.sh",restrict,pty ${tpub}' >> "$f.tmp"
+cat "$f.tmp" > "$f" && rm -f "$f.tmp"
+chmod 600 "$f"
+echo "Terminal zainstalowany w $HOME/.lisek-panel/terminal.sh"
+`);
+	if (code !== 0) fail('Instalacja terminala się nie udała (zobacz komunikat ssh wyżej).');
+	console.log('\n✔ Gotowe. Dopisz PANEL_TERMINAL=1 do pliku .env i uruchom panel ponownie. Wyłączenie: npm run host-setup -- --terminal-off');
+	process.exit(0);
+}
+
 // 1. The panel's own key, readable only by this user.
 if (!existsSync(cfg.key)) {
 	if (!have('ssh-keygen')) fail('Brak programu ssh-keygen (Klient OpenSSH).');
@@ -134,7 +182,7 @@ chmod 700 "$HOME/.lisek-panel/agent.sh.new"
 mv "$HOME/.lisek-panel/agent.sh.new" "$HOME/.lisek-panel/agent.sh"
 f="$HOME/.ssh/authorized_keys"
 touch "$f"
-grep -v 'lisekmovie-panel' "$f" > "$f.tmp" || true
+grep -v ' lisekmovie-panel$' "$f" > "$f.tmp" || true
 echo 'command="'"$HOME"'/.lisek-panel/agent.sh",restrict ${pub}' >> "$f.tmp"
 cat "$f.tmp" > "$f" && rm -f "$f.tmp"
 chmod 600 "$f"

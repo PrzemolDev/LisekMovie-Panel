@@ -121,6 +121,15 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Terminal (dla zaawansowanych)</summary>
+		<ol>
+			<li>Terminal jest domyślnie wyłączony. Włącza go administrator: na komputerze z panelem <code>npm run host-setup -- --terminal</code>, potem <code>PANEL_TERMINAL=1</code> w pliku <code>.env</code> i ponowne uruchomienie panelu.</li>
+			<li>Zakładka <b>Maszyna → Terminal</b> pokazuje się tylko administratorowi w trybie zaawansowanym. Otwarcie wymaga hasła i kodu 2FA.</li>
+			<li>Pisz w polu pod ekranem. Podpowiedzi pokazują się nad nim: <b>Tab</b> wpisuje podświetloną, kolejny Tab przechodzi do następnej, strzałki wybierają, Enter wysyła.</li>
+			<li>Sesja kończy się sama po 15 minutach albo po 5 minutach bez pisania. Każda wpisana linia trafia do dziennika zdarzeń; hasła (po „password:”) nie.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Coś nie działa, ale nie wiem co</summary>
 		<ol>
 			<li>Wejdź w <b>Maszyna → Diagnostyka</b> i kliknij <b>Sprawdź wszystko</b>. Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.</li>

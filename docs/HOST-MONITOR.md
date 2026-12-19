@@ -222,6 +222,34 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
 The panel accepts request bodies up to `BODY_SIZE_LIMIT` (default `40M` in `npm run panel` and Docker;
 a reverse proxy in front must allow at least that too, e.g. nginx `client_max_body_size 40m`).
 
+## Terminal (Maszyna → Terminal, Etap 4, optional)
+
+Off by default, behind two independent locks:
+
+1. On the machine: `npm run host-setup -- --terminal` makes a second key (`data/host_term_key`) and adds it
+   to `authorized_keys` as `command="~/.lisek-panel/terminal.sh",restrict,pty`. That key can only open a
+   login shell as the machine user (never root) with a machine-side limit (`MAX_MINUTES=60` in
+   `~/.lisek-panel/terminal.conf`); the machine keeps its own list of sessions in
+   `~/.lisek-panel/terminal.log`. `npm run host-setup -- --terminal-off` removes the key and the script.
+   The agent's key stays `restrict` (no shell, no terminal) as before.
+2. In the panel: `PANEL_TERMINAL=1` (and `PANEL_ACTIONS=1`) in `.env`.
+
+Then the tab shows for administrators in advanced mode only. Opening a session asks for the panel
+password and a 2FA code again (login rate limit applies). One session per person; it ends after
+`PANEL_TERMINAL_MINUTES` (default 15, at most 120) or `PANEL_TERMINAL_IDLE_MINUTES` without typing
+(default 5), on logout, or when the shell exits. `sudo` inside asks for the machine user's password as usual.
+
+Logging: start, end (with the reason) and every typed line go to the audit log; the whole session
+(screen output and keys) is recorded in `data/terminal/*.jsonl` and can be downloaded as plain text
+(**Zapisy sesji**, audit-logged). When the screen ends with a password prompt (`password:`, `hasło:`),
+the next line is sent to the machine but never written to the audit log or the recording.
+
+The command bar under the screen gives hints while typing, like a game chat: a list of what can come
+next with a short Polish description, the first one greyed after the cursor; Tab takes it (Tab again
+moves to the next one), arrows pick, → takes the grey hint, Enter sends, Ctrl+C interrupts. Hints come
+from `src/lib/terminal-hints.js` (common commands, the server's service name, the person's own history,
+kept in the browser). For full-screen programs (`nano`, `htop`) click the black screen and type directly.
+
 ## Roles
 
 Every account has a role: **Podgląd** (viewer: reads only), **Operator** (safe actions: restart, start
