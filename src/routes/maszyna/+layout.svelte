@@ -8,9 +8,10 @@
 		['/maszyna/serwer', 'Serwer', 'server'],
 		['/maszyna/system', 'System', 'shield'],
 		['/maszyna/uslugi', 'Usługi', 'layers'],
-		['/maszyna/dysk', 'Dysk i sprzątanie', 'disk'],
-		['/maszyna/siec', 'Sieć i bezpieczeństwo', 'network'],
+		['/maszyna/dysk', 'Dysk', 'disk'],
+		['/maszyna/siec', 'Sieć', 'network'],
 		['/maszyna/harmonogram', 'Harmonogram', 'calendar'],
+		['/maszyna/pliki', 'Pliki', 'folder'],
 		['/maszyna/diagnostyka', 'Diagnostyka', 'health']
 	];
 	// Same alert list as the sidebar: each alert counts on the sub-page that fixes it.

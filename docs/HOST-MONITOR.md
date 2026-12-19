@@ -150,7 +150,7 @@ operations (backup, restore, `apt-refresh`, `apt-upgrade`) run in the background
 Package updates (security first; full upgrade needs 2FA), "restart required" notice, restart / shut down
 the machine now or at a time (2FA), cancel a scheduled one.
 
-## Network and security (Maszyna → Sieć i bezpieczeństwo)
+## Network and security (Maszyna → Sieć)
 
 - **Do poprawy**: root login with a password, many failed SSH logins, password logins on, database or
   Docker API reachable from the network, firewall off, no automatic security updates, pending security
@@ -198,6 +198,30 @@ state, server log, last update and job logs, failed units, the non-secret server
 ports, SSH, package updates, containers and power. Values that look like passwords, tokens, keys,
 cookies or `user:password@` in URLs are replaced with `***` before the file leaves the panel.
 
+## Files (Maszyna → Pliki)
+
+A simple file manager limited to allowed folders: the library folders from the server's database
+(`libraries.root_paths`), an upload folder (`UPLOAD_DIR`, default `/srv/lisekmovie-upload`, made on
+first use and owned by the server's user), the database backups (`BACKUP_DIR`, download only, the
+machine backups inside it are never shown) and any `EXTRA_DIRS` (`:`-separated). All three are set in
+`/etc/lisek-panel/root.conf`. Paths travel as `p` + base64url, so names with spaces, Polish letters or
+shell characters are safe; the helper resolves symlinks and refuses anything outside those folders.
+
+- Browse, **Wgraj pliki** or drag and drop (32 MB chunks with progress, resumable by offset; the
+  largest file is `UPLOAD_MAX`, default 50 GB; refused when less than 1 GB would be left free),
+  **Pobierz**, **Nowy folder**, **Zmień nazwę**, **Przenieś** (operator).
+- **Do kosza** moves into a hidden `.lisek-trash/<id>/` folder in the same allowed folder (the server's
+  scanner skips hidden folders). In the upload folder an operator may do it; in a library or backups
+  folder it needs an administrator, a ticked confirmation and a 2FA code. **Przywróć** puts it back.
+- **Usuń na zawsze** (administrator, confirmation + 2FA) is the only real delete. The panel never empties
+  the trash by itself.
+- **Sprawdź uprawnienia** shows whether the server's user can read (and in the upload folder write)
+  every file; **Napraw uprawnienia** gives it read access (ACL with `setfacl`, otherwise group + `g+rX`).
+- Every change and every download is written to the audit log.
+
+The panel accepts request bodies up to `BODY_SIZE_LIMIT` (default `40M` in `npm run panel` and Docker;
+a reverse proxy in front must allow at least that too, e.g. nginx `client_max_body_size 40m`).
+
 ## Roles
 
 Every account has a role: **Podgląd** (viewer: reads only), **Operator** (safe actions: restart, start
@@ -216,7 +240,7 @@ Lists failed system services with a plain name, the reason (exit code, last erro
 and buttons: **Uruchom ponownie**, **Ukryj błąd** (`reset-failed`), **Wyłącz usługę** (needs a 2FA code),
 **Włącz z powrotem**, and the log, live. Every action asks for confirmation and goes to the audit log.
 
-## Disk and cleanup (Maszyna → Dysk i sprzątanie)
+## Disk and cleanup (Maszyna → Dysk)
 
 - Disks with fill level and a forecast ("full in about N days") from the last hours of history.
 - **Sprawdź, co zajmuje miejsce**: biggest folders grouped by kind (system, build files, logs, cache,

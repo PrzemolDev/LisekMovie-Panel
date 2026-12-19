@@ -52,7 +52,7 @@
 	<details class="card">
 		<summary>Na czerwono: „Dysk prawie pełny”</summary>
 		<ol>
-			<li>Wejdź w <b>Maszyna → Dysk i sprzątanie</b> i kliknij <b>Sprawdź, co zajmuje miejsce</b> (kilka sekund do minuty).</li>
+			<li>Wejdź w <b>Maszyna → Dysk</b> i kliknij <b>Sprawdź, co zajmuje miejsce</b> (kilka sekund do minuty).</li>
 			<li>Na liście „Co można bezpiecznie usunąć” zaznacz pozycje z zielonym znaczkiem <b>bezpieczne</b>. Przy każdej jest rozmiar i opis.</li>
 			<li>Kliknij <b>Usuń zaznaczone</b>, przeczytaj podsumowanie i potwierdź. Przy pozycjach systemowych panel poprosi o kod 2FA.</li>
 			<li>„Cały folder kompilacji” zwalnia najwięcej, ale następna aktualizacja potrwa wtedy dużo dłużej. Wybierz go, gdy samo bezpieczne sprzątanie nie wystarczy.</li>
@@ -111,6 +111,16 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Pliki na maszynie: wgrywanie, porządki i kosz</summary>
+		<ol>
+			<li><b>Maszyna → Pliki</b> pokazuje tylko dozwolone foldery: foldery bibliotek z ustawień serwera, folder <b>Wgrane pliki</b> i kopie bazy. Nigdzie indziej panel nie zajrzy.</li>
+			<li>Żeby dodać film: wejdź do folderu, kliknij <b>Wgraj pliki</b> albo przeciągnij pliki z komputera. Pasek pokazuje postęp. Największy plik to 50 GB.</li>
+			<li><b>Do kosza</b> niczego nie kasuje: plik trafia do ukrytego kosza w tym samym folderze i serwer przestaje go widzieć. W sekcji <b>Kosz</b> kliknij <b>Przywróć</b>, a wróci na stare miejsce. Pliki z biblioteki wyrzuca tylko administrator, z zaznaczonym potwierdzeniem i kodem 2FA.</li>
+			<li><b>Usuń na zawsze</b> to jedyne prawdziwe usuwanie. Panel nigdy nie opróżnia kosza sam.</li>
+			<li>Jeśli serwer nie widzi wgranego filmu, kliknij <b>Sprawdź uprawnienia</b>. Gdy „Serwer może tu czytać” to „nie”, kliknij <b>Napraw uprawnienia</b>.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Coś nie działa, ale nie wiem co</summary>
 		<ol>
 			<li>Wejdź w <b>Maszyna → Diagnostyka</b> i kliknij <b>Sprawdź wszystko</b>. Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.</li>
@@ -124,7 +134,7 @@
 	<details class="card">
 		<summary>Sieć i bezpieczeństwo maszyny</summary>
 		<ol>
-			<li><b>Maszyna → Sieć i bezpieczeństwo</b> zaczyna od listy <b>Do poprawy</b>: od najważniejszej rzeczy, prostymi słowami. Nic nie zmienia się samo.</li>
+			<li><b>Maszyna → Sieć</b> zaczyna od listy <b>Do poprawy</b>: od najważniejszej rzeczy, prostymi słowami. Nic nie zmienia się samo.</li>
 			<li><b>Połączenie</b> pokazuje adres maszyny w sieci, router, DNS i VPN. <b>Sprawdź internet i prędkość</b> mówi, czy maszyna widzi internet i jak szybko pobiera.</li>
 			<li><b>Otwarte porty</b> to „drzwi” do programów na maszynie. „Tylko ta maszyna” znaczy, że nikt z zewnątrz się nie połączy.</li>
 			<li><b>Logowanie na maszynę (SSH)</b>: możesz wyłączyć logowanie hasłem (panel dalej działa, bo ma swój klucz). Przed ponownym <code>npm run host-setup</code> włącz je na chwilę z powrotem, bo instalacja pyta o hasło.</li>

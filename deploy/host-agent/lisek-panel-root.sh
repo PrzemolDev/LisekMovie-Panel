@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=8
+HELPER_VERSION=9
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -18,6 +18,11 @@ SRC_DIR=""
 PREFIX=""
 DATA_DIR=""
 BACKUP_DIR=/var/backups/lisekmovie
+# file manager: a folder for uploads (made on first use) and the biggest upload allowed (bytes)
+UPLOAD_DIR=/srv/lisekmovie-upload
+UPLOAD_MAX=53687091200
+# extra folders for the file manager, separated by ":" (besides the libraries, uploads and backups)
+EXTRA_DIRS=""
 UPDATE_LOCK=/run/lock/lisekmovie-update.lock
 # shellcheck disable=SC1090
 [ -r "$CONF" ] && . "$CONF"
@@ -392,6 +397,188 @@ server_check() {
 	esac
 }
 
+# ---- file manager: only inside allowed folders (library roots from the database, uploads, backups) ----
+# Paths travel as "p" + base64url, so names with spaces or Polish letters pass the agent's argument check.
+# Nothing is deleted: "trash" moves into .lisek-trash in the same folder (the server's scanner skips
+# hidden folders); emptying the trash is a separate, explicit action.
+server_user() {
+	local u; u=$(conf_val SERVICE_USER)
+	[ -n "$u" ] || u=$(systemctl show -p User --value -- "$SERVICE" 2>/dev/null)
+	[ -n "$u" ] && id -u "$u" >/dev/null 2>&1 && printf '%s' "$u" || printf 'root'
+}
+pdec() {
+	[[ "$1" =~ ^p[A-Za-z0-9_-]{1,1400}$ ]] || die "bad path"
+	local b=${1#p}; b=${b//-/+}; b=${b//_//}
+	while [ $(( ${#b} % 4 )) -ne 0 ]; do b+="="; done
+	local out; out=$(printf '%s' "$b" | base64 -d 2>/dev/null) || die "bad path"
+	[[ "$out" == /* ]] && [[ "$out" != *$'\n'* ]] && [[ "$out" != *'/../'* ]] && [[ "$out" != *'/..' ]] || die "bad path"
+	PDEC=$out
+}
+# label<TAB>kind<TAB>path for each allowed folder
+fs_roots_raw() {
+	if pg_from_env >/dev/null 2>&1 && command -v psql >/dev/null; then
+		PGPASSWORD=$PG_PASS psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -At -F $'\t' \
+			-c "SELECT l.name, p FROM libraries l, unnest(l.root_paths) p ORDER BY l.sort_order, p" 2>/dev/null | while IFS=$'\t' read -r n p; do [ -n "$p" ] && printf '%s\tmedia\t%s\n' "$n" "$p"; done
+	fi
+	printf '%s\tupload\t%s\n' "Wgrane pliki" "$UPLOAD_DIR"
+	printf '%s\tbackup\t%s\n' "Kopie bazy danych" "$BACKUP_DIR"
+	local IFS=:; for p in $EXTRA_DIRS; do [ -n "$p" ] && printf '%s\textra\t%s\n' "${p##*/}" "$p"; done
+}
+# root of a path (realpath), or die; sets FS_KIND and FS_ROOT
+fs_inside() {
+	local real=$1 label kind root r
+	while IFS=$'\t' read -r label kind root; do
+		r=$(realpath -e -- "$root" 2>/dev/null) || continue
+		if [ "$real" = "$r" ] || [[ "$real" == "$r"/* ]]; then FS_KIND=$kind; FS_ROOT=$r; return 0; fi
+	done < <(fs_roots_raw)
+	return 1
+}
+fs_path() { # P [new] -> checked real path in FS_P (existing unless "new": then the parent must exist)
+	local p; pdec "$1"; p=$PDEC
+	if [ "${2:-}" = new ]; then
+		local parent; parent=$(realpath -e -- "$(dirname -- "$p")" 2>/dev/null) || die "no such folder"
+		FS_P="$parent/$(basename -- "$p")"
+		fs_inside "$parent" || die "outside allowed folders"
+	else
+		FS_P=$(realpath -e -- "$p" 2>/dev/null) || die "not found"
+		fs_inside "$FS_P" || die "outside allowed folders"
+	fi
+	[[ "$FS_P" == */.lisek-trash || "$FS_P" == */.lisek-trash/* ]] && die "use the trash actions"
+	# machine backups and .env copies hold the server's secrets: never through the file manager
+	[[ "$FS_P" == "$BACKUP_DIR/machine" || "$FS_P" == "$BACKUP_DIR/machine/"* || "$FS_P" == "$BACKUP_DIR/env" || "$FS_P" == "$BACKUP_DIR/env/"* ]] && die "outside allowed folders"
+	return 0
+}
+fs_name_ok() { [[ -n "$1" && "$1" != . && "$1" != .. && "$1" != */* && "$1" != .lisek-* && ${#1} -le 255 && "$1" != *$'\n'* ]]; }
+can_as() { local u=$1; shift; [ "$u" = root ] && return 0; runuser -u "$u" -- test "$@" 2>/dev/null; }
+fs_roots() {
+	local su first=1 label kind root real free=null w r
+	su=$(server_user)
+	printf '{"ok":true,"serverUser":%s,"uploadMax":%s,"roots":[' "$(js "$su")" "$UPLOAD_MAX"
+	while IFS=$'\t' read -r label kind root; do
+		real=$(realpath -e -- "$root" 2>/dev/null) || real=""
+		w=false; r=false; free=null
+		if [ -n "$real" ]; then
+			can_as "$su" -r "$real" -a -x "$real" && r=true
+			can_as "$su" -w "$real" && w=true
+			free=$(df -PB1 -- "$real" 2>/dev/null | awk 'NR==2{print $4}')
+		fi
+		[ $first = 1 ] || printf ','; first=0
+		printf '{"label":%s,"kind":%s,"path":%s,"exists":%s,"serverRead":%s,"serverWrite":%s,"free":%s}' "$(js "$label")" "$(js "$kind")" "$(js "${real:-$root}")" \
+			"$( [ -n "$real" ] && echo true || echo false)" "$r" "$w" "$(num "$free")"
+	done < <(fs_roots_raw)
+	printf ']}\n'
+}
+fs_ls() {
+	fs_path "$1"; [ -d "$FS_P" ] || die "not a folder"
+	local su; su=$(server_user)
+	printf '{"ok":true,"path":%s,"root":%s,"kind":%s,"serverRead":%s,"serverWrite":%s,"entries":' "$(js "$FS_P")" "$(js "$FS_ROOT")" "$(js "$FS_KIND")" \
+		"$(can_as "$su" -r "$FS_P" -a -x "$FS_P" && echo true || echo false)" "$(can_as "$su" -w "$FS_P" && echo true || echo false)"
+	find "$FS_P" -mindepth 1 -maxdepth 1 ! -name '.lisek-*' ! -path "$BACKUP_DIR/machine" ! -path "$BACKUP_DIR/env" -printf '%y\t%s\t%T@\t%u\t%m\t%f\n' 2>/dev/null | sort -t$'\t' -k6,6 | head -n 3000 | jarr
+	printf ',"truncated":%s}\n' "$( [ "$(find "$FS_P" -mindepth 1 -maxdepth 1 | head -n 3001 | wc -l)" -gt 3000 ] && echo true || echo false)"
+}
+fs_owner_like() { chown --reference="$1" -- "$2" 2>/dev/null; } # new files belong to whoever owns the folder
+fs_mkdir() {
+	fs_path "$1" new; fs_name_ok "$(basename -- "$FS_P")" || die "bad name"
+	[ -e "$FS_P" ] && die "already exists"
+	mkdir -- "$FS_P" && fs_owner_like "$(dirname -- "$FS_P")" "$FS_P" && reply true "created" || die "mkdir failed"
+}
+fs_rename() {
+	fs_path "$1"; [ "$FS_P" != "$FS_ROOT" ] || die "cannot rename an allowed folder"
+	local n; pdec "$2"; n=$PDEC; n=${n#/}; fs_name_ok "$n" || die "bad name"
+	local to; to="$(dirname -- "$FS_P")/$n"
+	[ -e "$to" ] && die "already exists"
+	mv -n -- "$FS_P" "$to" && reply true "renamed" || die "rename failed"
+}
+fs_move() {
+	fs_path "$1"; local src=$FS_P sroot=$FS_ROOT
+	[ "$src" != "$sroot" ] || die "cannot move an allowed folder"
+	fs_path "$2"; [ -d "$FS_P" ] || die "target is not a folder"
+	[[ "$FS_P" == "$src" || "$FS_P" == "$src"/* ]] && die "cannot move a folder into itself"
+	local to="$FS_P/$(basename -- "$src")"
+	[ -e "$to" ] && die "already exists"
+	mv -n -- "$src" "$to" && reply true "moved" || die "move failed"
+}
+fs_trash() {
+	fs_path "$1"; [ "$FS_P" != "$FS_ROOT" ] || die "cannot remove an allowed folder"
+	local id; id="$(date +%Y%m%d-%H%M%S)-$RANDOM"
+	local t="$FS_ROOT/.lisek-trash/$id"
+	install -d -m 0700 "$t" || die "no trash folder"
+	printf 'path=%s\nwhen=%s\nby=%s\n' "$FS_P" "$(date +%s)" "${2:-panel}" > "$t/.meta"
+	mv -n -- "$FS_P" "$t/" && reply true "$id" || { rm -rf -- "$t"; die "move to trash failed"; }
+}
+fs_trash_list() {
+	local label kind root real t first=1 p when size
+	printf '{"ok":true,"items":['
+	while IFS=$'\t' read -r label kind root; do
+		real=$(realpath -e -- "$root" 2>/dev/null) || continue
+		for t in "$real"/.lisek-trash/*/; do
+			[ -f "$t.meta" ] || continue
+			p=$(sed -n 's/^path=//p' "$t.meta"); when=$(sed -n 's/^when=//p' "$t.meta")
+			size=$(du -sB1 -- "$t" 2>/dev/null | awk '{print $1}')
+			[ $first = 1 ] || printf ','; first=0
+			printf '{"id":%s,"root":%s,"kind":%s,"path":%s,"when":%s,"size":%s,"by":%s}' "$(js "$(basename -- "$t")")" "$(js "$real")" "$(js "$kind")" "$(js "$p")" "$(num "$when")" "$(num "$size")" "$(js "$(sed -n 's/^by=//p' "$t.meta")")"
+		done
+	done < <(fs_roots_raw)
+	printf ']}\n'
+}
+fs_trash_item() { # ROOT-P ID -> FS_T (the trash folder of that item)
+	fs_path "$1"; [ "$FS_P" = "$FS_ROOT" ] || die "not an allowed folder"
+	[[ "$2" =~ ^[0-9]{8}-[0-9]{6}-[0-9]{1,5}$ ]] || die "bad id"
+	FS_T="$FS_ROOT/.lisek-trash/$2"; [ -f "$FS_T/.meta" ] || die "no such item"
+}
+fs_untrash() {
+	fs_trash_item "$1" "$2"
+	local p; p=$(sed -n 's/^path=//p' "$FS_T/.meta")
+	[ -e "$p" ] && die "something already exists at the old place"
+	[ -d "$(dirname -- "$p")" ] || die "the old folder is gone"
+	mv -n -- "$FS_T/$(basename -- "$p")" "$p" && rm -f -- "$FS_T/.meta" && rmdir -- "$FS_T" && reply true "restored" || die "restore failed"
+}
+fs_purge() { fs_trash_item "$1" "$2"; rm -rf -- "$FS_T" && reply true "deleted" || die "delete failed"; }
+# What the server cannot read (media) or write (uploads) in a folder, and the fix: read access for the
+# server's user through ACLs when available, else its group; uploads also get write access.
+fs_perm() {
+	fs_path "$2"; [ -d "$FS_P" ] || die "not a folder"
+	local su; su=$(server_user); [ "$su" = root ] && die "server runs as root"
+	local want=rX; [ "$FS_KIND" = upload ] && want=rwX
+	case "$1" in
+		check)
+			local n; n=$(find "$FS_P" -xdev \( -type d ! -perm -o+rx ! -user "$su" \) -o \( -type f ! -perm -o+r ! -user "$su" \) 2>/dev/null | head -n 100000 | while read -r f; do can_as "$su" -r "$f" || echo x; done | wc -l)
+			printf '{"ok":true,"unreadable":%s,"user":%s,"acl":%s}\n' "$n" "$(js "$su")" "$(command -v setfacl >/dev/null && echo true || echo false)" ;;
+		fix)
+			if command -v setfacl >/dev/null; then setfacl -R -m "u:$su:$want" -m "d:u:$su:$want" -- "$FS_P" 2>&1 | tail -n 3
+			else chgrp -R -- "$(id -gn "$su")" "$FS_P" && chmod -R "g+$want" -- "$FS_P"; fi
+			reply true "fixed" ;;
+		*) die "bad option" ;;
+	esac
+}
+fs_get() { fs_path "$1"; [ -f "$FS_P" ] || die "not a file"; exec cat -- "$FS_P"; }
+# Uploads in chunks: fs-put DIR NAME OFFSET appends stdin (max 64 MB) to a hidden part file when its size
+# equals OFFSET; fs-put-done DIR NAME SIZE checks the size and gives the file its name (never overwrites).
+fs_part() { fs_path "$1"; [ -d "$FS_P" ] || die "not a folder"; local n; pdec "$2"; n=$PDEC; n=${n#/}; fs_name_ok "$n" || die "bad name"; FS_NAME=$n; FS_PART="$FS_P/.lisek-upload-$(printf '%s' "$n" | sha1sum | cut -c1-16).part"; }
+fs_put() {
+	fs_part "$1" "$2"; [[ "$3" =~ ^[0-9]{1,15}$ ]] || die "bad offset"
+	[ "$3" -le "$UPLOAD_MAX" ] || die "file too big"
+	local have=0; [ -f "$FS_PART" ] && have=$(stat -c %s -- "$FS_PART")
+	[ "$3" = 0 ] && { : > "$FS_PART"; have=0; fs_owner_like "$FS_P" "$FS_PART"; }
+	[ "$have" = "$3" ] || die "offset $have"
+	local free; free=$(df -PB1 -- "$FS_P" | awk 'NR==2{print $4}')
+	[ "${free:-0}" -gt 1073741824 ] || die "less than 1 GB free"
+	head -c 67108864 >> "$FS_PART" || die "write failed"
+	printf '{"ok":true,"size":%s}\n' "$(stat -c %s -- "$FS_PART")"
+}
+fs_put_done() {
+	fs_part "$1" "$2"; [[ "$3" =~ ^[0-9]{1,15}$ ]] || die "bad size"
+	[ -f "$FS_PART" ] && [ "$(stat -c %s -- "$FS_PART")" = "$3" ] || die "size does not match"
+	local to="$FS_P/$FS_NAME" base ext i=2
+	if [ -e "$to" ]; then
+		base=${FS_NAME%.*}; ext=${FS_NAME##*.}; [ "$base" = "$FS_NAME" ] && ext="" || ext=".$ext"
+		while [ -e "$FS_P/$base ($i)$ext" ]; do i=$((i + 1)); done
+		to="$FS_P/$base ($i)$ext"
+	fi
+	mv -n -- "$FS_PART" "$to" && chmod 0644 -- "$to" && reply true "$(basename -- "$to")" || die "rename failed"
+}
+fs_put_abort() { fs_part "$1" "$2"; rm -f -- "$FS_PART"; reply true "aborted"; }
+
 # ---- machine configuration backups ----
 # One archive: server settings (.env, install.conf), the newest database backup, the panel's own files
 # on the machine (helper config, timers, watchdog), system settings to read back by hand (SSH, lid,
@@ -730,8 +917,9 @@ docker_update() { # pull the image again and recreate the container (compose pro
 }
 container_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] && docker inspect -- "$1" >/dev/null 2>&1 || die "no such container"; }
 
-read -r verb a1 a2 rest <<<"$*"
+read -r verb a1 a2 a3 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
+case "$verb" in fs-put|fs-put-done) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
 case "$verb" in
 	version) printf '{"helper":%s}\n' "$HELPER_VERSION" ;;
 	server)
@@ -780,6 +968,20 @@ case "$verb" in
 	install-info) install_info ;;
 	sched-list) sched_list ;;
 	mb-list) mb_list ;;
+	fs-roots) install -d -m 0755 "$UPLOAD_DIR" 2>/dev/null && { su=$(server_user); [ "$su" != root ] && chown "$su:" "$UPLOAD_DIR" 2>/dev/null; }; fs_roots ;;
+	fs-ls) fs_ls "$a1" ;;
+	fs-mkdir) fs_mkdir "$a1" ;;
+	fs-rename) fs_rename "$a1" "$a2" ;;
+	fs-move) fs_move "$a1" "$a2" ;;
+	fs-trash) fs_trash "$a1" "${a2:-panel}" ;;
+	fs-trash-list) fs_trash_list ;;
+	fs-untrash) fs_untrash "$a1" "$a2" ;;
+	fs-purge) fs_purge "$a1" "$a2" ;;
+	fs-perm) fs_perm "$a1" "$a2" ;;
+	fs-get) fs_get "$a1" ;;
+	fs-put) fs_put "$a1" "$a2" "${a3:-}" ;;
+	fs-put-done) fs_put_done "$a1" "$a2" "${a3:-}" ;;
+	fs-put-abort) fs_put_abort "$a1" "$a2" ;;
 	mb-backup) mb_backup "${a1:-}" ;;
 	mb-verify) mb_verify "$a1" ;;
 	mb-restore) mb_restore "$a1" ;;

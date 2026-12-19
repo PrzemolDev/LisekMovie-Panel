@@ -10,22 +10,31 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 8;
+export const AGENT_VERSION = 9;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
-	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore'];
+	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore',
+	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort'];
 /** Commands that take a second argument. */
-const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog'];
+const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort'];
+/** Commands that take three (folder, name, byte count). */
+const THREE_ARGS = ['fs-put', 'fs-put-done'];
+
+/** A file path for the agent: "p" + base64url (names may have spaces and Polish letters). @param {string} path */
+export const pathArg = (path) => 'p' + Buffer.from(String(path), 'utf8').toString('base64url');
+/** @param {string} a */
+export const pathOf = (a) => (/^p[A-Za-z0-9_-]{1,1400}$/.test(a) ? Buffer.from(a.slice(1), 'base64url').toString('utf8') : null);
 
 /** "verb" or "verb argument" (two for env-set and power); arguments are checked here and again by the agent. @param {string} cmd */
 export function commandOk(cmd) {
 	const parts = String(cmd).split(' ');
 	if (!VERBS.includes(parts[0])) return false;
-	if (parts.length > (TWO_ARGS.includes(parts[0]) ? 3 : 2)) return false;
-	return parts.slice(1).every((a) => /^[A-Za-z0-9@._:/+-]{1,160}$/.test(a) && !a.includes('..'));
+	if (parts.length > (THREE_ARGS.includes(parts[0]) ? 4 : TWO_ARGS.includes(parts[0]) ? 3 : 2)) return false;
+	if (THREE_ARGS.includes(parts[0]) && !/^[0-9]{1,15}$/.test(parts[3] ?? '')) return false;
+	return parts.slice(1).every((a) => (/^[A-Za-z0-9@._:/+-]{1,160}$/.test(a) && !a.includes('..')) || /^p[A-Za-z0-9_-]{1,1400}$/.test(a));
 }
 
 /** A value for "env-set KEY v<base64url>" (the "v" keeps an empty value a word). @param {string} value */
@@ -93,25 +102,30 @@ export function explainSsh(err, code) {
 
 /**
  * Run one verb through ssh. Resolves with parsed JSON or rejects with a readable Error.
- * @param {ReturnType<typeof hostConfig>} c @param {string} verb
+ * @param {ReturnType<typeof hostConfig>} c @param {string} verb @param {number} [timeoutMs]
+ * @param {Buffer|null} [input] bytes for the command's stdin (an upload chunk)
  * @returns {Promise<any>}
  */
-export function sshRun(c, verb, timeoutMs = 25000) {
+export function sshRun(c, verb, timeoutMs = 25000, input = null) {
 	return new Promise((resolve, reject) => {
 		if (!commandOk(verb)) return reject(new Error('Nieznane polecenie'));
 		if (!existsSync(c.key)) return reject(new Error(explainSsh('No such file or directory', 255)));
 		let out = '';
 		let err = '';
 		let done = false;
-		const p = spawn('ssh', sshArgs(c, verb), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+		const p = spawn('ssh', sshArgs(c, verb), { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], windowsHide: true });
+		if (input) {
+			p.stdin?.on('error', () => {});
+			p.stdin?.end(input);
+		}
 		const t = setTimeout(() => {
 			if (done) return;
 			done = true;
 			p.kill();
 			reject(new Error(explainSsh('timed out', null)));
 		}, timeoutMs);
-		p.stdout.on('data', (d) => (out += d).length > 1_000_000 && p.kill());
-		p.stderr.on('data', (d) => (err += d).length > 100_000 && p.kill());
+		p.stdout?.on('data', (d) => (out += d).length > 1_000_000 && p.kill());
+		p.stderr?.on('data', (d) => (err += d).length > 100_000 && p.kill());
 		p.on('error', (e) => {
 			if (done) return;
 			done = true;
@@ -300,6 +314,15 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		/** Any allowed agent command, e.g. "units" or "unit-restart foo.service". @param {string} cmd */
 		call(cmd, timeoutMs = 30000) {
 			return run(cfg, cmd, timeoutMs);
+		},
+		/** A command that reads bytes on stdin (an upload chunk). @param {string} cmd @param {Buffer} input */
+		send(cmd, input, timeoutMs = 300000) {
+			return sshRun(cfg, cmd, timeoutMs, input);
+		},
+		/** A command whose stdout is the answer itself (a file download). @param {string} cmd */
+		stream(cmd) {
+			if (!commandOk(cmd)) throw new Error('Nieznane polecenie');
+			return spawn('ssh', sshArgs(cfg, cmd), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 		},
 		/** @param {keyof typeof HOST_ACTIONS} action */
 		async act(action) {

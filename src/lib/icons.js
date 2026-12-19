@@ -18,6 +18,10 @@ import CircleXIcon from '@lucide/svelte/icons/circle-x';
 import ClockIcon from '@lucide/svelte/icons/clock';
 import InfoIcon from '@lucide/svelte/icons/info';
 import DownloadIcon from '@lucide/svelte/icons/download';
+import UploadIcon from '@lucide/svelte/icons/upload';
+import FolderIcon from '@lucide/svelte/icons/folder';
+import FilmIcon from '@lucide/svelte/icons/film';
+import FileIcon from '@lucide/svelte/icons/file';
 import CopyIcon from '@lucide/svelte/icons/copy';
 import FunnelIcon from '@lucide/svelte/icons/funnel';
 import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
@@ -104,6 +108,10 @@ export const ICONS = {
 	clock: ClockIcon,
 	info: InfoIcon,
 	download: DownloadIcon,
+	upload: UploadIcon,
+	folder: FolderIcon,
+	film: FilmIcon,
+	file: FileIcon,
 	copy: CopyIcon,
 	filter: FunnelIcon,
 	sort: ArrowUpDownIcon,

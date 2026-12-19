@@ -108,7 +108,7 @@ let child;
 function startServer() {
 	child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: 'inherit',
-		env: { ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_SUPERVISED: '1' }
+		env: { BODY_SIZE_LIMIT: '40M', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_SUPERVISED: '1' }
 	});
 	child.on('exit', (code) => {
 		if (code === 75) {

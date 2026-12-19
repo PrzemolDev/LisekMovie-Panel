@@ -20,7 +20,8 @@ const ANYONE = new Set([
 
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */
 const OPERATOR = new Set([
-	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/maszyna/uslugi?/dockerRestart', '/maszyna/system?/mbBackup', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
+	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/maszyna/uslugi?/dockerRestart', '/maszyna/system?/mbBackup',
+	'/maszyna/pliki/wyslij?/default', '/maszyna/pliki?/mkdir', '/maszyna/pliki?/rename', '/maszyna/pliki?/move', '/maszyna/pliki?/untrash', '/maszyna/pliki?/permCheck', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
 	'/app/[owner]/[repo]?/dispatch', '/run/[owner]/[repo]/[id]?/act'
 ]);
 
@@ -39,6 +40,8 @@ export function requiredRole(routeId, action, field = () => []) {
 	if (key === '/maszyna?/act' && ['restart', 'server-start', 'update', 'update-lowmem'].includes(one('action'))) return 'operator';
 	if (key === '/maszyna/uslugi?/act' && ['unit-restart', 'unit-reset'].includes(one('a'))) return 'operator';
 	if (key === '/maszyna/system?/upgrade' && one('which') === 'security') return 'operator';
+	// Only for the grey button: the server checks the real folder kind again.
+	if (key === '/maszyna/pliki?/trash' && one('kind') === 'upload') return 'operator';
 	if (key === '/maszyna/dysk?/clean' && field('id').length && field('id').every((id) => id.startsWith('cargo-dev:'))) return 'operator';
 	return 'admin';
 }

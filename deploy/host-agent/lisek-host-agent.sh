@@ -20,6 +20,9 @@
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
 #   diag                                     quick checks for "Sprawdź wszystko"
+#   fs-roots, fs-ls P, fs-mkdir P, fs-rename P N, fs-move P D, fs-trash P WHO, fs-trash-list, fs-untrash R ID,
+#   fs-purge R ID, fs-perm check|fix P, fs-get P (stream), fs-put D N OFFSET (stdin), fs-put-done D N SIZE
+#                                            file manager in allowed folders (P = "p" + base64url path)
 #   mb-list, mb-verify NAME, mb-backup [FOLDER], mb-restore NAME   machine settings backups (backup/restore are jobs)
 #   sched-list, sched-set NAME WHEN, sched-del NAME, watchdog on|off [N]   schedules and watchdog
 #   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
@@ -28,7 +31,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=8
+AGENT_VERSION=9
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -518,7 +521,7 @@ root() {
 	if [ -x "$ROOT_HELPER" ]; then sudo -n "$ROOT_HELPER" "$@" 2>&1 || true
 	else reply false "no-root-helper"; fi
 }
-arg_ok() { [[ "${1-}" =~ ^[A-Za-z0-9@._:/+-]{1,160}$ ]] && [[ "$1" != *..* ]]; }
+arg_ok() { [[ "${1-}" =~ ^[A-Za-z0-9@._:/+-]{1,160}$ ]] && [[ "$1" != *..* ]] || [[ "${1-}" =~ ^p[A-Za-z0-9_-]{1,1400}$ ]]; } # p+base64url: a file path
 
 # Failed systemd units with the reason from their log (read-only).
 units() {
@@ -677,10 +680,11 @@ git_stash() {
 	out=$(git -C "$SERVER_DIR" stash push -u -m "lisek-panel $(date -Is)" 2>&1) && reply true "$out" || reply false "$out"
 }
 
-read -r VERB ARG1 ARG2 ARG3 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
-[ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; }
-# a second argument only for the commands that take one
-case "$VERB" in env-set|power|power-set|sched-set|watchdog) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+read -r VERB ARG1 ARG2 ARG3 ARG4 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
+[ -z "${ARG4:-}" ] || { reply false "too many arguments"; exit 2; }
+# a third argument only for uploads, a second only for the commands that take one
+case "$VERB" in fs-put|fs-put-done) [[ "${ARG3:-}" =~ ^[0-9]{1,15}$ ]] || { reply false "bad argument"; exit 2; } ;; *) [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put|fs-put-done|fs-put-abort) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
@@ -703,7 +707,12 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list) root "$VERB" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list) root "$VERB" ;;
+	fs-ls|fs-mkdir) root "$VERB" "$ARG1" ;;
+	fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put-abort) root "$VERB" "$ARG1" "$ARG2" ;;
+	fs-put) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-put "$ARG1" "$ARG2" "$ARG3" ;;
+	fs-put-done) root "$VERB" "$ARG1" "$ARG2" "$ARG3" ;;
+	fs-get) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-get "$ARG1" 2>/dev/null ;;
 	mb-verify) root "$VERB" "$ARG1" ;;
 	mb-backup) if [ -n "$ARG1" ]; then job "$VERB" "$VERB" "$ARG1"; else job "$VERB" "$VERB"; fi ;;
 	mb-restore) job "$VERB" "$VERB" "$ARG1" ;;

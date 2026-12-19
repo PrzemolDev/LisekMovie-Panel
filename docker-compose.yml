@@ -12,6 +12,7 @@ services:
       ORIGIN: https://${PANEL_DOMAIN:?set PANEL_DOMAIN in .env}
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: "1"
+      BODY_SIZE_LIMIT: 40M
     volumes:
       - panel-data:/data
     expose:
