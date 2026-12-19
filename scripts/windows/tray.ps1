@@ -7,6 +7,8 @@
 param([switch]$Autostart)
 
 $ErrorActionPreference = 'Stop'
+# Progress bars in a hidden PowerShell make some cmdlets very slow.
+$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
