@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=2
+HELPER_VERSION=3
 CONF=/etc/lisek-panel/root.conf
 SERVICE=""
 # root-owned git checkout of the LisekMovie server with update-linux.sh (set by host-setup from ~/update.sh)
@@ -48,6 +48,7 @@ disk_usage() {
 
 # Pull and rebuild the server the same way the machine's own ~/update.sh does
 # (sudo git pull --ff-only; sudo bash update-linux.sh --force), but without a password prompt.
+# --yes: nobody can answer the script's "Zaktualizować teraz?" from the panel; starting the update is the answer.
 # Only the fixed checkout from root.conf, and only if root owns it and nobody else can write to it.
 server_update() {
 	[ -n "$SRC_DIR" ] || die "SRC_DIR not set in $CONF"
@@ -60,8 +61,8 @@ server_update() {
 	cd "$SRC_DIR" || die "cd failed"
 	echo "== git pull --ff-only in $SRC_DIR"
 	git pull --ff-only || exit $?
-	echo "== bash update-linux.sh --force${jobs:+ (CARGO_BUILD_JOBS=1)}"
-	if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash update-linux.sh --force; else exec bash update-linux.sh --force; fi
+	echo "== bash update-linux.sh --force --yes${jobs:+ (CARGO_BUILD_JOBS=1)}"
+	if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash update-linux.sh --force --yes; else exec bash update-linux.sh --force --yes; fi
 }
 
 bytes_of() { du -sB1 "$@" 2>/dev/null | awk '{s+=$1} END{print s+0}'; }
