@@ -95,6 +95,15 @@ const free = await new Promise((done) => {
 	t.listen(Number(port), host, () => t.close(() => done(true)));
 });
 if (!free) {
+	// Our own panel already runs (e.g. as the tray icon): just open it instead of an error.
+	const ours = await fetch(`http://127.0.0.1:${port}/login`, { signal: AbortSignal.timeout(3000) })
+		.then(async (r) => /LisekMovie Panel/.test(await r.text()))
+		.catch(() => false);
+	if (ours) {
+		say(`Panel już działa (np. jako ikona w zasobniku obok zegara). Otwieram ${origin}`);
+		if (!process.env.PANEL_NO_BROWSER) openBrowser();
+		process.exit(0);
+	}
 	say(`Port ${port} jest zajęty: panel już działa w innym oknie (otwórz ${origin}) albo port zajął inny program.`);
 	console.log('  Zamknij tamto okno panelu (Ctrl+C) i uruchom „npm run panel” jeszcze raz.');
 	console.log('  Nie możesz go znaleźć? W PowerShell: Get-NetTCPConnection -LocalPort ' + port + ' | Select OwningProcess, a potem Stop-Process -Id <numer>.');
@@ -122,10 +131,10 @@ function startServer() {
 	});
 }
 startServer();
-if (!process.env.PANEL_NO_BROWSER) {
-	setTimeout(() => {
-		const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', origin]] : process.platform === 'darwin' ? ['open', [origin]] : ['xdg-open', [origin]];
-		spawn(/** @type {string} */ (cmd[0]), /** @type {string[]} */ (cmd[1]), { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
-	}, 2500);
-}
+if (!process.env.PANEL_NO_BROWSER) setTimeout(openBrowser, 2500);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(/** @type {NodeJS.Signals} */ (s)));
+
+function openBrowser() {
+	const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', origin]] : process.platform === 'darwin' ? ['open', [origin]] : ['xdg-open', [origin]];
+	spawn(/** @type {string} */ (cmd[0]), /** @type {string[]} */ (cmd[1]), { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+}
