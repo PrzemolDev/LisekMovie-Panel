@@ -1,8 +1,13 @@
-<!-- Daily CI results (last N days) as stacked bars: passed / failed / cancelled. Hover a day for numbers. -->
+<!-- Daily CI results as stacked bars: passed / failed / cancelled. A day's numbers show on hover, tap or keyboard focus
+     (arrow keys move between days), and the whole chart is also available as a table. -->
 <script>
 	import { state as runState } from '#lib/format.js';
 	/** @type {{ runs: any[], days?: number }} */
-	let { runs, days = 14 } = $props();
+	let { runs, days: initial = 14 } = $props();
+	let days = $state(14);
+	$effect(() => {
+		days = initial;
+	});
 
 	const SERIES = /** @type {const} */ ([
 		['ok', 'udane', 'var(--ok)'],
@@ -33,7 +38,7 @@
 		return list;
 	});
 	const max = $derived(Math.max(4, ...buckets.map((b) => b.ok + b.bad + b.cancelled)));
-	const W = 720, H = 200, PL = 28, PB = 24, PT = 8;
+	const W = 900, H = 200, PL = 26, PB = 20, PT = 8;
 	const bw = $derived((W - PL) / days);
 	const y = (/** @type {number} */ v) => PT + (H - PT - PB) * (1 - v / max);
 	const ticks = $derived([0, Math.round(max / 2), max]);
@@ -51,10 +56,13 @@
 
 <figure class="chart">
 	<figcaption>
-		<span>Wyniki testów z ostatnich {days} dni</span>
+		<span class="ttl">Uruchomienia testów dzień po dniu</span>
 		<span class="legend">{#each SERIES as [, label, c]}<span><i style="background:{c}"></i>{label}</span>{/each}</span>
+		<span class="seg" role="group" aria-label="Okres">
+			{#each [7, 14, 30] as d}<button type="button" class:on={days === d} aria-pressed={days === d} onclick={() => { days = d; hover = null; }}>{d} dni</button>{/each}
+		</span>
 	</figcaption>
-	<svg viewBox="0 0 {W} {H}" role="img" aria-label="Liczba udanych, nieudanych i anulowanych uruchomień testów dziennie" onmouseleave={() => (hover = null)}>
+	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Wykres: liczba udanych, nieudanych i anulowanych uruchomień testów dziennie. Użyj strzałek, żeby przejść między dniami." onmouseleave={() => (hover = null)}>
 		{#each ticks as t}
 			<line x1={PL} x2={W} y1={y(t)} y2={y(t)} class="grid" />
 			<text x={PL - 6} y={y(t) + 4} class="axis" text-anchor="end">{t}</text>
@@ -70,17 +78,30 @@
 				{@const y1 = y(below + parts[j]) + (j < topIdx ? 1 : 0)}
 				{#if parts[j]}<path d={seg(x, y0, y1, w, j === topIdx)} fill={c} opacity={hover === null || hover === i ? 1 : 0.45} />{/if}
 			{/each}
-			{#if i % 2 === (days - 1) % 2}<text x={x + w / 2} y={H - 6} class="axis" text-anchor="middle">{b.date.getDate()}</text>{/if}
-			<rect x={PL + i * bw} y={PT} width={bw} height={H - PT - PB} fill="transparent" role="presentation" onmouseenter={() => (hover = i)} />
+			{#if days <= 14 || i % 3 === (days - 1) % 3}<text x={x + w / 2} y={H - 6} class="axis" text-anchor="middle">{i === days - 1 ? 'dziś' : `${b.date.getDate()}.${b.date.getMonth() + 1}`}</text>{/if}
+			<rect
+				x={PL + i * bw} y={PT} width={bw} height={H - PT - PB} fill="transparent" class="hit" class:sel={hover === i}
+				tabindex={i === (hover ?? days - 1) ? 0 : -1} role="button"
+				aria-label="{fmt(b.date)}: udane {b.ok}, błędy {b.bad}, anulowane {b.cancelled}"
+				onmouseenter={() => (hover = i)} onfocus={() => (hover = i)} onclick={() => (hover = hover === i ? null : i)}
+				onkeydown={(e) => {
+					const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+					if (!n) return e.key === 'Escape' && (hover = null);
+					e.preventDefault();
+					hover = Math.max(0, Math.min(days - 1, i + n));
+					/** @type {any} */ (/** @type {SVGElement} */ (e.currentTarget).parentElement?.querySelectorAll('.hit')[hover])?.focus();
+				}}
+			/>
 		{/each}
 	</svg>
 	{#if hover !== null}
 		{@const b = buckets[hover]}
-		<div class="tip" style="left:{((PL + (hover + 0.5) * bw) / W) * 100}%">
+		<div class="tip" role="status" style="left:clamp(80px, {((PL + (hover + 0.5) * bw) / W) * 100}%, calc(100% - 80px))">
 			<b>{fmt(b.date)}</b>
-			{#each SERIES as [k, label, c]}<span><i style="background:{c}"></i>{label}: {b[k]}</span>{/each}
+			{#each SERIES as [k, label, c]}<span><i style="background:{c}"></i>{label}: <b class="num">{b[k]}</b></span>{/each}
 		</div>
 	{/if}
+	<p class="axisnote">Oś pionowa: liczba uruchomień w danym dniu. Najedź, dotknij albo użyj strzałek, żeby zobaczyć liczby.</p>
 	<details class="small">
 		<summary>Pokaż jako tabelę</summary>
 		<table>
@@ -91,15 +112,24 @@
 </figure>
 
 <style>
-	.chart { position: relative; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-	figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-weight: 600; margin-bottom: 6px; }
-	.legend { display: flex; gap: 12px; font-weight: 400; font-size: 13px; }
+	.chart { position: relative; margin: 0 0 var(--gap); padding: var(--pad); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+	figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; }
+	.ttl { flex: 1; font-weight: 600; }
+	.legend { display: flex; gap: 14px; font-size: var(--t-xs); color: var(--ink-2); }
 	.legend span, .tip span { display: inline-flex; align-items: center; gap: 6px; }
 	i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-	svg { width: 100%; height: auto; display: block; }
+	.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--bg-bar); border: 1px solid var(--line); }
+	.seg button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font-size: var(--t-xs); }
+	.seg button.on { background: var(--gold); color: var(--on-gold); }
+	svg { width: 100%; height: auto; display: block; overflow: visible; }
 	.grid { stroke: var(--line); stroke-width: 1; }
-	.axis { fill: var(--mute, #9a917f); font-size: 7.5px; }
-	.tip { position: absolute; top: 40px; transform: translateX(-50%); background: #2a251c; border: 1px solid var(--gold); border-radius: 8px; padding: 6px 10px;
-		font-size: 13px; display: grid; gap: 2px; pointer-events: none; white-space: nowrap; z-index: 5; }
+	.axis { fill: var(--ink-3); font-size: 8.5px; font-family: var(--font); font-variant-numeric: tabular-nums; }
+	.hit { cursor: pointer; outline: none; }
+	.hit:focus-visible, .hit.sel { fill: color-mix(in srgb, var(--gold) 8%, transparent); }
+	.hit:focus-visible { stroke: var(--gold); stroke-width: 1.5; }
+	.tip { position: absolute; top: 56px; transform: translateX(-50%); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px;
+		font-size: var(--t-xs); display: grid; gap: 3px; pointer-events: none; white-space: nowrap; z-index: 5; box-shadow: var(--shadow-pop); }
+	.axisnote { margin: 6px 0 0; font-size: var(--t-xs); color: var(--ink-3); }
+	details summary { cursor: pointer; color: var(--gold-ink); margin-top: 6px; }
 	table { margin-top: 6px; }
 </style>

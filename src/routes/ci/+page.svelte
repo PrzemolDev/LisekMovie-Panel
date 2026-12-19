@@ -2,7 +2,10 @@
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import CiChart from '#lib/components/CiChart.svelte';
-	import { ago, dur, when } from '#lib/format.js';
+	import Icon from '#lib/components/Icon.svelte';
+	import StatCard from '#lib/components/StatCard.svelte';
+	import Verdict from '#lib/components/Verdict.svelte';
+	import { ago, dur, plural, when } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
 
 	/** @type {{ data: any }} */
@@ -12,8 +15,24 @@
 	let st = $state('');
 	let br = $state('');
 	let q = $state('');
-	let shown = $state(60);
+	const PER = 50;
+	let pageNo = $state(0);
+	/** @type {'created'|'label'|'state'|'dur'} */
+	let sortBy = $state('created');
+	let desc = $state(true);
 	$effect(() => { repo = data.initialRepo; });
+	$effect(() => {
+		repo; st; br; q;
+		pageNo = 0;
+	});
+	const ms = (/** @type {any} */ r) => (r.started ? (r.state === 'run' || r.state === 'queued' ? Date.now() : +new Date(r.updated)) - +new Date(r.started) : 0);
+	const ORDER = { bad: 0, cancelled: 1, run: 2, queued: 3, ok: 4, skipped: 5 };
+	/** @param {'created'|'label'|'state'|'dur'} k */
+	function sort(k) {
+		if (sortBy === k) desc = !desc;
+		else { sortBy = k; desc = k === 'created' || k === 'dur'; }
+	}
+	const ariaSort = (/** @type {string} */ k) => (sortBy === k ? (desc ? 'descending' : 'ascending') : 'none');
 
 	const rows = $derived(data.runs.filter((/** @type {any} */ r) => {
 		if (repo && r.repo !== repo) return false;
@@ -23,6 +42,19 @@
 		if (q && !`${r.name} ${r.title} ${r.sha} ${r.actor} ${r.branch} ${r.label}`.toLowerCase().includes(q.toLowerCase())) return false;
 		return true;
 	}));
+	const sorted = $derived.by(() => {
+		const f = { created: (/** @type {any} */ r) => +new Date(r.created), label: (/** @type {any} */ r) => r.label, state: (/** @type {any} */ r) => ORDER[/** @type {keyof typeof ORDER} */ (r.state)] ?? 9, dur: ms }[sortBy];
+		return [...rows].sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * (desc ? -1 : 1); });
+	});
+	const pages = $derived(Math.max(1, Math.ceil(sorted.length / PER)));
+	const failing = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'bad'));
+	const verdict = $derived(
+		failing.length
+			? { level: 'bad', title: `Testy nie przechodzą w ${failing.length} z ${data.repoCi.length} aplikacji`, text: failing.map((/** @type {any} */ r) => `${r.label}: ${r.title.toLowerCase()}`).join(' · ') }
+			: data.stats.running
+				? { level: 'run', title: 'Testy przechodzą, część właśnie trwa', text: `${data.stats.running} ${plural(data.stats.running, 'uruchomienie trwa', 'uruchomienia trwają', 'uruchomień trwa')} teraz. Panel sam pokaże wynik.` }
+				: { level: 'ok', title: 'Testy przechodzą we wszystkich aplikacjach', text: 'Ostatnie automatyczne testy na głównych gałęziach przeszły. Nic nie musisz robić.' }
+	);
 	const chartRuns = $derived(data.runs.filter((/** @type {any} */ r) => (!repo || r.repo === repo) && (br !== 'main' || r.isMain) && (br !== 'tag' || r.isTag)));
 	const pct = (/** @type {number} */ n) => (data.stats.total ? Math.round((n / data.stats.total) * 100) : 0);
 	const wfStats = $derived(data.ciStats.workflows.filter((/** @type {any} */ w) => !repo || w.repo === repo));
@@ -35,24 +67,26 @@
 
 <svelte:head><title>Testy (CI) · LisekMovie Panel</title></svelte:head>
 
+<p class="lede">CI to automatyczne testy i budowanie programu po każdej zmianie kodu. <b>Anulowane</b> nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.</p>
+<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">Zobacz przyczynę</a>{/if}</Verdict>
+
 <section class="section">
-	<header><h1>Testy (CI)</h1></header>
-	<p class="lede">CI to automatyczne testy i budowanie programu po każdej zmianie kodu. Zielone znaczy, że wszystko przeszło. Każdy wiersz to jedno uruchomienie. <b>Anulowane</b> nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.</p>
-
-	<div class="stats">
-		<div class="card lvl-ok"><b>{pct(data.stats.ok)}%</b><span>udanych <Help text="Procent ostatnich zakończonych uruchomień (wszystkie repo), które przeszły." /></span></div>
-		<div class="card lvl-bad"><b>{data.stats.bad}</b><span>prawdziwych błędów <Help text="Testy albo budowanie naprawdę się nie udały. To trzeba naprawić w kodzie (albo ponowić, jeśli to problem sieci)." /></span></div>
-		<div class="card lvl-warn"><b>{data.stats.cancelledGithub}</b><span>anulowanych przez GitHuba lub nowszą zmianę <Help text="To nie są błędy w programie. GitHub nie dał maszyny (najczęściej macOS ARM) albo przerwał stare testy, bo przyszła nowsza zmiana." /></span></div>
-		<div class="card lvl-run"><b>{data.stats.running}</b><span>trwa teraz</span></div>
+	<div class="grid-4">
+		<StatCard c={{ label: 'Udane (ostatnie)', value: `${pct(data.stats.ok)}%`, tone: 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.rate), note: `${data.stats.ok} z ${data.stats.total} zakończonych`, help: 'Procent ostatnich zakończonych uruchomień (wszystkie aplikacje), które przeszły.' }} />
+		<StatCard c={{ label: 'Prawdziwe błędy', value: String(data.stats.bad), tone: 'bad', level: data.stats.bad ? 'bad' : 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.bad), note: 'testy albo budowanie się nie udały', help: 'To trzeba naprawić w kodzie (albo ponowić, jeśli to problem sieci).' }} />
+		<StatCard c={{ label: 'Anulowane przez GitHuba', value: String(data.stats.cancelledGithub), tone: 'warn', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.cancelled), note: 'to nie są błędy w programie', help: 'GitHub nie dał maszyny (najczęściej macOS ARM) albo przerwał stare testy, bo przyszła nowsza zmiana.' }} />
+		<StatCard c={{ label: 'Trwa teraz', value: String(data.stats.running), tone: 'run', level: data.stats.running ? 'run' : undefined, note: data.stats.running ? 'panel sam pokaże wynik' : 'nic nie czeka' }} />
 	</div>
+</section>
 
+<section class="section">
 	<div class="filters">
 		<select bind:value={repo} aria-label="Aplikacja"><option value="">Wszystkie aplikacje</option>{#each data.repos as r}<option value={r.full_name}>{r.label}</option>{/each}</select>
 		<select bind:value={st} aria-label="Wynik">
 			<option value="">Każdy wynik</option><option value="ok">Sukces</option><option value="bad">Błąd</option><option value="cancelled">Anulowane</option><option value="cancelled-github">Anulowane przez GitHuba</option><option value="run">W trakcie</option><option value="queued">W kolejce</option><option value="skipped">Pominięte</option>
 		</select>
 		<select bind:value={br} aria-label="Gałąź"><option value="">Każda gałąź i tag</option><option value="main">Tylko główna gałąź</option><option value="tag">Tylko wydania (tagi)</option></select>
-		<input bind:value={q} placeholder="Szukaj: workflow, zmiana, autor…" aria-label="Szukaj" />
+		<input type="search" bind:value={q} placeholder="Szukaj: test, zmiana, autor…" aria-label="Szukaj" />
 	</div>
 
 	<CiChart runs={chartRuns} />
@@ -72,7 +106,7 @@
 				{/each}
 			</ol>
 		{:else}
-			<p class="mute">✅ Brak prawdziwych błędów w tym czasie{data.ciStats.failedWithoutDetail ? ' (szczegóły części błędów jeszcze się wczytują)' : ''}.</p>
+			<p class="mute"><Icon name="ok" size={16} /> Brak prawdziwych błędów w tym czasie{data.ciStats.failedWithoutDetail ? ' (szczegóły części błędów jeszcze się wczytują)' : ''}.</p>
 		{/if}
 
 		<h3>Skuteczność i czas każdego testu <Help text="Skuteczność: ile zakończonych uruchomień przeszło (anulowanych nie liczymy, bo to nie błędy). Średni czas: ile zwykle trwa udane uruchomienie." /></h3>
@@ -104,47 +138,72 @@
 		</div>
 	</details>
 
-	<div class="scroll">
-		<table class="stack">
-			<thead><tr><th>Wynik</th><th>Aplikacja</th><th>Workflow</th><th>Zmiana</th><th>Gałąź / tag</th><th>Kto / co</th><th>Start</th><th>Czas</th>{#if adv}<th>W kolejce</th>{/if}</tr></thead>
-			<tbody>
-				{#each rows.slice(0, shown) as r (r.id)}
-					<tr>
-						<td><Status s={r.state} />{#if r.cause}<div class="cause small">{r.cause.cause === 'superseded' ? 'zastąpione nowszym' : r.cause.cause === 'github' ? 'brak maszyny GitHuba' : 'zatrzymane'} <Help text={r.cause.text} /></div>{/if}</td>
-						<td>{r.label}</td>
-						<td><a href="/run/{r.repo}/{r.id}">{r.name}</a><Help text={WORKFLOW_HELP(r.name)} />{#if r.attempt > 1}<span class="small mute"> (próba {r.attempt})</span>{/if}</td>
-						<td>{#if adv}<code>{r.sha}</code> {/if}{r.title}</td>
-						<td>{r.isMain ? 'główna' : r.branch}{#if r.isTag} <span class="small mute">wydanie</span>{/if}</td>
-						<td class="small">{EVENT[r.event] ?? r.event}{r.actor ? ` · ${r.actor}` : ''}</td>
-						<td title={when(r.created)}>{ago(r.created)}</td>
-						<td>{dur(r.started, r.state === 'run' || r.state === 'queued' ? null : r.updated)}</td>
-						{#if adv}<td>{r.queued >= 1 ? Math.round(r.queued) + ' min' : '< 1 min'}</td>{/if}
-					</tr>
-				{:else}
-					<tr><td colspan="9" class="mute">Brak uruchomień dla tych filtrów.</td></tr>
-				{/each}
-			</tbody>
-		</table>
+	<div class="card runs">
+		<header class="rh"><h2>Uruchomienia</h2><span class="mute small">{sorted.length} {sorted.length === 1 ? 'wynik' : 'wyników'}</span></header>
+		<div class="scroll tbl">
+			<table class="stack">
+				<thead><tr>
+					<th aria-sort={ariaSort('state')}><button class="sort" onclick={() => sort('state')}>Wynik<Icon name={sortBy === 'state' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th aria-sort={ariaSort('label')}><button class="sort" onclick={() => sort('label')}>Aplikacja i zmiana<Icon name={sortBy === 'label' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th>Test</th>
+					{#if adv}<th>Gałąź / tag</th><th>Kto / co</th>{/if}
+					<th aria-sort={ariaSort('created')} class="r"><button class="sort" onclick={() => sort('created')}>Kiedy<Icon name={sortBy === 'created' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th aria-sort={ariaSort('dur')} class="r"><button class="sort" onclick={() => sort('dur')}>Czas<Icon name={sortBy === 'dur' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					{#if adv}<th class="r">W kolejce</th>{/if}
+				</tr></thead>
+				<tbody>
+					{#each sorted.slice(pageNo * PER, pageNo * PER + PER) as r (r.id)}
+						<tr>
+							<td><Status s={r.state} />{#if r.cause}<div class="cause small">{r.cause.cause === 'superseded' ? 'zastąpione nowszym' : r.cause.cause === 'github' ? 'brak maszyny GitHuba' : 'zatrzymane'} <Help text={r.cause.text} /></div>{/if}</td>
+							<td><b class="app">{r.label}</b><div class="small chg">{#if adv}<code>{r.sha}</code> {/if}{r.title}</div></td>
+							<td><a href="/run/{r.repo}/{r.id}">{r.name}</a><Help text={WORKFLOW_HELP(r.name)} />{#if r.attempt > 1}<span class="small mute"> (próba {r.attempt})</span>{/if}</td>
+							{#if adv}<td>{r.isMain ? 'główna' : r.branch}{#if r.isTag} <span class="small mute">wydanie</span>{/if}</td><td class="small">{EVENT[r.event] ?? r.event}{r.actor ? ` · ${r.actor}` : ''}</td>{/if}
+							<td class="r mute" title={when(r.created)}>{ago(r.created)}</td>
+							<td class="r">{dur(r.started, r.state === 'run' || r.state === 'queued' ? null : r.updated)}</td>
+							{#if adv}<td class="r">{r.queued >= 1 ? Math.round(r.queued) + ' min' : '< 1 min'}</td>{/if}
+						</tr>
+					{:else}
+						<tr><td colspan="8"><div class="empty"><Icon name="filter" size={20} />Brak uruchomień dla tych filtrów. <button class="ghost" onclick={() => { repo = ''; st = ''; br = ''; q = ''; }}>Wyczyść filtry</button></div></td></tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		{#if sorted.length > PER}
+			<footer class="pg">
+				<span class="mute small">Pokazano {pageNo * PER + 1}–{Math.min(sorted.length, pageNo * PER + PER)} z {sorted.length}</span>
+				<button onclick={() => (pageNo = Math.max(0, pageNo - 1))} disabled={pageNo === 0}>Poprzednie</button>
+				<button onclick={() => (pageNo = Math.min(pages - 1, pageNo + 1))} disabled={pageNo >= pages - 1}>Następne</button>
+			</footer>
+		{/if}
 	</div>
-	{#if rows.length > shown}<button onclick={() => (shown += 100)}>Pokaż więcej ({rows.length - shown})</button>{/if}
+
 </section>
 
 <style>
-	.stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 16px 0; }
-	.stats .card { border-top: 3px solid var(--c); display: flex; flex-direction: column; }
-	.stats b { font-size: 32px; color: var(--c); }
-	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 12px; }
-	.cause { color: var(--warn); margin-top: 4px; }
-	td a { color: var(--ink); }
-	.statsbox { margin: 16px 0; }
+	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: var(--gap); }
+	.cause { color: var(--warn-ink); margin-top: 4px; }
+	td a { color: var(--ink); font-weight: 500; }
+	.app { font-weight: 600; }
+	.chg { color: var(--ink-2); }
+	.r { text-align: right; white-space: nowrap; }
+	th.r .sort { justify-content: flex-end; }
+	.runs { padding: 0; overflow: hidden; }
+	.rh { display: flex; align-items: center; gap: 10px; padding: var(--pad) var(--pad) 10px; }
+	.rh h2 { font-size: var(--t-md); font-weight: 600; flex: 1; }
+	.tbl { max-height: 70vh; overflow: auto; }
+	.pg { display: flex; align-items: center; gap: 8px; padding: 12px var(--pad); border-top: 1px solid var(--line); }
+	.pg span { flex: 1; }
+	.empty { display: flex; align-items: center; gap: 10px; padding: 18px 0; color: var(--ink-2); }
+	.statsbox { margin: var(--gap) 0; }
 	.statsbox summary { cursor: pointer; }
-	.statsbox h3 { font-size: 15px; margin: 18px 0 8px; }
+	.statsbox h3 { font-size: var(--t-md); margin: 18px 0 8px; }
 	.causes { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
-	.tag { color: var(--c); font-weight: 600; }
-	.rate { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: var(--line); vertical-align: middle; overflow: hidden; }
-	.rate i { display: block; height: 100%; background: var(--c, var(--mute)); border-radius: 4px; }
+	.tag { color: var(--ci); font-weight: 600; }
+	.rate { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: var(--surface-3); vertical-align: middle; overflow: hidden; }
+	.rate i { display: block; height: 100%; background: var(--c, var(--ink-3)); border-radius: 4px; }
 	.machine { display: grid; gap: 6px; }
 	.mrow { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; }
-	.bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+	.bar { height: 10px; background: var(--surface-3); border-radius: 5px; overflow: hidden; }
 	.bar i { display: block; height: 100%; background: var(--gold); border-radius: 5px; }
+	@media (max-width: 640px) { .r { text-align: left; } }
 </style>
