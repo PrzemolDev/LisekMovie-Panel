@@ -170,7 +170,7 @@
 	.list { list-style: none; padding: 0; margin: 0; }
 	.list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 	.list a { color: var(--ink); text-decoration: none; flex: 1 1 260px; }
-	.list a:hover { color: var(--gold2); }
+	.list a:hover { color: var(--gold-ink); }
 	.two { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 	.two header { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
 </style>

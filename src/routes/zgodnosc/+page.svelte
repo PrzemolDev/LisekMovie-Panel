@@ -102,6 +102,6 @@
 	.srv p { margin: 4px 0; }
 	.tot { display: flex; gap: 18px; margin: 8px 0; }
 	.tot div { display: grid; }
-	.tot b { font-size: 22px; color: var(--gold2); }
+	.tot b { font-size: 22px; color: var(--gold-ink); }
 	h3 { margin: 0; }
 </style>

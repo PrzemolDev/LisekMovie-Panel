@@ -60,7 +60,7 @@
 	svg { width: 100%; height: 64px; display: block; touch-action: none; cursor: crosshair; }
 	path { fill: none; stroke: var(--gold); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 	.lim { stroke: var(--line); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-	.cross { stroke: var(--mute); stroke-width: 1; vector-effect: non-scaling-stroke; }
+	.cross { stroke: var(--ink-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
 	.axis { display: flex; justify-content: space-between; gap: 8px; }
 	.tip { color: var(--ink); }
 	.empty { margin: 8px 0; }

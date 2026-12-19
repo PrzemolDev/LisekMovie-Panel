@@ -42,7 +42,7 @@
 
 <style>
 	.auth { max-width: 520px; margin: 6vh auto; }
-	h2 { margin: 14px 0 6px; color: var(--gold2); }
+	h2 { margin: 14px 0 6px; color: var(--gold-ink); }
 	button { margin-top: 16px; }
 	.qr { background: #fff; padding: 10px; border-radius: 12px; width: 220px; margin: 10px 0; }
 	.qr :global(svg) { display: block; width: 200px; height: 200px; }

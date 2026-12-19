@@ -1,51 +1,78 @@
-<!-- A button that asks "are you sure?" in the page before it submits a form action. -->
+<!-- An action button that asks first, in a modal: what will happen, whether watching is interrupted, then
+     "Anuluj" or the action. While it runs the button shows a spinner and cannot be clicked twice; the result
+     comes as a toast in plain words. A blocked action stays visible, greyed, with the reason under it. -->
 <script>
 	import { enhance } from '$app/forms';
-	/** @type {{ action: string, label: string, text: string, fields?: Record<string, string>, danger?: boolean, disabled?: boolean, onDone?: (r: any) => void, totp?: boolean, small?: boolean }} */
-	let { action, label, text, fields = {}, danger = false, disabled = false, onDone, totp = false, small = false } = $props();
-	let open = $state(false);
+	import Icon from './Icon.svelte';
+	import { toast } from '#lib/toast.svelte.js';
+	/**
+	 * @type {{ action: string, label: string, text: string, fields?: Record<string, string>, danger?: boolean, primary?: boolean,
+	 *   disabled?: boolean, blocked?: string|null, interrupts?: string|null, icon?: string, okText?: string,
+	 *   onDone?: (r: any) => void, totp?: boolean, small?: boolean }}
+	 */
+	let { action, label, text, fields = {}, danger = false, primary = false, disabled = false, blocked = null, interrupts = null, icon, okText, onDone, totp = false, small = false } = $props();
+	/** @type {HTMLDialogElement|undefined} */
+	let dlg = $state();
 	let busy = $state(false);
+	const id = 'c' + Math.random().toString(36).slice(2, 8);
 </script>
 
-{#if !open}
-	<button type="button" class:danger class:small {disabled} onclick={() => (open = true)}>{label}</button>
-{:else}
+<span class="cf">
+	<button type="button" class:danger class:primary class:small disabled={disabled || !!blocked || busy} aria-describedby={blocked ? id + 'b' : undefined} onclick={() => dlg?.showModal()}>
+		{#if busy}<Icon name="spinner" size={16} class="spin" />{:else if icon}<Icon name={icon} size={16} />{/if}{label}{#if interrupts}<span class="int" title="Przerywa oglądanie"><Icon name="pause" size={14} /></span>{/if}
+	</button>
+	{#if blocked}<span class="why" id="{id}b"><Icon name="lock" size={13} />{blocked}</span>{/if}
+</span>
+
+<dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
 	<form
 		method="POST"
 		{action}
-		class="confirm card"
 		use:enhance={() => {
 			busy = true;
 			return async ({ result, update }) => {
 				busy = false;
-				open = false;
+				dlg?.close();
 				await update({ reset: false });
+				if (result.type === 'success') toast('ok', [/** @type {any} */ (result).data?.actOk, /** @type {any} */ (result).data?.ok].find((x) => typeof x === 'string') ?? okText ?? `${label}: gotowe`);
+				else if (result.type === 'failure') toast('bad', /** @type {any} */ (result).data?.actError ?? /** @type {any} */ (result).data?.error ?? /** @type {any} */ (result).data?.err ?? `${label}: nie udało się`, 'Szczegóły są na stronie. Możesz spróbować jeszcze raz.');
+				else if (result.type === 'error') toast('bad', `${label}: nie udało się`, 'Panel nie dostał odpowiedzi. Sprawdź połączenie i spróbuj ponownie.');
 				onDone?.(result);
 			};
 		}}
 	>
 		{#each Object.entries(fields) as [k, v]}<input type="hidden" name={k} value={v} />{/each}
-		<p><b>{label}?</b></p>
-		<p class="small">{text}</p>
+		<h2 id="{id}t">{label}?</h2>
+		<p>{text}</p>
+		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>Przerwa w oglądaniu.</b> {interrupts}</span></p>{/if}
 		{#if totp}
-			<label class="small">Kod z aplikacji 2FA (dodatkowe zabezpieczenie)
-				<input name="totp" inputmode="numeric" autocomplete="one-time-code" required pattern={"[0-9 ]{6,7}"} placeholder="123456" />
+			<label>Kod z aplikacji 2FA (dodatkowe zabezpieczenie)
+				<input name="totp" inputmode="numeric" autocomplete="one-time-code" required pattern={'[0-9 ]{6,7}'} placeholder="123456" />
 			</label>
 		{/if}
-		<p class="small mute">Ta czynność zostanie zapisana w dzienniku zdarzeń.</p>
+		<p class="audit"><Icon name="log" size={14} />Zapisze się w dzienniku zdarzeń: kto, co i kiedy.</p>
 		<div class="row">
-			<button class="primary" class:danger disabled={busy}>{busy ? 'Wysyłam…' : `Tak, ${label.toLowerCase()}`}</button>
-			<button type="button" onclick={() => (open = false)} disabled={busy}>Nie</button>
+			<button type="button" onclick={() => dlg?.close()} disabled={busy}>Anuluj</button>
+			<button class={danger ? 'danger' : 'primary'} disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />Wysyłam…{:else}{label}{/if}</button>
 		</div>
 	</form>
-{/if}
+</dialog>
 
 <style>
-	.confirm { border-color: var(--gold); max-width: 520px; }
-	.confirm p { margin: 4px 0; }
-	.row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-	.danger { border-color: var(--bad); }
-	button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
-	label { display: grid; gap: 4px; margin-top: 6px; max-width: 220px; }
-	button.primary.danger { background: var(--bad); color: #fff; }
+	.cf { display: inline-flex; flex-direction: column; gap: 4px; max-width: 100%; }
+	.why { display: inline-flex; align-items: flex-start; gap: 5px; font-size: var(--t-xs); color: var(--ink-3); max-width: 280px; line-height: 1.35; }
+	.why :global(.ico) { margin-top: 2px; }
+	.int { display: inline-flex; color: var(--warn-ink); }
+	button.small { min-height: 32px; padding: 0 12px; font-size: var(--t-xs); }
+	dialog { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); padding: 22px; width: min(480px, calc(100vw - 24px)); box-shadow: var(--shadow-pop); }
+	dialog.danger { border-color: var(--danger-line); }
+	dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+	dialog[open] { animation: rise 0.2s var(--ease); }
+	h2 { font-size: var(--t-lg); margin-bottom: 8px; }
+	p { margin: 6px 0; color: var(--ink-2); }
+	.warnline { display: flex; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); }
+	.warnline :global(.ico) { color: var(--warn-ink); margin-top: 2px; }
+	.audit { display: flex; gap: 6px; align-items: center; font-size: var(--t-xs); color: var(--ink-3); }
+	label { margin-top: 12px; max-width: 260px; }
+	.row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 </style>

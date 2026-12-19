@@ -61,11 +61,11 @@
 <style>
 	.rel { display: flex; flex-direction: column; gap: 10px; }
 	header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-	h3 a { color: var(--ink); text-decoration: none; } h3 a:hover { color: var(--gold2); }
+	h3 a { color: var(--ink); text-decoration: none; } h3 a:hover { color: var(--gold-ink); }
 	.tag { font-size: 12px; font-weight: 700; color: var(--c); border: 1px solid var(--c); border-radius: 99px; padding: 0 8px; cursor: help; }
 	summary { cursor: pointer; font-weight: 600; }
 	.notes { padding: 6px 0 0 4px; font-size: 14px; max-height: 360px; overflow: auto; }
-	.notes h4 { margin: 10px 0 4px; color: var(--gold2); }
+	.notes h4 { margin: 10px 0 4px; color: var(--gold-ink); }
 	.li { padding-left: 10px; }
 	.sha { min-height: 28px; font: 12px ui-monospace, Consolas, monospace; padding: 0 8px; }
 </style>

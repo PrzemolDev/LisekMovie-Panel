@@ -23,15 +23,15 @@ export function commandOk(cmd) {
 }
 
 /** Limits for warnings. */
-export const LIMITS = { cpu: 90, mem: 90, disk: 90, temp: 85, tempBad: 95 };
+export const LIMITS = { cpu: 90, mem: 90, disk: 85, diskBad: 95, temp: 85, tempBad: 95 };
 
 /** What each action does, in plain words (confirmation and audit log). */
 export const HOST_ACTIONS = {
-	restart: { label: 'Uruchom serwer ponownie', confirm: 'Serwer LisekMovie wyłączy się i włączy od nowa. Trwa to kilka sekund; kto teraz ogląda, zobaczy krótką przerwę.' },
-	'server-stop': { label: 'Zatrzymaj serwer', confirm: 'Serwer LisekMovie wyłączy się i zostanie wyłączony, dopóki go nie uruchomisz. Aplikacje nie będą mogły nic odtwarzać.' },
-	'server-start': { label: 'Uruchom serwer', confirm: 'Serwer LisekMovie włączy się. Po kilku sekundach aplikacje znowu się połączą.' },
-	'update-lowmem': { label: 'Zaktualizuj oszczędnie', confirm: 'Jak zwykła aktualizacja, ale kompilacja używa jednego rdzenia. Trwa dłużej, za to nie zabraknie pamięci RAM.' },
-	update: { label: 'Zaktualizuj serwer', confirm: 'Maszyna pobierze najnowszy kod serwera i zbuduje go od nowa (skrypt update.sh). Na tym laptopie to może trwać kilkanaście minut i mocno go obciąży. Postęp widać niżej.' }
+	restart: { label: 'Uruchom serwer ponownie', icon: 'restart', confirm: 'Serwer LisekMovie wyłączy się i włączy od nowa. Trwa to kilka sekund.', interrupts: 'Kto teraz ogląda, zobaczy kilkusekundową przerwę; aplikacje same wznowią odtwarzanie.' },
+	'server-stop': { label: 'Zatrzymaj serwer', icon: 'stop', confirm: 'Serwer LisekMovie wyłączy się i zostanie wyłączony, dopóki go nie uruchomisz.', interrupts: 'Oglądanie zatrzyma się u wszystkich, a aplikacje nie będą mogły nic odtwarzać, dopóki serwer nie wróci.' },
+	'server-start': { label: 'Uruchom serwer', icon: 'play', confirm: 'Serwer LisekMovie włączy się. Po kilku sekundach aplikacje znowu się połączą.' },
+	'update-lowmem': { label: 'Zaktualizuj oszczędnie', icon: 'download', confirm: 'Jak zwykła aktualizacja, ale kompilacja używa jednego rdzenia. Trwa dłużej, za to nie zabraknie pamięci RAM.', interrupts: 'Na koniec serwer zwykle uruchamia się ponownie: kilkusekundowa przerwa w oglądaniu.' },
+	update: { label: 'Zaktualizuj serwer', icon: 'download', confirm: 'Maszyna pobierze najnowszy kod serwera i zbuduje go od nowa (skrypt update.sh). Na tym laptopie to może trwać kilkanaście minut i mocno go obciąży. Postęp widać niżej.', interrupts: 'Na koniec serwer zwykle uruchamia się ponownie: kilkusekundowa przerwa w oglądaniu.' }
 };
 
 /**
@@ -143,7 +143,7 @@ export function hostReport(s, conn) {
 	if (!sv.running) items.push({ level: 'bad', title: 'Serwer LisekMovie nie działa', text: sv.manager === 'none' && !sv.pid ? `Nie widać procesu ${sv.name}. Aplikacje nie połączą się z serwerem. Spróbuj „Uruchom serwer ponownie” albo zajrzyj w dziennik.` : `Usługa ${sv.name} ma stan „${sv.state || 'nieznany'}”. Aplikacje nie połączą się z serwerem.` });
 	if (s.update?.state === 'running') items.push({ level: 'info', title: 'Trwa aktualizacja serwera', text: 'Maszyna buduje nową wersję. Do końca może być wolniejsza.' });
 	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Panel sprawdził log i podpowie, co zrobić.`, href: '/maszyna#aktualizacja', fixLabel: 'Pokaż przyczynę i napraw' });
-	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= 97 ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
+	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= LIMITS.diskBad ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
 	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });

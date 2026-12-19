@@ -103,7 +103,7 @@
 <style>
 	tr { cursor: pointer; }
 	tr.sel td { background: color-mix(in srgb, var(--gold) 10%, transparent); }
-	.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--gold2); font-weight: 600; }
+	.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--gold-ink); font-weight: 600; }
 	.gap { margin-top: 10px; }
 	.advice { margin-top: 12px; border-color: var(--gold); }
 	.compare { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }

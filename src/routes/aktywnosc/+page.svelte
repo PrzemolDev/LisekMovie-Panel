@@ -40,5 +40,5 @@
 	.list { list-style: none; padding: 0; margin: 0; }
 	.list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 	.list a { color: var(--ink); flex: 1 1 260px; text-decoration: none; }
-	.list a:hover { color: var(--gold2); }
+	.list a:hover { color: var(--gold-ink); }
 </style>

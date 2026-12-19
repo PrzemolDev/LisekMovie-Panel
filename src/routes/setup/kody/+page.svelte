@@ -20,7 +20,7 @@
 
 <style>
 	.auth { max-width: 520px; margin: 6vh auto; }
-	h2 { margin: 14px 0 6px; color: var(--gold2); }
+	h2 { margin: 14px 0 6px; color: var(--gold-ink); }
 	.codes { columns: 2; font-size: 16px; padding-left: 22px; }
 	.chk { display: flex; gap: 8px; align-items: center; font-weight: 400; }
 	.chk input { width: auto; min-height: 0; }

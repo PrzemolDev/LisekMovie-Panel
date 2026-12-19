@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Gauge from '#lib/components/Gauge.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Status from '#lib/components/Status.svelte';
 	import { ago, bytes } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
@@ -40,26 +43,25 @@
 		<p class="err">{data.error ?? 'Sprawdzam maszynę…'}</p>
 	{:else}
 		{#if fullest}
-			<Verdict v={fullest.pct >= 95 ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= 85 ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
+			<Verdict hero v={fullest.pct >= 95 ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= 85 ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
 		{/if}
 		<div class="disks">
 			{#each data.disks as d}
-				<div class="card lvl-{d.pct >= 95 ? 'bad' : d.pct >= 85 ? 'warn' : 'ok'}">
-					<p><b>{d.mount === '/' ? 'Dysk systemowy (/)' : d.mount}</b></p>
-					<span class="bar" style="--p: {d.pct}%"></span>
-					<p class="small">zajęte {d.pct}% · wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}</p>
-					<p class="small mute">
-						{#if d.forecast?.days != null}Przy obecnym tempie (+{bytes(d.forecast.perDay)} dziennie) miejsce skończy się za <b>{days(d.forecast.days)}</b>.
-						{:else if d.forecast}Zajętość się nie zwiększa.
-						{:else}Prognoza pojawi się po kilku godzinach działania panelu.{/if}
+				<Gauge icon="disk" label={d.mount === '/' ? 'Dysk systemowy (/)' : d.mount} value={d.pct} warn={85} bad={95}
+					meaning={{ ok: 'Miejsca wystarczy.', warn: 'Warto niedługo posprzątać.', bad: 'Zwolnij miejsce przed aktualizacją.' }}
+					note="wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}">
+					<p class="fc small"><Icon name="calendar" size={14} />
+						{#if d.forecast?.days != null}<span>Przy obecnym tempie (+{bytes(d.forecast.perDay)} dziennie) miejsce skończy się za <b>{days(d.forecast.days)}</b>.</span>
+						{:else if d.forecast}<span>Zajętość się nie zwiększa.</span>
+						{:else}<span>Prognoza pojawi się po kilku godzinach działania panelu.</span>{/if}
 					</p>
-				</div>
+				</Gauge>
 			{/each}
 		</div>
 
 		<div class="scanrow">
 			<form method="POST" action="?/scan" use:enhance={() => { scanning = true; return async ({ update }) => { await update({ reset: false }); scanning = false; }; }}>
-				<button class="primary" disabled={scanning || data.scanning}>{scanning || data.scanning ? 'Sprawdzam… (na dużym dysku do kilku minut)' : data.scannedAt ? 'Sprawdź jeszcze raz' : 'Sprawdź, co zajmuje miejsce'}</button>
+				<button class="primary" disabled={scanning || data.scanning}><Icon name={scanning || data.scanning ? 'spinner' : 'search'} size={16} class={scanning || data.scanning ? 'spin' : ''} />{scanning || data.scanning ? 'Sprawdzam… (na dużym dysku do kilku minut)' : data.scannedAt ? 'Sprawdź jeszcze raz' : 'Sprawdź, co zajmuje miejsce'}</button>
 			</form>
 			{#if data.scannedAt}<span class="small mute">Ostatnio sprawdzono {ago(data.scannedAt)}</span>{/if}
 		</div>
@@ -70,10 +72,10 @@
 {#if data.cleanup}
 	<section class="section">
 		<header><h2>Co można bezpiecznie usunąć</h2><Help text="Propozycje sprzątania z rozmiarem. Zaznacz, co chcesz usunąć, i kliknij przycisk na dole. Pozycje oznaczone „bezpieczne” odtworzą się same albo nie są potrzebne. Przy pozostałych przeczytaj opis." /></header>
-		{#if !data.cleanup.root}<p class="small warnbox">Bez pomocnika root panel widzi tylko pliki użytkownika (kompilacja, cache). Logi systemowe, stare paczki i jądra pokaże po instalacji: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		{#if !data.cleanup.root}<p class="small notice">Bez pomocnika root panel widzi tylko pliki użytkownika (kompilacja, cache). Logi systemowe, stare paczki i jądra pokaże po instalacji: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
 		{#if form?.results}
 			<div class="card">
-				{#each form.results as r}<p class="small">{r.ok ? '✅' : '❌'} {r.label}{#if !r.ok}: {r.msg}{/if}</p>{/each}
+				{#each form.results as r}<p class="small res"><Status s={r.ok ? 'ok' : 'bad'} text={r.ok ? 'usunięto' : 'błąd'} /> {r.label}{#if !r.ok}: {r.msg}{/if}</p>{/each}
 			</div>
 		{/if}
 		{#if !items.length}
@@ -85,7 +87,7 @@
 						<label class="item card">
 							<input type="checkbox" name="id" value={i.id} bind:group={picked} />
 							<div>
-								<p><b>{i.label}</b> <span class="size">{bytes(i.bytes)}</span> {#if i.safe}<span class="tag ok">bezpieczne</span>{:else}<span class="tag warn">przeczytaj opis</span>{/if}</p>
+								<p><b>{i.label}</b> <span class="size">{bytes(i.bytes)}</span> {#if i.safe}<span class="chip lvl-ok"><Icon name="shield" size={13} />bezpieczne</span>{:else}<span class="chip lvl-warn"><Icon name="info" size={13} />przeczytaj opis</span>{/if}</p>
 								<p class="small">{i.text}</p>
 								{#if adv}<p class="small mute">{i.id}{i.root ? ' · jako root' : ''}</p>{/if}
 							</div>
@@ -95,7 +97,7 @@
 				<p class="small mute">Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście.</p>
 				{#if data.actionsEnabled}
 					{#if !confirmOpen}
-						<button type="button" class="primary" disabled={!picked.length} onclick={() => (confirmOpen = true)}>{picked.length ? `Usuń zaznaczone (${bytes(total)})` : 'Zaznacz, co usunąć'}</button>
+						<button type="button" class="danger" disabled={!picked.length} onclick={() => (confirmOpen = true)}><Icon name="trash" size={16} />{picked.length ? `Usuń zaznaczone (${bytes(total)})` : 'Zaznacz, co usunąć'}</button>
 					{:else}
 						<div class="confirm card">
 							<p><b>Usunąć {picked.length} {picked.length === 1 ? 'pozycję' : 'pozycji'} i zwolnić ok. {bytes(total)}?</b></p>
@@ -103,8 +105,8 @@
 							{#if needsCode}<label class="small code">Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)<input name="totp" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456" /></label>{/if}
 							<p class="small mute">Ta czynność zostanie zapisana w dzienniku zdarzeń.</p>
 							<div class="row">
-								<button class="primary danger" disabled={cleaning}>{cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń'}</button>
-								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>Nie</button>
+								<button class="danger" disabled={cleaning}><Icon name={cleaning ? 'spinner' : 'trash'} size={16} class={cleaning ? 'spin' : ''} />{cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń'}</button>
+								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>Anuluj</button>
 							</div>
 						</div>
 					{/if}
@@ -141,30 +143,25 @@
 
 <style>
 	.disks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-top: 14px; }
-	.disks .card { border-left: 4px solid var(--c); }
-	.disks p { margin: 4px 0; }
-	.bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-	.bar::after { content: ''; display: block; height: 100%; width: var(--p); background: var(--c, var(--gold)); }
+	.fc { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-2); margin: 4px 0 0; }
+	.fc :global(svg) { flex: none; margin-top: 3px; }
+	.res { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 	.scanrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
 	.items { display: grid; gap: 8px; }
 	.item { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; cursor: pointer; }
 	.item input { margin-top: 4px; width: 18px; height: 18px; }
 	.item p { margin: 2px 0; }
-	.size { font-weight: 700; color: var(--gold2); margin-left: 6px; }
-	.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-left: 6px; }
-	.tag.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-	.tag.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-	.confirm { border-color: var(--gold); max-width: 560px; margin-top: 10px; }
+	.size { font-weight: 700; color: var(--gold-ink); margin-left: 6px; }
+	.confirm { border-color: var(--danger-line); max-width: 560px; margin-top: 10px; }
 	.confirm p { margin: 4px 0; }
 	.row { display: flex; gap: 8px; margin-top: 8px; }
 	.code { display: grid; gap: 4px; max-width: 260px; margin: 6px 0; }
-	button.danger { background: var(--bad); color: #fff; }
-	.warnbox { border: 1px solid var(--warn); border-radius: 10px; padding: 8px 12px; }
 	.usage { display: grid; gap: 16px; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); align-items: start; }
 	@media (max-width: 760px) { .usage { grid-template-columns: 1fr; } }
 	table { width: 100%; border-collapse: collapse; }
-	td { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--line); }
+	td { padding: 6px 8px 6px 0; }
 	td.path { word-break: break-all; }
 	td.num { text-align: right; white-space: nowrap; }
-	h3 { margin: 0 0 6px; font-size: 15px; }
+	h3 { margin: 0 0 6px; font-size: var(--t-md); }
+	.item .chip { margin-left: 6px; vertical-align: middle; }
 </style>
