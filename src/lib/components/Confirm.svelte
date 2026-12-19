@@ -8,9 +8,9 @@
 	/**
 	 * @type {{ action: string, label: string, text: string, fields?: Record<string, string>, danger?: boolean, primary?: boolean,
 	 *   disabled?: boolean, blocked?: string|null, interrupts?: string|null, icon?: string, okText?: string,
-	 *   onDone?: (r: any) => void, totp?: boolean, small?: boolean }}
+	 *   onDone?: (r: any) => void, totp?: boolean, small?: boolean, extra?: import('svelte').Snippet }}
 	 */
-	let { action, label, text, fields = {}, danger = false, primary = false, disabled = false, blocked = null, interrupts = null, icon, okText, onDone, totp = false, small = false } = $props();
+	let { action, label, text, fields = {}, danger = false, primary = false, disabled = false, blocked = null, interrupts = null, icon, okText, onDone, totp = false, small = false, extra } = $props();
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
 	let busy = $state(false);
@@ -46,6 +46,7 @@
 		{#each Object.entries(fields) as [k, v]}<input type="hidden" name={k} value={v} />{/each}
 		<h2 id="{id}t">{label}?</h2>
 		<p>{text}</p>
+		{@render extra?.()}
 		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>Przerwa w oglądaniu.</b> {interrupts}</span></p>{/if}
 		{#if totp}
 			<label>Kod z aplikacji 2FA (dodatkowe zabezpieczenie)

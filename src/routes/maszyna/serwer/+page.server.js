@@ -1,0 +1,90 @@
+// The LisekMovie server on the machine: is a newer version waiting, database backups (make, restore)
+// and the server's non-secret settings from its .env (change with a preview, undo).
+import { fail } from '@sveltejs/kit';
+import { app } from '#lib/server/app.js';
+import { envArg } from '#lib/server/host.js';
+import { ENV_FIELDS, backupInfo, machineAct, machineRead } from '#lib/server/machine.js';
+
+export async function load({ depends }) {
+	depends('app:host');
+	const { host, actionsEnabled } = app();
+	if (!host.config.configured) return { configured: false };
+	const h = host.get();
+	const [backups, env, job] = await Promise.all([machineRead('db-backups'), machineRead('env-get'), machineRead('job-log')]);
+	return {
+		configured: true,
+		actionsEnabled,
+		root: !!h.status?.rootHelper,
+		service: h.status?.service ?? null,
+		update: h.status?.update ?? null,
+		backups: backups.error ? { error: backups.error } : { ...backups, files: (backups.files ?? []).map((/** @type {any} */ f) => ({ ...f, ...backupInfo(f.name) })) },
+		env: env.error ? { error: env.error } : env,
+		fields: ENV_FIELDS.map(({ re, ...f }) => f),
+		job: job.error ? null : { ...job.job, text: String(job.text ?? '') }
+	};
+}
+
+/** Changed settings from the form, checked against each field's rule. @param {FormData} f @param {Record<string, string|null>} now */
+function changes(f, now) {
+	/** @type {{key: string, label: string, from: string|null, to: string}[]} */
+	const out = [];
+	/** @type {string[]} */
+	const bad = [];
+	for (const fl of ENV_FIELDS) {
+		if (!f.has(fl.key)) continue;
+		const to = fl.bool ? (f.get(fl.key) === '1' ? '1' : '0') : String(f.get(fl.key) ?? '').trim();
+		const from = now[fl.key] ?? null;
+		if (to === (from ?? fl.def)) continue;
+		if (!fl.re.test(to) || to.includes('..')) bad.push(fl.label);
+		else out.push({ key: fl.key, label: fl.label, from, to });
+	}
+	return { out, bad };
+}
+
+export const actions = {
+	check: async ({ locals }) =>
+		machineAct(locals, { cmd: 'server-check', label: 'Sprawdź, czy jest nowsza wersja serwera', ok: 'Sprawdzone.', timeoutMs: 300000 }).then((r) => {
+			const res = /** @type {any} */ (r).result ?? /** @type {any} */ (r).data?.result;
+			if (!res) return r;
+			return { checkOk: res.available ? 'Jest nowsza wersja serwera.' : 'Serwer jest aktualny.', available: !!res.available, checkText: String(res.text ?? '') };
+		}),
+	backup: async ({ locals }) => machineAct(locals, { cmd: 'db-backup', label: 'Zrób kopię bazy danych', ok: 'Kopia bazy ruszyła. Postęp widać niżej.' }),
+	restore: async ({ request, locals }) => {
+		const f = await request.formData();
+		const name = String(f.get('name') ?? '');
+		if (!/^lisekmovie-db-[A-Za-z0-9._+-]{1,120}\.sql\.gz$/.test(name)) return fail(400, { actError: 'Zła nazwa kopii.' });
+		return machineAct(locals, { cmd: `db-restore ${name}`, label: 'Przywróć bazę danych z kopii', target: name, totp: f.get('totp'), ok: 'Przywracanie ruszyło. Postęp widać niżej. Najpierw powstaje kopia obecnej bazy.' });
+	},
+	preview: async ({ request }) => {
+		const env = await machineRead('env-get');
+		if (env.error) return fail(502, { actError: env.error });
+		const { out, bad } = changes(await request.formData(), env.values ?? {});
+		if (bad.length) return fail(400, { actError: `Niepoprawna wartość: ${bad.join(', ')}.` });
+		return { preview: out };
+	},
+	save: async ({ request, locals }) => {
+		const f = await request.formData();
+		const env = await machineRead('env-get');
+		if (env.error) return fail(502, { actError: env.error });
+		const { out, bad } = changes(f, env.values ?? {});
+		if (bad.length) return fail(400, { actError: `Niepoprawna wartość: ${bad.join(', ')}.` });
+		if (!out.length) return { actOk: 'Nic się nie zmieniło.' };
+		for (const c of out) {
+			const r = await machineAct(locals, { cmd: `env-set ${c.key} ${envArg(c.to)}`, label: 'Zmień ustawienie serwera', target: `${c.key}: ${c.from ?? '(brak)'} → ${c.to || '(puste)'}`, ok: '' });
+			if ('status' in r) return r;
+		}
+		if (f.get('restart') === '1') {
+			const r = await machineAct(locals, { cmd: 'restart', label: 'Uruchom serwer ponownie (po zmianie ustawień)', ok: '' });
+			if ('status' in r) return fail(409, { actError: `Ustawienia zapisane, ale serwer nie uruchomił się ponownie: ${/** @type {any} */ (r).data?.actError}` });
+			return { actOk: 'Zapisane. Serwer uruchomiony ponownie z nowymi ustawieniami.' };
+		}
+		return { actOk: 'Zapisane. Zadziałają po ponownym uruchomieniu serwera.' };
+	},
+	undo: async ({ locals }) => {
+		const r = await machineAct(locals, { cmd: 'env-undo', label: 'Cofnij ostatnią zmianę ustawień serwera', ok: '' });
+		if ('status' in r) return r;
+		const rs = await machineAct(locals, { cmd: 'restart', label: 'Uruchom serwer ponownie (po cofnięciu ustawień)', ok: '' });
+		if ('status' in rs) return fail(409, { actError: 'Zmiana cofnięta, ale serwer nie uruchomił się ponownie.' });
+		return { actOk: 'Cofnięte. Serwer działa z poprzednimi ustawieniami.' };
+	}
+};

@@ -12,11 +12,17 @@
 #   live        one line of JSON a second (CPU, RAM, GPU, network, disks), read-only
 #   follow-logs, follow-update   the same logs, live, line by line (read-only)
 #   version     agent version
+#   units, unit-*, server-start/stop, disk-usage, cleanup-scan, clean, git-stash   (stage 1, see below)
+#   db-backups, db-backup, db-restore NAME   database backups (backup/restore run as jobs)
+#   env-get, env-set KEY vVALUE, env-undo     the server's non-secret .env settings
+#   apt-list, apt-refresh, apt-upgrade security|all   system updates (refresh/upgrade run as jobs)
+#   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check
+#   job-log, follow-job                      the last job's log
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=5
+AGENT_VERSION=6
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -42,6 +48,9 @@ SYS="${SYS_ROOT:-/sys}"
 mkdir -p "$DIR" 2>/dev/null
 UPDATE_LOG="$DIR/update.log"
 UPDATE_STATE="$DIR/update.state"
+# long root-helper jobs started from the panel (database backup/restore, system updates): one at a time
+JOB_LOG="$DIR/job.log"
+JOB_STATE="$DIR/job.state"
 
 # ---- JSON helpers (no jq needed) ----
 js() {
@@ -342,8 +351,9 @@ status() {
 	[ -r "$UPDATE_STATE" ] && read -r us ucode ustart uend upid < "$UPDATE_STATE"
 	if [ "$us" = running ] && [ -n "$upid" ] && ! kill -0 "$upid" 2>/dev/null; then us=lost; fi
 	printf '"rootHelper":%s,' "$(has_root && echo true || echo false)"
-	printf '"update":{"state":%s,"exit":%s,"started":%s,"finished":%s,"available":%s}' \
+	printf '"update":{"state":%s,"exit":%s,"started":%s,"finished":%s,"available":%s},' \
 		"$(js "${us:-never}")" "$(num "$ucode")" "$(num "$ustart")" "$(num "$uend")" "$( [ -n "$UPDATE_CMD" ] && echo true || echo false)"
+	printf '"job":%s' "$(job_json)"
 	printf '}\n'
 }
 
@@ -493,7 +503,7 @@ root() {
 	if [ -x "$ROOT_HELPER" ]; then sudo -n "$ROOT_HELPER" "$@" 2>&1 || true
 	else reply false "no-root-helper"; fi
 }
-arg_ok() { [[ "${1-}" =~ ^[A-Za-z0-9@._:/-]{1,160}$ ]] && [[ "$1" != *..* ]]; }
+arg_ok() { [[ "${1-}" =~ ^[A-Za-z0-9@._:/+-]{1,160}$ ]] && [[ "$1" != *..* ]]; }
 
 # Failed systemd units with the reason from their log (read-only).
 units() {
@@ -513,6 +523,32 @@ units() {
 		printf '{"unit":%s,"description":%s,"since":%s,"result":%s,"exitCode":%s,"enabled":%s,"log":%s}' "$(js "$u")" "$(js "$desc")" "$(js "$since")" "$(js "$result")" "$(num "$code")" "$(js "$ufs")" "$(js "$log")"
 	done < <(systemctl list-units --failed --no-legend --plain 2>/dev/null | awk '{print $1}')
 	printf ']}\n'
+}
+
+# ---- jobs: long root-helper operations, detached from the SSH session like the update ----
+job_json() {
+	local st="" name="" code="" start="" end="" pid=""
+	[ -r "$JOB_STATE" ] && read -r st name code start end pid < "$JOB_STATE"
+	if [ "$st" = running ] && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then st=lost; fi
+	printf '{"state":%s,"name":%s,"exit":%s,"started":%s,"finished":%s}' "$(js "${st:-never}")" "$(js "$name")" "$(num "$code")" "$(num "$start")" "$(num "$end")"
+}
+job() { # job NAME helper-args...
+	has_root || { reply false "no-root-helper"; return; }
+	local st="" pid="" us="" upid=""
+	[ -r "$JOB_STATE" ] && read -r st _ _ _ _ pid < "$JOB_STATE"
+	if [ "$st" = running ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then reply false "job-running"; return; fi
+	[ -r "$UPDATE_STATE" ] && read -r us _ _ _ upid < "$UPDATE_STATE"
+	if [ "$us" = running ] && [ -n "$upid" ] && kill -0 "$upid" 2>/dev/null; then reply false "already-running"; return; fi
+	local name=$1; shift
+	JOB_LOG="$JOB_LOG" JOB_STATE="$JOB_STATE" JOB_NAME="$name" setsid nohup bash -c '
+		start=$(date +%s)
+		echo "running $JOB_NAME - $start - $$" > "$JOB_STATE"
+		{ echo "== $JOB_NAME started $(date -Is)"; sudo -n "$0" "$@"; } > "$JOB_LOG" 2>&1 < /dev/null
+		code=$?
+		echo "== finished with exit code $code at $(date -Is)" >> "$JOB_LOG"
+		echo "done $JOB_NAME $code $start $(date +%s) -" > "$JOB_STATE"
+	' "$ROOT_HELPER" "$@" > /dev/null 2>&1 < /dev/null &
+	reply true "started"
 }
 
 # Rust build folders under the home folder (each is a Cargo project's "target").
@@ -581,9 +617,12 @@ git_stash() {
 	out=$(git -C "$SERVER_DIR" stash push -u -m "lisek-panel $(date -Is)" 2>&1) && reply true "$out" || reply false "$out"
 }
 
-read -r VERB ARG1 ARG2 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
-[ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; }
+read -r VERB ARG1 ARG2 ARG3 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
+[ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; }
+# a second argument only for the commands that take one
+case "$VERB" in env-set|power) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
+if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
 	status) status ;;
 	restart) restart ;;
@@ -604,5 +643,12 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check) root "$VERB" ;;
+	env-set) root env-set "$ARG1" "${ARG2:-}" ;;
+	power) root power "$ARG1" "${ARG2:-}" ;;
+	db-backup|apt-refresh) job "$VERB" "$VERB" ;;
+	db-restore|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
+	job-log) printf '{"ok":true,"job":%s,"text":%s}\n' "$(job_json)" "$(js "$(tail -n 120 "$JOB_LOG" 2>/dev/null)")" ;;
+	follow-job) touch "$JOB_LOG"; follow tail -n 200 -F "$JOB_LOG" ;;
 	*) reply false "unknown command"; exit 2 ;;
 esac

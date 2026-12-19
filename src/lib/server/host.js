@@ -10,17 +10,25 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 5;
+export const AGENT_VERSION = 6;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
-	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem'];
+	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
+	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
+	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job'];
+/** Commands that take a second argument. */
+const TWO_ARGS = ['env-set', 'power'];
 
-/** "verb" or "verb argument"; the argument is checked here and again by the agent. @param {string} cmd */
+/** "verb" or "verb argument" (two for env-set and power); arguments are checked here and again by the agent. @param {string} cmd */
 export function commandOk(cmd) {
 	const parts = String(cmd).split(' ');
-	if (parts.length > 2 || !VERBS.includes(parts[0])) return false;
-	return parts.length === 1 || (/^[A-Za-z0-9@._:/-]{1,160}$/.test(parts[1]) && !parts[1].includes('..'));
+	if (!VERBS.includes(parts[0])) return false;
+	if (parts.length > (TWO_ARGS.includes(parts[0]) ? 3 : 2)) return false;
+	return parts.slice(1).every((a) => /^[A-Za-z0-9@._:/+-]{1,160}$/.test(a) && !a.includes('..'));
 }
+
+/** A value for "env-set KEY v<base64url>" (the "v" keeps an empty value a word). @param {string} value */
+export const envArg = (value) => 'v' + Buffer.from(String(value), 'utf8').toString('base64url');
 
 /** Limits for warnings. */
 export const LIMITS = { cpu: 90, mem: 90, disk: 85, diskBad: 95, temp: 85, tempBad: 95 };
@@ -253,7 +261,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const live = createStream(cfg, 'live', { json: true, log });
 	const logs = {
 		server: createStream(cfg, 'follow-logs', { keep: 400, log }),
-		update: createStream(cfg, 'follow-update', { keep: 400, log })
+		update: createStream(cfg, 'follow-update', { keep: 400, log }),
+		job: createStream(cfg, 'follow-job', { keep: 400, log })
 	};
 
 	return {
@@ -408,7 +417,13 @@ export function explainAgent(msg) {
 	const m = String(msg || '');
 	if (m.startsWith('no-sudo')) return 'Agent nie może zrestartować usługi systemowej bez hasła. Na maszynie trzeba raz zezwolić na to jedno polecenie (instrukcja: docs/HOST-MONITOR.md, „Restart”).';
 	if (m.startsWith('no-service')) return 'Na maszynie nie ma usługi systemd dla serwera, więc agent nie wie, jak go zrestartować. Ustaw RESTART_CMD w ~/.lisek-panel/agent.conf (docs/HOST-MONITOR.md).';
-	if (m === 'already-running') return 'Aktualizacja już trwa.';
+	if (m === 'already-running') return 'Aktualizacja już trwa. Poczekaj, aż się skończy.';
+	if (m === 'job-running') return 'Inne zadanie (kopia bazy albo aktualizacja systemu) jeszcze trwa. Poczekaj, aż się skończy.';
+	if (m === 'update running') return 'Trwa aktualizacja serwera. Poczekaj, aż się skończy.';
+	if (m === 'unknown command') return 'Agent na maszynie jest za stary na tę funkcję. W folderze panelu: npm run host-setup oraz npm run host-setup -- --root.';
+	if (m === 'nothing to undo') return 'Nie ma czego cofać: panel nie zmieniał jeszcze ustawień serwera.';
+	if (m.startsWith('invalid value')) return 'Ta wartość jest niepoprawna dla tego ustawienia.';
+	if (m.startsWith('SRC_DIR not set')) return 'Pomocnik nie zna folderu serwera. W folderze panelu: npm run host-setup -- --root.';
 	if (m === 'no-root-helper' || /sudo: a password is required|sudo: .*not allowed/.test(m)) return 'Na maszynie nie ma jeszcze pomocnika root, więc tego nie da się zrobić z panelu. Raz w folderze panelu: npm run host-setup -- --root (zapyta o hasło sudo).';
 	if (m === 'protected unit') return 'Tej usługi panel nie wyłącza: bez niej maszyna albo połączenie z nią przestałyby działać.';
 	if (m === 'no such unit') return 'Na maszynie nie ma takiej usługi.';
@@ -431,6 +446,9 @@ export function diagnoseUpdate(log) {
 	if (/Could not resolve host|Failed to connect|Connection timed out|unable to access|Temporary failure in name resolution|network is unreachable|failed to download|spurious network error/i.test(t)) return r('network', 'Maszyna nie mogła połączyć się z internetem', 'Nie udało się pobrać kodu albo bibliotek. Zwykle to chwilowy problem z internetem na maszynie. Spróbuj ponownie za kilka minut.', 'retry');
 	if (/cargo: command not found|rustc: command not found|requires rustc|is not supported by the following package|feature .* is required|edition2024/i.test(t)) return r('toolchain', 'Za stara wersja Rusta na maszynie', 'Nowa wersja serwera wymaga nowszego kompilatora Rust. Na maszynie trzeba raz zaktualizować Rusta (rustup update). Pokaż to koledze albo Claude’owi.', null);
 	if (/sudo: .*password|sudo: a terminal is required/i.test(t)) return r('sudo', 'Skrypt aktualizacji prosi o hasło sudo', 'update.sh woła sudo (git pull i budowanie jako root), a z panelu nikt nie wpisze hasła. Raz w folderze panelu uruchom „npm run host-setup” i „npm run host-setup -- --root”: wtedy panel aktualizuje serwer przez pomocnika root, bez hasła.', null);
+	if (/Kopia bazy danych nie powiodła się|Database backup failed|Nie znaleziono pg_dump|pg_dump was not found/i.test(t)) return r('backup', 'Nie udało się zrobić kopii bazy przed aktualizacją', 'Skrypt najpierw robi kopię bazy danych, a gdy się nie uda, przerywa aktualizację, żeby nic nie zginęło. Serwer działa dalej na starej wersji. Najczęstsza przyczyna to brak miejsca w /var/backups albo brak programu pg_dump. Zobacz linie niżej.', 'cleanup');
+	if (/Poprzednia wersja znowu działa|previous version is running again/i.test(t)) return r('rollback', 'Nowa wersja nie wystartowała, wróciła poprzednia', 'Skrypt zbudował nową wersję, ale nie uruchomiła się, więc sam przywrócił poprzednią. Serwer działa, dane są całe. Jeśli coś w aplikacjach nie działa, przywróć kopię bazy sprzed aktualizacji w Maszyna → Serwer → Kopie bazy. Wyślij fragment logu Claude’owi albo koledze.', null);
+	if (/Poprzednia wersja też nie wystartowała|previous version did not start either/i.test(t)) return r('rollback-failed', 'Serwer nie działa: ani nowa, ani stara wersja nie wystartowała', 'To poważny błąd. Zobacz logi serwera (Maszyna → Logi). Kopia bazy sprzed aktualizacji jest w Maszyna → Serwer → Kopie bazy. Wyślij fragment logu Claude’owi albo koledze.', null);
 	if (/Permission denied/i.test(t)) return r('permission', 'Brak uprawnień do plików', 'Skrypt nie mógł zapisać jakiegoś pliku. Zwykle to pliki utworzone kiedyś jako root w folderze serwera. Pokaż fragment logu niżej koledze albo Claude’owi.', null);
 	if (/error(\[E\d+\])?:|could not compile|error: aborting/i.test(t)) return r('compile', 'Błąd kompilacji kodu serwera', 'Nowa wersja kodu się nie kompiluje. To błąd w kodzie, nie na maszynie: serwer dalej działa na starej wersji. Skopiuj fragment logu i wyślij go Claude’owi albo koledze.', null);
 	return r('unknown', 'Nieznana przyczyna', 'Panel nie rozpoznał błędu. Zobacz ostatnie linie logu niżej albo skopiuj je i wyślij Claude’owi.', 'retry');

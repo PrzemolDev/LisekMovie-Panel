@@ -3,8 +3,8 @@
 	import { onMount, tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { toast } from '#lib/toast.svelte.js';
-	/** @type {{ which: 'server'|'update' }} */
-	let { which } = $props();
+	/** @type {{ which: 'server'|'update'|'job', onLine?: (line: string) => void }} */
+	let { which, onLine } = $props();
 	/** @type {string[]} */
 	let lines = $state([]);
 	/** @type {string|null} */
@@ -47,7 +47,7 @@
 		const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
-		a.download = `lisekmovie-${which === 'update' ? 'aktualizacja' : 'serwer'}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`;
+		a.download = `lisekmovie-${{ update: 'aktualizacja', job: 'zadanie', server: 'serwer' }[which]}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 	}
@@ -61,7 +61,9 @@
 		es.addEventListener('line', async (e) => {
 			connected = true;
 			err = null;
-			lines = [...lines, JSON.parse(/** @type {MessageEvent} */ (e).data)].slice(-1000);
+			const line = JSON.parse(/** @type {MessageEvent} */ (e).data);
+			lines = [...lines, line].slice(-1000);
+			onLine?.(line);
 			if (follow) {
 				await tick();
 				box?.scrollTo({ top: box.scrollHeight });

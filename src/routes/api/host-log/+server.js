@@ -1,10 +1,10 @@
-// A log from the server machine, live, line by line: ?which=server (the LisekMovie service) or ?which=update.
+// A log from the server machine, live, line by line: ?which=server (the LisekMovie service), update or job (backup, restore, system updates).
 import { app } from '#lib/server/app.js';
 
 export function GET({ url }) {
 	const { host } = app();
 	if (!host.config.configured) return new Response('not configured', { status: 404 });
-	const s = url.searchParams.get('which') === 'update' ? host.logs.update : host.logs.server;
+	const s = { update: host.logs.update, job: host.logs.job }[url.searchParams.get('which') ?? ''] ?? host.logs.server;
 	/** @type {() => void} */
 	let stop = () => {};
 	const stream = new ReadableStream({

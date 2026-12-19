@@ -6,13 +6,28 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=3
+HELPER_VERSION=4
 CONF=/etc/lisek-panel/root.conf
+# tests only (sudo never passes this through, and root ignores it)
+[ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
 SERVICE=""
 # root-owned git checkout of the LisekMovie server with update-linux.sh (set by host-setup from ~/update.sh)
 SRC_DIR=""
+# LisekMovie install folder (install.conf, app/), its data folder (.env) and the database backups.
+# PREFIX defaults to the folder above src/ of SRC_DIR, DATA_DIR to install.conf's value.
+PREFIX=""
+DATA_DIR=""
+BACKUP_DIR=/var/backups/lisekmovie
+UPDATE_LOCK=/run/lock/lisekmovie-update.lock
 # shellcheck disable=SC1090
 [ -r "$CONF" ] && . "$CONF"
+if [ -z "$PREFIX" ]; then case "$SRC_DIR" in */src/*) PREFIX=${SRC_DIR%/src/*} ;; *) PREFIX=/opt/lisekmovie ;; esac; fi
+if [ -z "$DATA_DIR" ]; then
+	# install.conf is shell code owned by root; only the one value is read here, never sourced.
+	DATA_DIR=$(sed -n 's/^DATA_DIR=["'"'"']\{0,1\}\([^"'"'"']*\)["'"'"']\{0,1\}$/\1/p' "$PREFIX/install.conf" 2>/dev/null | tail -n1)
+	[ -n "$DATA_DIR" ] || DATA_DIR=/var/lib/lisekmovie
+fi
+ENV_FILE="$DATA_DIR/.env"
 
 js() {
 	local s
@@ -97,6 +112,224 @@ clean() {
 	reply true "$out"
 }
 
+# ---- stage 2: database backups, server settings, system updates, power ----
+
+# True while update-linux.sh runs (it holds this lock); backups, restores and .env edits wait for it.
+updating() { [ -e "$UPDATE_LOCK" ] && ! flock -n "$UPDATE_LOCK" true 2>/dev/null; }
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n1 | sed 's/^["'"'"']//; s/["'"'"']$//'; }
+
+# DATABASE_URL from the server's .env -> PG_USER PG_PASS PG_HOST PG_PORT PG_DB (the password never
+# reaches a command line).
+pg_from_env() {
+	local url rest auth hostport
+	url=$(env_value DATABASE_URL)
+	[ -n "$url" ] || { echo "DATABASE_URL is not set in $ENV_FILE"; return 1; }
+	rest=${url#*://}; rest=${rest%%\?*}
+	auth=${rest%@*}; [ "$auth" = "$rest" ] && auth=""
+	hostport=${rest##*@}
+	PG_DB=${hostport#*/}; hostport=${hostport%%/*}
+	PG_USER=${auth%%:*}; PG_PASS=""
+	case "$auth" in *:*) PG_PASS=${auth#*:} ;; esac
+	PG_PASS=$(printf '%b' "${PG_PASS//%/\\x}")
+	PG_HOST=${hostport%%:*}; PG_PORT=5432
+	case "$hostport" in *:*) PG_PORT=${hostport##*:} ;; esac
+	[[ "$PG_USER" =~ ^[a-z_][a-z0-9_]{0,62}$ && "$PG_DB" =~ ^[a-z_][a-z0-9_]{0,62}$ && "$PG_PORT" =~ ^[0-9]{1,5}$ ]] || { echo "unexpected DATABASE_URL in $ENV_FILE"; return 1; }
+}
+
+# Writes a compressed pg_dump next to the updater's own (same name pattern, so the updater keeps the
+# newest 5 of them all). Plain text output for the job log; the last line names the file.
+db_backup() {
+	local tag=${1:-panel} ver f free
+	updating && { echo "An update is running. Try again when it has finished."; return 1; }
+	command -v pg_dump >/dev/null || { echo "pg_dump was not found (package postgresql-client)."; return 1; }
+	pg_from_env || return 1
+	install -d -m 0700 "$BACKUP_DIR"
+	free=$(df -PB1 "$BACKUP_DIR" | awk 'NR==2{print $4}')
+	[ "${free:-0}" -gt 524288000 ] || { echo "Less than 500 MB free in $BACKUP_DIR: no backup. Free up space first."; return 1; }
+	ver=$(cat "$PREFIX/app/VERSION" 2>/dev/null); ver=${ver//[^A-Za-z0-9._+-]/_}
+	f="$BACKUP_DIR/lisekmovie-db-$(date +%Y%m%d-%H%M%S)-${ver:-unknown}-$tag.sql.gz"
+	echo "== pg_dump $PG_USER@$PG_HOST:$PG_PORT/$PG_DB -> $f"
+	if (umask 077 && PGPASSWORD=$PG_PASS pg_dump --no-owner --no-privileges -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" | gzip -c > "$f.partial") \
+		&& [ -s "$f.partial" ] && gzip -t "$f.partial"; then
+		mv -f "$f.partial" "$f"
+		echo "== saved $(du -h "$f" | awk '{print $1}'): $f"
+		return 0
+	fi
+	rm -f -- "$f.partial"
+	echo "== backup failed"
+	return 1
+}
+
+db_backups() {
+	local first=1 f
+	printf '{"ok":true,"dir":%s,"pgDump":%s,"updating":%s,"files":[' "$(js "$BACKUP_DIR")" "$(command -v pg_dump >/dev/null && echo true || echo false)" "$(updating && echo true || echo false)"
+	while read -r t size f; do
+		[ -n "$f" ] || continue
+		[ $first = 1 ] || printf ','
+		first=0
+		printf '{"name":%s,"size":%s,"mtime":%s}' "$(js "${f##*/}")" "$size" "${t%.*}"
+	done < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'lisekmovie-db-*.sql.gz' -printf '%T@ %s %p\n' 2>/dev/null | sort -rn)
+	printf ']}\n'
+}
+
+# Restore a backup: a fresh backup of the current database first, then the server stops, the
+# database is replaced in ONE transaction (any error leaves the current data as it was), and the
+# server starts again. Local PostgreSQL only (run as the postgres superuser, objects owned by the
+# server's own role).
+db_restore() {
+	local name=$1 file rc
+	[[ "$name" =~ ^lisekmovie-db-[A-Za-z0-9._+-]{1,120}\.sql\.gz$ ]] || { echo "bad backup name"; return 2; }
+	file="$BACKUP_DIR/$name"
+	[ -f "$file" ] || { echo "no such backup: $name"; return 2; }
+	[ -n "$SERVICE" ] || { echo "SERVICE not set in $CONF"; return 2; }
+	command -v psql >/dev/null || { echo "psql was not found."; return 1; }
+	pg_from_env || return 1
+	case "$PG_HOST" in localhost|127.0.0.1|::1|'') ;; *) echo "The database is not on this machine ($PG_HOST): restore it there."; return 1 ;; esac
+	echo "== checking $name"
+	gzip -t "$file" || { echo "the backup file is damaged"; return 1; }
+	echo "== backup of the current database first (it can be restored the same way)"
+	db_backup before-restore || return 1
+	echo "== stopping $SERVICE"
+	systemctl stop -- "$SERVICE"
+	echo "== restoring $name (one transaction)"
+	{
+		printf 'DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public AUTHORIZATION %s;\nSET ROLE %s;\n' "$PG_USER" "$PG_USER"
+		gzip -dc "$file"
+	} | PGOPTIONS='-c client_min_messages=warning' runuser -u postgres -- psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -p "$PG_PORT" -d "$PG_DB" -f - 2>&1 | tail -n 20
+	rc=${PIPESTATUS[1]}
+	[ "$rc" = 0 ] && echo "== restored" || echo "== restore failed, nothing was changed (exit $rc)"
+	echo "== starting $SERVICE"
+	systemctl start -- "$SERVICE" || rc=1
+	return "$rc"
+}
+
+# Server settings the panel may show and change: none of them is a secret.
+ENV_KEYS="LISEK_LOG_LEVEL LISEK_TRICKPLAY LISEK_TRUST_PROXY LISEK_BIND_ADDR LISEK_CORS_ORIGINS LISEK_FFMPEG LISEK_FFPROBE TZ"
+env_valid() {
+	local k=$1 v=$2
+	case "$k" in
+		LISEK_LOG_LEVEL) [[ "$v" =~ ^[a-z][a-z0-9_:=,]{0,199}$ ]] ;;
+		LISEK_TRICKPLAY|LISEK_TRUST_PROXY) [[ "$v" =~ ^[01]$ ]] ;;
+		LISEK_BIND_ADDR) [[ "$v" =~ ^([0-9.]{7,15}|\[[0-9a-fA-F:]{2,39}\]):[0-9]{1,5}$ ]] ;;
+		LISEK_CORS_ORIGINS) [[ -z "$v" || "$v" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(,https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)*$ ]] ;;
+		LISEK_FFMPEG|LISEK_FFPROBE) [[ -z "$v" || ( "$v" =~ ^/[A-Za-z0-9._/-]{1,200}$ && "$v" != *..* ) ]] ;;
+		TZ) [[ "$v" =~ ^[A-Za-z_]{1,20}(/[A-Za-z0-9_+-]{1,30}){0,2}$ ]] ;;
+		*) return 1 ;;
+	esac
+}
+env_get() {
+	[ -f "$ENV_FILE" ] || die "no $ENV_FILE"
+	local k first=1 n
+	printf '{"ok":true,"file":%s,"updating":%s,"values":{' "$(js "$ENV_FILE")" "$(updating && echo true || echo false)"
+	for k in $ENV_KEYS; do
+		[ $first = 1 ] || printf ','
+		first=0
+		if grep -q "^$k=" "$ENV_FILE"; then printf '"%s":%s' "$k" "$(js "$(env_value "$k")")"; else printf '"%s":null' "$k"; fi
+	done
+	n=$(find "$BACKUP_DIR/env" -maxdepth 1 -type f -name 'env-*' 2>/dev/null | wc -l)
+	printf '},"undo":%s}\n' "$n"
+}
+# Keep a copy of .env (for "undo"), then write the new file next to it and move it over the old one.
+env_write() { # stdin: new content
+	local tmp
+	install -d -m 0700 "$BACKUP_DIR/env"
+	cp -p -- "$ENV_FILE" "$BACKUP_DIR/env/env-$(date +%Y%m%d-%H%M%S-%N)" || return 1
+	tmp=$(mktemp "$ENV_FILE.panel.XXXXXX") || return 1
+	cat > "$tmp"
+	chown --reference="$ENV_FILE" -- "$tmp" && chmod --reference="$ENV_FILE" -- "$tmp" && mv -f -- "$tmp" "$ENV_FILE"
+}
+env_set() {
+	local k=$1 enc=$2 v
+	[ -f "$ENV_FILE" ] || die "no $ENV_FILE"
+	updating && die "update running"
+	case " $ENV_KEYS " in *" $k "*) ;; *) die "key not allowed" ;; esac
+	[[ "$enc" =~ ^v[A-Za-z0-9_-]{0,400}$ ]] || die "bad value"
+	enc=${enc#v}; enc=$(printf '%s' "$enc" | tr '_-' '/+')
+	while [ $(( ${#enc} % 4 )) != 0 ]; do enc="$enc="; done
+	v=$(printf '%s' "$enc" | base64 -d 2>/dev/null) || die "bad value"
+	env_valid "$k" "$v" || die "invalid value for $k"
+	if grep -q "^$k=" "$ENV_FILE"; then
+		awk -v k="$k" -v v="$v" 'BEGIN{d=0} index($0, k "=") == 1 { if (!d) print k "=" v; d=1; next } { print }' "$ENV_FILE" | env_write || die "write failed"
+	else
+		{ cat "$ENV_FILE"; printf '%s=%s\n' "$k" "$v"; } | env_write || die "write failed"
+	fi
+	reply true "$k"
+}
+env_undo() {
+	local last
+	updating && die "update running"
+	last=$(find "$BACKUP_DIR/env" -maxdepth 1 -type f -name 'env-*' -printf '%f\n' 2>/dev/null | sort | tail -n1)
+	[ -n "$last" ] || die "nothing to undo"
+	cat -- "$BACKUP_DIR/env/$last" > "$ENV_FILE" && rm -f -- "$BACKUP_DIR/env/$last" && reply true "$last" || reply false "restore failed"
+}
+
+APT_ENV="DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l APT_LISTCHANGES_FRONTEND=none"
+APT_OPTS=(-o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+# Packages with a newer version, from the last package list refresh (read-only, simulated).
+apt_list() {
+	command -v apt-get >/dev/null || die "no apt"
+	local stamp first=1 name old new sec
+	stamp=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null)
+	printf '{"ok":true,"refreshed":%s,"reboot":%s,"rebootPkgs":%s,"packages":[' "${stamp:-null}" \
+		"$([ -f /var/run/reboot-required ] && echo true || echo false)" "$(js "$(cat /var/run/reboot-required.pkgs 2>/dev/null | sort -u | head -n 20)")"
+	while read -r name old new sec; do
+		[ -n "$name" ] || continue
+		[ $first = 1 ] || printf ','
+		first=0
+		printf '{"name":%s,"from":%s,"to":%s,"security":%s}' "$(js "$name")" "$(js "$old")" "$(js "$new")" "$sec"
+	done < <(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | awk '/^Inst /{
+		old = "-"; if ($3 ~ /^\[/) { old = $3; gsub(/[\[\]]/, "", old) }
+		m = $0; sub(/^[^(]*\(/, "", m); split(m, a, " ")
+		print $2, old, a[1], (m ~ /-security|Debian-Security/ ? "true" : "false") }')
+	printf '],"remove":%s}\n' "$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Remv ')"
+}
+apt_refresh() { env $APT_ENV apt-get "${APT_OPTS[@]}" update 2>&1; }
+apt_upgrade() {
+	local pkgs
+	case "$1" in
+		all) env $APT_ENV apt-get "${APT_OPTS[@]}" -y --no-remove dist-upgrade 2>&1 ;;
+		security)
+			pkgs=$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | awk '/^Inst / && /-security|Debian-Security/ {print $2}' | grep -E '^[a-z0-9][a-z0-9.+-]*(:[a-z0-9]+)?$')
+			[ -n "$pkgs" ] || { echo "No security updates."; return 0; }
+			# shellcheck disable=SC2086
+			env $APT_ENV apt-get "${APT_OPTS[@]}" -y --only-upgrade install $pkgs 2>&1 ;;
+		*) echo "bad option"; return 2 ;;
+	esac
+}
+
+# Restart or power off the machine. "now" waits 5 s so the answer reaches the panel first.
+power() {
+	case "$1" in reboot|poweroff) ;; *) die "bad action" ;; esac
+	if [ -z "${2:-}" ]; then
+		setsid nohup sh -c "sleep 5; systemctl $1" >/dev/null 2>&1 < /dev/null &
+		reply true "$1 in 5 s"
+		return
+	fi
+	[[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "bad time"
+	local out
+	if [ "$1" = reboot ]; then out=$(shutdown -r "$2" 2>&1); else out=$(shutdown -P "$2" 2>&1); fi && reply true "$out" || reply false "$out"
+}
+power_status() {
+	local f=/run/systemd/shutdown/scheduled usec="" mode=""
+	if [ -r "$f" ]; then usec=$(sed -n 's/^USEC=//p' "$f"); mode=$(sed -n 's/^MODE=//p' "$f"); fi
+	printf '{"ok":true,"scheduled":%s,"mode":%s,"reboot":%s}\n' "$( [ -n "$usec" ] && echo "$((usec / 1000))" || echo null)" "$(js "$mode")" "$([ -f /var/run/reboot-required ] && echo true || echo false)"
+}
+
+# Is a newer server version waiting? update-linux.sh --check (exit 10 = yes); changes nothing.
+server_check() {
+	[ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/update-linux.sh" ] || die "SRC_DIR not set in $CONF"
+	[ "$(stat -c %U "$SRC_DIR/update-linux.sh")" = root ] || die "$SRC_DIR must belong to root"
+	updating && die "update running"
+	local out rc
+	out=$(cd "$SRC_DIR" && NO_COLOR=1 timeout 240 bash update-linux.sh --check --yes 2>&1); rc=$?
+	case $rc in
+		0) printf '{"ok":true,"available":false,"text":%s}\n' "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
+		10) printf '{"ok":true,"available":true,"text":%s}\n' "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
+		*) reply false "$(printf '%s' "$out" | tail -n 15)" ;;
+	esac
+}
+
 read -r verb a1 a2 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
 case "$verb" in
@@ -131,5 +364,18 @@ case "$verb" in
 	disk-usage) disk_usage ;;
 	clean-preview) clean_preview "$a1" ;;
 	clean) clean "$a1" ;;
+	db-backups) db_backups ;;
+	db-backup) db_backup panel ;;
+	db-restore) db_restore "$a1" ;;
+	env-get) env_get ;;
+	env-set) env_set "$a1" "${a2:-}" ;;
+	env-undo) env_undo ;;
+	apt-list) apt_list ;;
+	apt-refresh) apt_refresh ;;
+	apt-upgrade) apt_upgrade "$a1" ;;
+	power) power "$a1" "${a2:-}" ;;
+	power-cancel) out=$(shutdown -c 2>&1) && reply true "cancelled" || reply false "$out" ;;
+	power-status) power_status ;;
+	server-check) server_check ;;
 	*) die "unknown command" ;;
 esac

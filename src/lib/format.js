@@ -1,6 +1,6 @@
 // Formatting shared by server and browser. Polish, plain words.
 
-/** @param {string|null|undefined} iso */
+/** @param {string|number|null|undefined} iso */
 export function ago(iso, now = Date.now()) {
 	if (!iso) return '—';
 	const s = Math.round((now - new Date(iso).getTime()) / 1000);

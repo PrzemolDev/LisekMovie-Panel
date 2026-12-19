@@ -5,6 +5,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	const TABS = [
 		['/maszyna', 'Przegląd', 'gauge'],
+		['/maszyna/serwer', 'Serwer', 'server'],
+		['/maszyna/system', 'System', 'shield'],
 		['/maszyna/uslugi', 'Usługi', 'layers'],
 		['/maszyna/dysk', 'Dysk i sprzątanie', 'disk']
 	];
