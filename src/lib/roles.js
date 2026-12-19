@@ -15,7 +15,7 @@ export const roleOf = (r) => (r === 'viewer' || r === 'operator' ? r : r === 'ad
 /** Changes anyone signed in may make: their own account, view settings, reading things again. */
 const ANYONE = new Set([
 	'/logout?/default', '/ustawienia?/password', '/ustawienia?/recovery', '/ustawienia?/ghUnlink',
-	'/api/mode', '/api/refresh', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/serwer?/preview'
+	'/api/mode', '/api/refresh', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/diagnostyka?/check', '/maszyna/serwer?/preview'
 ]);
 
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */

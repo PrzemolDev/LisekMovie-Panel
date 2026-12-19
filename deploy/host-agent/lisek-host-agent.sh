@@ -19,6 +19,7 @@
 #   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
+#   diag                                     quick checks for "Sprawdź wszystko"
 #   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
 #   docker-update NAME, docker-prune        new image for a compose container / remove unused images (jobs)
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
@@ -559,6 +560,21 @@ net_test() {
 }
 
 # ---- jobs: long root-helper operations, detached from the SSH session like the update ----
+# "Check everything": quick local checks, no root needed. Each value is plain data; the panel words it.
+diag() {
+	local code t dbs="null" dri ff="" hw="" ntp="" dns=false net=0
+	read -r code t < <(curl -s -o /dev/null -m 6 -w '%{http_code} %{time_total}' "http://127.0.0.1:$SERVER_PORT/api/health" 2>/dev/null || echo "0 0")
+	code=$((10#${code:-0}))
+	if command -v pg_isready >/dev/null 2>&1; then pg_isready -q -t 5 >/dev/null 2>&1; dbs=$?; fi
+	dri=$(ls /dev/dri/renderD* 2>/dev/null | tr '\n' ' ')
+	ff=$(command -v ffmpeg 2>/dev/null)
+	[ -n "$ff" ] && hw=$(timeout 10 "$ff" -hide_banner -hwaccels 2>/dev/null | tail -n +2 | tr -s ' \n' ' ')
+	command -v timedatectl >/dev/null && ntp=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
+	getent hosts github.com >/dev/null 2>&1 && dns=true
+	net=$(curl -s -o /dev/null -m 6 -w '%{http_code}' https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null); net=$((10#${net:-0}))
+	printf '{"ok":true,"http":%s,"httpTime":%s,"db":%s,"dri":%s,"ffmpeg":%s,"hwaccels":%s,"ntp":%s,"dns":%s,"internet":%s}\n' \
+		"$code" "$( [ "$code" -gt 0 ] && num "$t" || printf null)" "$dbs" "$(js "$dri")" "$(js "$ff")" "$(js "$hw")" "$(js "$ntp")" "$dns" "$net"
+}
 job_json() {
 	local st="" name="" code="" start="" end="" pid=""
 	[ -r "$JOB_STATE" ] && read -r st name code start end pid < "$JOB_STATE"
@@ -683,6 +699,7 @@ case "$VERB" in
 	db-restore|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
 	net-info) net_info ;;
 	net-test) net_test ;;
+	diag) diag ;;
 	docker-prune) job "$VERB" "$VERB" ;;
 	docker-update) job "$VERB" "$VERB" "$ARG1" ;;
 	net-root|security-info|power-settings|docker-list|docker-unused) if has_root; then root "$VERB"; else reply false "no-root-helper"; fi ;;

@@ -1,0 +1,93 @@
+<script>
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import Help from '#lib/components/Help.svelte';
+	import Verdict from '#lib/components/Verdict.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import { later } from '#lib/later.svelte.js';
+	import { roleBlock } from '#lib/roles.js';
+
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const R = later(() => data.result);
+	/** @type {any} */
+	const res = $derived(form?.result ?? R.value);
+	let busy = $state(false);
+	const list = $derived(/** @type {any[]} */ (res?.list ?? []));
+	const bad = $derived(list.filter((c) => c.level === 'bad').length);
+	const warn = $derived(list.filter((c) => c.level === 'warn').length);
+	const summary = $derived(
+		res?.error && !list.length
+			? { level: 'bad', title: 'Nie udało się sprawdzić maszyny', text: res.error }
+			: bad
+				? { level: 'bad', title: `Do naprawy: ${bad}${warn ? `, do sprawdzenia: ${warn}` : ''}`, text: 'Najważniejsze są na górze listy. Przy każdym jest, co zrobić.' }
+				: warn
+					? { level: 'warn', title: `Działa, ale do sprawdzenia: ${warn}`, text: 'Nic nie jest zepsute, ale coś warto poprawić.' }
+					: { level: 'ok', title: 'Wszystko w porządku', text: `Sprawdzono ${list.length} rzeczy: serwer, bazę, dysk, usługi, sieć i przygotowanie filmów.` }
+	);
+	const reportWhy = $derived(roleBlock(page.data.user?.role, 'operator'));
+	const at = $derived(res?.at ? new Date(res.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+</script>
+
+<svelte:head><title>Diagnostyka · Maszyna · LisekMovie Panel</title></svelte:head>
+
+{#if !data.configured}
+	<p class="mute section">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+{:else}
+	<section class="section">
+		<header><h1>Diagnostyka</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS." /></header>
+		<div class="acts">
+			<form method="POST" action="?/check" use:enhance={() => { busy = true; return async ({ update }) => { busy = false; await update({ reset: false, invalidateAll: false }); }; }}>
+				<button class="primary" disabled={busy || !R.ready}>{#if busy || !R.ready}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="check" size={16} />{/if}Sprawdź wszystko</button>
+			</form>
+			<span class="cf">
+				{#if reportWhy}
+					<button disabled aria-describedby="rw"><Icon name="download" size={16} />Pobierz raport diagnostyczny</button>
+					<span class="why" id="rw"><Icon name="lock" size={13} />{reportWhy}</span>
+				{:else}
+					<a class="btn" href="/maszyna/diagnostyka/raport" download><Icon name="download" size={16} />Pobierz raport diagnostyczny</a>
+				{/if}
+			</span>
+			<Help text="Plik tekstowy ze stanem maszyny i ostatnimi logami (serwer, aktualizacja, usługi, sieć, kontenery). Hasła, tokeny i klucze są z niego usunięte, więc można go wysłać koledze albo wkleić Claude’owi." />
+		</div>
+
+		{#if !R.ready && !form?.result}
+			<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Sprawdzam maszynę (do 15 sekund)…</p>
+		{:else}
+			<Verdict hero v={summary} />
+			{#if at}<p class="small mute">Sprawdzono o {at}.</p>{/if}
+			<ul class="list">
+				{#each list as c (c.id)}
+					<li class="row lvl-{c.level}">
+						<span class="ic"><Icon name={c.level === 'info' ? 'info' : c.level} size={18} /></span>
+						<div>
+							<span class="area small">{c.area}</span>
+							<strong>{c.title}</strong>
+							{#if c.text}<p class="small">{c.text}</p>{/if}
+							{#if c.next}<p class="small next">{c.next}{#if c.href}{' '}<a href={c.href}>Przejdź</a>{/if}</p>{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.acts { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; margin: 14px 0; }
+	.cf { display: inline-flex; flex-direction: column; gap: 4px; }
+	.why { display: inline-flex; gap: 6px; align-items: center; font-size: var(--t-xs, 12px); color: var(--ink-3); max-width: 300px; }
+	.loading { display: flex; gap: 8px; align-items: center; margin: 14px 0; }
+	.list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+	.row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+	.row strong { display: block; }
+	.row p { margin: 4px 0 0; }
+	.ic { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--cs); color: var(--ci); }
+	.area { display: block; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+	.next { color: var(--ink-2); }
+	.lvl-ok { --cs: var(--ok-soft); --ci: var(--ok-ink); }
+	.lvl-warn { --cs: var(--warn-soft); --ci: var(--warn-ink); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+	.lvl-bad { --cs: var(--bad-soft); --ci: var(--bad-ink); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+	.lvl-info { --cs: var(--info-soft); --ci: var(--info-ink); }
+</style>

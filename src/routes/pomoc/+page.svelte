@@ -94,6 +94,13 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Coś nie działa, ale nie wiem co</summary>
+		<ol>
+			<li>Wejdź w <b>Maszyna → Diagnostyka</b> i kliknij <b>Sprawdź wszystko</b>. Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.</li>
+			<li>Jeśli nie wiesz, jak to naprawić, kliknij <b>Pobierz raport diagnostyczny</b> i wyślij plik koledze albo wklej go Claude’owi. Hasła i klucze są z niego usunięte.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Kontenery Docker</summary>
 		<p>Jeśli na maszynie jest Docker, w <b>Maszyna → Usługi</b> widać kontenery: czy działają, ile zużywają, ich log. <b>Nowa wersja</b> pobiera nowy obraz i uruchamia kontener od nowa (tylko dla kontenerów z docker compose). <b>Usuń nieużywane obrazy</b> najpierw pokazuje listę i rozmiary. Dane kontenerów nigdy nie są usuwane.</p>
 	</details>

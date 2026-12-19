@@ -50,3 +50,35 @@ test('commands: container verbs', () => {
 	for (const c of ['docker-unused', 'docker-prune', 'docker-update jellyseerr']) assert.ok(commandOk(c), c);
 	assert.equal(commandOk('docker-update a b'), false);
 });
+
+test('diagnostic report: secrets are removed, the rest stays', async () => {
+	const { redact } = await import('../src/lib/server/diagnose.js');
+	const t = redact([
+		'DATABASE_URL=postgres://lisekmovie:hunter2@localhost/lisekmovie',
+		'LISEK_SECRET_KEY=abcdef0123456789',
+		'GITHUB_TOKEN: ghp_abcdefghijklmnopqrstuvwxyz0123',
+		'Authorization: Bearer abc.def.ghi',
+		'{"smtp_password":"x1","name":"ok"}',
+		'-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----',
+		'LISEK_LOG_LEVEL=info'
+	].join('\n'));
+	for (const s of ['hunter2', 'abcdef0123456789', 'ghp_abc', 'abc.def.ghi', 'x1"', 'AAAA']) assert.ok(!t.includes(s), s);
+	assert.ok(t.includes('postgres://lisekmovie:***@localhost/lisekmovie'));
+	assert.ok(t.includes('LISEK_LOG_LEVEL=info'));
+	assert.ok(t.includes('"name":"ok"'));
+});
+
+test('check everything: worst first, plain words', async () => {
+	const { checks } = await import('../src/lib/server/diagnose.js');
+	const l = checks({
+		status: { service: { name: 'lisekmovie-server.service', running: false }, disks: [{ mount: '/', used: 96, avail: 4 }], mem: { total: 100, available: 50 }, system: { failedUnits: 0, port: 8096 } },
+		diag: { http: 0, db: 0, dri: '/dev/dri/renderD128 ', ffmpeg: '/usr/bin/ffmpeg', hwaccels: 'vaapi qsv', dns: true, internet: 200, ntp: 'yes' },
+		cert: { host: 'lisek.example', days: 5, issuer: "Let's Encrypt" }
+	});
+	assert.equal(l[0].level, 'bad');
+	assert.ok(l.some((c) => c.id === 'service' && c.level === 'bad'));
+	assert.ok(l.some((c) => c.id === 'disk/' && c.level === 'bad'));
+	assert.ok(l.some((c) => c.id === 'cert' && c.level === 'bad'));
+	assert.ok(l.some((c) => c.id === 'gpu' && c.level === 'ok'));
+	assert.equal(l.at(-1).level, 'ok');
+});

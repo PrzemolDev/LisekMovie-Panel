@@ -102,6 +102,7 @@ The helper has its own allowlist and checks every argument again:
 | `apt-list`, `apt-refresh`, `apt-upgrade security\|all` | package updates | list is simulated; `all` = `dist-upgrade --no-remove`; non-interactive, keeps changed config files |
 | `power reboot\|poweroff [HH:MM]`, `power-cancel`, `power-status` | restart / shut down now (after 5 s) or at a time (`shutdown`) | fixed verbs, time `HH:MM` |
 | `server-check` | `update-linux.sh --check` | changes nothing |
+| `diag` (agent, no root) | quick checks for "Sprawdź wszystko" | read only |
 | `net-root` | firewall state (ufw / nftables), listening ports (`ss -ltnup`), Wake-on-LAN and MAC of wired cards (`ethtool`) | read only |
 | `security-info` | effective SSH settings (`sshd -T`), recent and failed logins (`last`, `lastb`), SSH failures in 7 days with the top 5 addresses, whether `unattended-upgrades` is installed | read only |
 | `ssh-password on\|off` | password logins over SSH | writes only `/etc/ssh/sshd_config.d/01-lisek-panel.conf` (sorts first because sshd keeps the first value), checks with `sshd -t`, reloads ssh and checks the effective value; on any failure the file is removed again. Keys keep working |
@@ -158,6 +159,18 @@ Shown only when Docker is installed: state, CPU and memory, log, restart / start
 wersja** for compose containers (administrator; greyed with the reason for other containers), and the
 list of unused images with **Usuń nieużywane obrazy** (administrator). Container data (volumes) is never
 removed.
+
+## Diagnostics (Maszyna → Diagnostyka)
+
+**Sprawdź wszystko** (anyone signed in) asks the agent for `diag` (server `/api/health` on the machine
+itself, `pg_isready`, `/dev/dri` render nodes and `ffmpeg -hwaccels`, DNS and HTTPS, clock sync) and
+adds the status (service, disks, memory, temperature, charger), failed units, the public server address
+and the HTTPS certificate of `LISEK_SERVER_URL`. Worst first, each with what to do.
+
+**Pobierz raport diagnostyczny** (operator, audit-logged) downloads one text file: the checks, machine
+state, server log, last update and job logs, failed units, the non-secret server settings, network,
+ports, SSH, package updates, containers and power. Values that look like passwords, tokens, keys,
+cookies or `user:password@` in URLs are replaced with `***` before the file leaves the panel.
 
 ## Roles
 
