@@ -5,6 +5,7 @@
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -87,6 +88,19 @@ const port = process.env.PORT || '3000';
 // Locally the panel listens only on this computer, never on the network.
 const host = process.env.PANEL_HOST || '127.0.0.1';
 const origin = process.env.ORIGIN || `http://localhost:${port}`;
+// Another panel (or another program) already on this port: say so plainly instead of a Node stack trace.
+const free = await new Promise((done) => {
+	const t = createServer();
+	t.once('error', () => done(false));
+	t.listen(Number(port), host, () => t.close(() => done(true)));
+});
+if (!free) {
+	say(`Port ${port} jest zajęty: panel już działa w innym oknie (otwórz ${origin}) albo port zajął inny program.`);
+	console.log('  Zamknij tamto okno panelu (Ctrl+C) i uruchom „npm run panel” jeszcze raz.');
+	console.log('  Nie możesz go znaleźć? W PowerShell: Get-NetTCPConnection -LocalPort ' + port + ' | Select OwningProcess, a potem Stop-Process -Id <numer>.');
+	console.log('  Albo uruchom panel na innym porcie: ustaw PORT=3001 w pliku .env.');
+	process.exit(1);
+}
 say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go wyłączyć)`);
 
 /** @type {import('node:child_process').ChildProcess} */
