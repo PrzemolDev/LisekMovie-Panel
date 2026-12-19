@@ -5,6 +5,8 @@ import { createHmac } from 'node:crypto';
 import { getSetting, setSetting, audit } from './db.js';
 import * as A from './analyze.js';
 
+const DISCORD_AVATAR = process.env.DISCORD_AVATAR_URL ?? 'https://raw.githubusercontent.com/LisekMovieApp/LisekMovie-Desktop/main/assets/icons/app/icon-512.png';
+
 export const EVENT_KINDS = {
 	ci_failed: { label: 'Testy nie przeszły na głównej gałęzi', default: true },
 	ci_fixed: { label: 'Testy znowu przechodzą', default: true },
@@ -126,6 +128,8 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 			jobs.push(
 				post('discord', cfg.discord, {
 					username: 'LisekMovie Panel',
+					// The LisekMovie fox from the public Desktop repo; DISCORD_AVATAR_URL in .env picks another picture, an empty value keeps Discord's own.
+					...(DISCORD_AVATAR ? { avatar_url: DISCORD_AVATAR } : {}),
 					embeds: events.slice(0, 10).map((e) => ({ title: e.title.slice(0, 256), description: e.text.slice(0, 2000), ...(e.url ? { url: e.url } : {}), color: COLOR[/** @type {keyof typeof COLOR} */ (e.level)] ?? COLOR.info, footer: { text: e.label } }))
 				})
 			);
