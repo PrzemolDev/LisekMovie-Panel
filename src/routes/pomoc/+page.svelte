@@ -26,6 +26,51 @@
 	</dl>
 </section>
 
+<section class="section" id="maszyna">
+	<h2>Maszyna serwera: krok po kroku</h2>
+	<p class="small mute">Zakładka „Maszyna” pokazuje komputer, na którym działa serwer LisekMovie, i pozwala go obsługiwać bez terminala.</p>
+	<details class="card" open>
+		<summary>Na czerwono: „Ostatnia aktualizacja serwera się nie udała”</summary>
+		<ol>
+			<li>Kliknij <b>Pokaż przyczynę i napraw</b> przy alercie. Panel przeczyta log aktualizacji i napisze prostymi słowami, co poszło źle.</li>
+			<li>Pod opisem jest przycisk naprawy, np. <b>Zwolnij miejsce na dysku</b>, <b>Odłóż lokalne zmiany</b> albo <b>Zaktualizuj oszczędnie</b>. Kliknij go i potwierdź.</li>
+			<li>Potem kliknij <b>Zaktualizuj serwer</b> jeszcze raz. Log pokazuje się na żywo pod kafelkami.</li>
+			<li>Gdy przyczyna to błąd w kodzie, kliknij <b>Skopiuj dla Claude’a</b> i wklej to Claude’owi. Serwer dalej działa na starej wersji.</li>
+		</ol>
+	</details>
+	<details class="card">
+		<summary>Na czerwono: „Dysk prawie pełny”</summary>
+		<ol>
+			<li>Wejdź w <b>Maszyna → Dysk i sprzątanie</b> i kliknij <b>Sprawdź, co zajmuje miejsce</b> (kilka sekund do minuty).</li>
+			<li>Na liście „Co można bezpiecznie usunąć” zaznacz pozycje z zielonym znaczkiem <b>bezpieczne</b>. Przy każdej jest rozmiar i opis.</li>
+			<li>Kliknij <b>Usuń zaznaczone</b>, przeczytaj podsumowanie i potwierdź. Przy pozycjach systemowych panel poprosi o kod 2FA.</li>
+			<li>„Cały folder kompilacji” zwalnia najwięcej, ale następna aktualizacja potrwa wtedy dużo dłużej. Wybierz go, gdy samo bezpieczne sprzątanie nie wystarczy.</li>
+		</ol>
+		<p class="small">Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście. Panel ich sam nie usuwa.</p>
+	</details>
+	<details class="card">
+		<summary>Na czerwono: „Usługa systemowa z błędem”</summary>
+		<ol>
+			<li>Wejdź w <b>Maszyna → Usługi</b>. Przy każdej usłudze z błędem jest jej prosta nazwa, opis i fragment logu z przyczyną.</li>
+			<li><b>Uruchom ponownie</b> próbuje jeszcze raz. <b>Ukryj błąd</b> czyści czerwony znaczek, gdy usługa nie jest ważna albo problem już minął.</li>
+			<li><b>Wyłącz usługę</b> jest dla usług, które ciągle się psują i nie są potrzebne. Wymaga kodu 2FA. Usług potrzebnych do połączenia z maszyną panel nie wyłączy.</li>
+		</ol>
+	</details>
+	<details class="card">
+		<summary>Logi serwera i usług</summary>
+		<p>Na dole strony „Maszyna” są zakładki z logiem serwera i logiem aktualizacji. Przewijają się na żywo. Możesz szukać słowa, pokazać tylko błędy albo pobrać log jako plik.</p>
+	</details>
+	<details class="card">
+		<summary>Bezpieczeństwo: co panel może, a czego nie</summary>
+		<ul>
+			<li>Panel łączy się z maszyną kluczem, który pozwala uruchomić tylko agenta panelu. Nie da się nim wpisać dowolnej komendy.</li>
+			<li>Rzeczy wymagające uprawnień administratora robi mały pomocnik z zamkniętą listą czynności. Panel nie ma pełnego dostępu do maszyny.</li>
+			<li>Każda zmiana ma potwierdzenie z opisem skutków i wpis w dzienniku zdarzeń (Ustawienia).</li>
+			<li>Hasło do maszyny wpisujesz tylko raz, w okienku ssh przy instalacji. Panel go nie zna i nie zapisuje.</li>
+		</ul>
+	</details>
+</section>
+
 <section class="section">
 	<h2>Najczęstsze pytania</h2>
 	{#each FAQ as [qq, a]}<details class="card"><summary>{qq}</summary><p>{a}</p></details>{/each}

@@ -27,8 +27,12 @@ Reading the system service's log needs the machine user in the `adm` or `systemd
   `command="~/.lisek-panel/agent.sh",restrict`. With this key SSH runs the agent and nothing else:
   no shell, no port forwarding, no other commands.
 - **The agent** (`deploy/host-agent/lisek-host-agent.sh`, copied to `~/.lisek-panel/agent.sh`) is a
-  plain bash script. It reads `/proc`, `/sys`, `df`, `systemctl` and `git log`, and accepts only these
-  words: `status`, `live`, `logs`, `follow-logs`, `update-log`, `follow-update`, `restart`, `update`, `version`.
+  plain bash script. It reads `/proc`, `/sys`, `df`, `systemctl` and `git log`, and accepts only a fixed
+  list of words, each with at most one argument made of letters, digits and `@._:/-` (no `..`):
+  `status`, `live`, `logs`, `follow-logs`, `update-log`, `follow-update`, `restart`, `update`,
+  `update-lowmem`, `git-stash`, `server-start`, `server-stop`, `units`, `unit-logs`, `unit-follow`,
+  `unit-restart`, `unit-reset`, `unit-disable`, `unit-enable`, `disk-usage`, `cleanup-scan`, `clean`,
+  `version`. The panel checks the same list before it connects (`commandOk` in `src/lib/server/host.js`).
 - **No new open port and no daemon** on the machine. The panel connects through the same SSH and
   WireGuard you already use, once a minute.
 - **No password is stored.** You type the machine's password only into ssh's own prompt during
@@ -71,19 +75,62 @@ Optional file `~/.lisek-panel/agent.conf` (bash syntax):
 | `SERVER_PORT` | `8096` | server port; open connections to it are shown as "Połączenia z serwerem" |
 | `WATCH_DIRS` | `/ ~ ~/lisek ~/lisek-file` | folders whose disks are shown |
 
-## Restart
+## Root helper (system services, whole-disk view, system cleanup)
 
-- **systemd user unit** (`systemctl --user`): works without anything else.
-- **systemd system unit**: the agent uses `sudo -n systemctl restart <unit>`. Allow exactly that one
-  command with `npm run host-setup -- --allow-restart` (asks for the machine's password and then sudo's).
-  It writes `/etc/sudoers.d/lisek-panel` and checks it with `visudo` first.
-- **No systemd unit** (server started by hand or by `update.sh`): set `RESTART_CMD` in `agent.conf`.
-  Until then the restart button is disabled.
+Some things need root: restarting a system service, reading every folder on the disk, vacuuming the
+system journal. The panel never gets a root shell. Instead `npm run host-setup -- --root` installs a
+small helper, `/usr/local/libexec/lisek-panel-root` (`deploy/host-agent/lisek-panel-root.sh`, owned by
+root), and one sudoers line that allows the machine user to run **only that file**:
+
+```
+lemon ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root
+```
+
+The helper has its own allowlist and checks every argument again:
+
+| Verb | What it does | Limits |
+| --- | --- | --- |
+| `server start\|stop\|restart` | the LisekMovie unit | unit name comes from `/etc/lisek-panel/root.conf`, not from the panel |
+| `unit-restart`, `unit-reset`, `unit-enable` | `systemctl restart / reset-failed / enable` | unit name pattern + must exist; never `wg-quick@*` |
+| `unit-disable` | `systemctl disable --now` | refuses ssh, systemd-*, dbus, network, WireGuard, getty, user@, polkit, sudo, cron, rsyslog and the server itself |
+| `journal`, `journal-follow` | service logs | same unit checks |
+| `disk-usage` | `du -x -d 3 /` (top 250 folders) | read only |
+| `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
+
+`--allow-restart` is an old name for `--root`. Without the helper the panel still works; service
+restart falls back to a systemd user unit or `RESTART_CMD`, and the disk view shows only the home folder.
+
+## Services (Maszyna → Usługi)
+
+Lists failed system services with a plain name, the reason (exit code, last error lines from the log)
+and buttons: **Uruchom ponownie**, **Ukryj błąd** (`reset-failed`), **Wyłącz usługę** (needs a 2FA code),
+**Włącz z powrotem**, and the log, live. Every action asks for confirmation and goes to the audit log.
+
+## Disk and cleanup (Maszyna → Dysk i sprzątanie)
+
+- Disks with fill level and a forecast ("full in about N days") from the last hours of history.
+- **Sprawdź, co zajmuje miejsce**: biggest folders grouped by kind (system, build files, logs, cache,
+  Docker, backups, media, other).
+- Cleanup wizard: each item has a size, a description and a "safe" or "read first" tag. The user ticks
+  items, sees the total, confirms; items that need root or are not "safe" also need a 2FA code. Each
+  item is a separate audit entry with the result, then the panel scans again.
+- User-level items (no root): `cargo-dev:<dir>` (incremental + debug of a Cargo `target` dir that has a
+  release build), `cargo:<dir>` (whole `target`), `cargo-registry`, `user-cache`, `trash`. A `cargo*`
+  path is accepted only if it is a `target` folder next to a `Cargo.toml` found by the agent itself.
+- **Media is never a cleanup item.** No item points at a library folder, and neither the agent nor the
+  helper accepts a path from the panel.
+
+## Failed update diagnosis
+
+When the last update failed, the Maszyna page reads the end of the update log and names the cause in
+plain words: disk full (link to cleanup), local changes in the server checkout (**Odłóż lokalne zmiany**
+= `git stash`, nothing is lost), out of memory (**Zaktualizuj oszczędnie** = `CARGO_BUILD_JOBS=1`),
+network, old Rust, sudo prompt in `update.sh`, file permissions, or a compile error (copy for Claude).
 
 ## Remove
 
-`npm run host-setup -- --remove` deletes the key line and `~/.lisek-panel` from the machine. If you allowed
-restart, also run `sudo rm /etc/sudoers.d/lisek-panel` there. Then delete `LISEK_HOST_SSH` from `.env`.
+`npm run host-setup -- --remove` deletes the key line and `~/.lisek-panel` from the machine. If you installed
+the root helper, also run there: `sudo rm /etc/sudoers.d/lisek-panel /usr/local/libexec/lisek-panel-root && sudo rm -r /etc/lisek-panel`. Then delete `LISEK_HOST_SSH` from `.env`.
 
 ## Notifications
 
