@@ -16,7 +16,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=4
+AGENT_VERSION=5
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -26,7 +26,7 @@ SERVICE=""
 PROCESS="lisek-server"
 # folder with the server's git checkout (for the running commit)
 SERVER_DIR="$HOME/lisek"
-# command that pulls and rebuilds the server
+# command that pulls and rebuilds the server (used when the root helper cannot update it, see update())
 UPDATE_CMD="bash $HOME/update.sh"
 # command that restarts the server; empty = systemctl (user unit, or system unit through sudo -n)
 RESTART_CMD=""
@@ -366,7 +366,18 @@ restart() {
 	fi
 }
 
+# The root helper (version 2+, with SRC_DIR) runs the same pull + rebuild as update.sh without asking
+# for the sudo password; otherwise UPDATE_CMD runs as this user.
+root_update_cmd() {
+	has_root || return 1
+	sudo -n "$ROOT_HELPER" version 2>/dev/null | grep -q '"helper":[2-9]' || return 1
+	[ -r /etc/lisek-panel/root.conf ] && grep -q '^SRC_DIR=/' /etc/lisek-panel/root.conf || return 1
+	printf 'sudo -n %s server-update %s' "$ROOT_HELPER" "${1:-}"
+}
+
 update() {
+	local via
+	via=$(root_update_cmd "${1:-}") && UPDATE_CMD="$via"
 	[ -n "$UPDATE_CMD" ] || { reply false "UPDATE_CMD is empty"; return; }
 	local us="" upid=""
 	[ -r "$UPDATE_STATE" ] && read -r us _ _ _ upid < "$UPDATE_STATE"
@@ -592,6 +603,6 @@ case "$VERB" in
 	cleanup-scan) cleanup_scan ;;
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
-	update-lowmem) UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update ;;
+	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
 	*) reply false "unknown command"; exit 2 ;;
 esac

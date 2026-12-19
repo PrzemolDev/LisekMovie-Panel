@@ -94,8 +94,15 @@ The helper has its own allowlist and checks every argument again:
 | `unit-restart`, `unit-reset`, `unit-enable` | `systemctl restart / reset-failed / enable` | unit name pattern + must exist; never `wg-quick@*` |
 | `unit-disable` | `systemctl disable --now` | refuses ssh, systemd-*, dbus, network, WireGuard, getty, user@, polkit, sudo, cron, rsyslog and the server itself |
 | `journal`, `journal-follow` | service logs | same unit checks |
+| `server-update [lowmem]` | `git pull --ff-only` and `bash update-linux.sh --force` in the server checkout (`CARGO_BUILD_JOBS=1` for `lowmem`) | only `SRC_DIR` from `root.conf`, which host-setup takes from the first `cd /path` in `~/update.sh`; the folder and the script must belong to root and not be writable by others |
 | `disk-usage` | `du -x -d 3 /` (top 250 folders) | read only |
 | `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
+
+**Server update without a password.** When `~/update.sh` runs its steps with `sudo` (for example
+`cd /opt/lisekmovie/src/LisekMovie-app && sudo git pull --ff-only` and `sudo bash update-linux.sh --force`),
+sudo asks for a password that nobody can type from the panel. Agent 5 with helper 2 therefore runs the
+same two steps through `server-update`; without them it still runs `UPDATE_CMD` (`~/update.sh`) as the user.
+After updating the panel run `npm run host-setup` (agent) and `npm run host-setup -- --root` (helper).
 
 `--allow-restart` is an old name for `--root`. Without the helper the panel still works; service
 restart falls back to a systemd user unit or `RESTART_CMD`, and the disk view shows only the home folder.

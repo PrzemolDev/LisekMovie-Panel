@@ -10,7 +10,7 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 4;
+export const AGENT_VERSION = 5;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem'];
@@ -430,7 +430,7 @@ export function diagnoseUpdate(log) {
 	if (/signal: 9|SIGKILL|Killed|out of memory|Cannot allocate memory|memory allocation of/i.test(t)) return r('memory', 'Zabrakło pamięci RAM podczas kompilacji', 'Kompilacja na kilku rdzeniach naraz zużyła całą pamięć i system ją przerwał. Spróbuj „Zaktualizuj oszczędnie”: jeden rdzeń, dłużej, ale bez braku pamięci.', 'lowmem');
 	if (/Could not resolve host|Failed to connect|Connection timed out|unable to access|Temporary failure in name resolution|network is unreachable|failed to download|spurious network error/i.test(t)) return r('network', 'Maszyna nie mogła połączyć się z internetem', 'Nie udało się pobrać kodu albo bibliotek. Zwykle to chwilowy problem z internetem na maszynie. Spróbuj ponownie za kilka minut.', 'retry');
 	if (/cargo: command not found|rustc: command not found|requires rustc|is not supported by the following package|feature .* is required|edition2024/i.test(t)) return r('toolchain', 'Za stara wersja Rusta na maszynie', 'Nowa wersja serwera wymaga nowszego kompilatora Rust. Na maszynie trzeba raz zaktualizować Rusta (rustup update). Pokaż to koledze albo Claude’owi.', null);
-	if (/sudo: .*password|sudo: a terminal is required/i.test(t)) return r('sudo', 'Skrypt aktualizacji prosi o hasło sudo', 'update.sh na końcu restartuje usługę przez sudo, a z panelu nikt nie wpisze hasła. Zainstaluj pomocnika root (npm run host-setup -- --root) albo poproś kolegę o zmianę update.sh.', null);
+	if (/sudo: .*password|sudo: a terminal is required/i.test(t)) return r('sudo', 'Skrypt aktualizacji prosi o hasło sudo', 'update.sh woła sudo (git pull i budowanie jako root), a z panelu nikt nie wpisze hasła. Raz w folderze panelu uruchom „npm run host-setup” i „npm run host-setup -- --root”: wtedy panel aktualizuje serwer przez pomocnika root, bez hasła.', null);
 	if (/Permission denied/i.test(t)) return r('permission', 'Brak uprawnień do plików', 'Skrypt nie mógł zapisać jakiegoś pliku. Zwykle to pliki utworzone kiedyś jako root w folderze serwera. Pokaż fragment logu niżej koledze albo Claude’owi.', null);
 	if (/error(\[E\d+\])?:|could not compile|error: aborting/i.test(t)) return r('compile', 'Błąd kompilacji kodu serwera', 'Nowa wersja kodu się nie kompiluje. To błąd w kodzie, nie na maszynie: serwer dalej działa na starej wersji. Skopiuj fragment logu i wyślij go Claude’owi albo koledze.', null);
 	return r('unknown', 'Nieznana przyczyna', 'Panel nie rozpoznał błędu. Zobacz ostatnie linie logu niżej albo skopiuj je i wyślij Claude’owi.', 'retry');

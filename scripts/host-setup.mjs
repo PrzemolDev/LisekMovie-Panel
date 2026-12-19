@@ -99,13 +99,16 @@ if (args.includes('--root') || args.includes('--allow-restart')) {
 	if (svc && !/^[A-Za-z0-9@._-]+$/.test(svc)) fail('Nieoczekiwana nazwa usługi serwera.');
 	const user = cfg.target.split('@')[0];
 	const helper = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-panel-root.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
-	console.log('Instaluję pomocnika root: jeden skrypt z listą dozwolonych operacji (restart usług, sprzątanie dysku, logi systemowe).');
+	console.log('Instaluję pomocnika root: jeden skrypt z listą dozwolonych operacji (restart usług, aktualizacja serwera, sprzątanie dysku, logi systemowe).');
 	console.log('sudo pozwoli panelowi uruchamiać tylko ten skrypt. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.\n');
 	const script = [
 		'set -e',
 		`t=$(mktemp); echo '${helper}' | base64 -d > "$t"`,
 		'sudo install -o root -g root -m 755 -D "$t" /usr/local/libexec/lisek-panel-root; rm -f "$t"',
-		`echo 'SERVICE=${svc}' | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
+		// The server checkout that ~/update.sh updates with sudo (first `cd /path` in it); the helper updates only that folder.
+		`src=$(sed -n 's/^[[:space:]]*cd[[:space:]]\\{1,\\}\\(\\/[A-Za-z0-9._\\/-]*\\).*/\\1/p' ~/update.sh 2>/dev/null | head -n 1) && { [ -f "$src/update-linux.sh" ] || src=''; }`,
+		`printf 'SERVICE=%s\\nSRC_DIR=%s\\n' '${svc}' "$src" | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
+		'{ [ -n "$src" ] && echo "Aktualizacja serwera z panelu: przez pomocnika, folder $src" || echo "Nie znalazłem folderu serwera w ~/update.sh: aktualizacja z panelu zostaje po staremu."; }',
 		`echo '${user} ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root' | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null`,
 		'sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel',
 		'echo OK'

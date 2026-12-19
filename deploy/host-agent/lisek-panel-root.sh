@@ -6,9 +6,11 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=1
+HELPER_VERSION=2
 CONF=/etc/lisek-panel/root.conf
 SERVICE=""
+# root-owned git checkout of the LisekMovie server with update-linux.sh (set by host-setup from ~/update.sh)
+SRC_DIR=""
 # shellcheck disable=SC1090
 [ -r "$CONF" ] && . "$CONF"
 
@@ -42,6 +44,24 @@ disk_usage() {
 		printf '{"size":%s,"path":%s}' "$size" "$(js "$path")"
 	done <<<"$out"
 	printf ']}\n'
+}
+
+# Pull and rebuild the server the same way the machine's own ~/update.sh does
+# (sudo git pull --ff-only; sudo bash update-linux.sh --force), but without a password prompt.
+# Only the fixed checkout from root.conf, and only if root owns it and nobody else can write to it.
+server_update() {
+	[ -n "$SRC_DIR" ] || die "SRC_DIR not set in $CONF"
+	[[ "$SRC_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "bad SRC_DIR"
+	[ -d "$SRC_DIR/.git" ] && [ -f "$SRC_DIR/update-linux.sh" ] || die "no checkout with update-linux.sh in $SRC_DIR"
+	[ "$(stat -c %U "$SRC_DIR")" = root ] && [ "$(stat -c %U "$SRC_DIR/update-linux.sh")" = root ] || die "$SRC_DIR must belong to root"
+	find "$SRC_DIR" "$SRC_DIR/update-linux.sh" -maxdepth 0 -perm /022 | grep -q . && die "$SRC_DIR is writable by others"
+	local jobs=""
+	case "${1:-}" in "") ;; lowmem) jobs=1 ;; *) die "bad option" ;; esac
+	cd "$SRC_DIR" || die "cd failed"
+	echo "== git pull --ff-only in $SRC_DIR"
+	git pull --ff-only || exit $?
+	echo "== bash update-linux.sh --force${jobs:+ (CARGO_BUILD_JOBS=1)}"
+	if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash update-linux.sh --force; else exec bash update-linux.sh --force; fi
 }
 
 bytes_of() { du -sB1 "$@" 2>/dev/null | awk '{s+=$1} END{print s+0}'; }
@@ -106,6 +126,7 @@ case "$verb" in
 	journal-follow)
 		unit_ok "$a1"
 		exec journalctl -u "$a1" -f -n 60 --no-pager -o short-iso ;;
+	server-update) server_update "${a1:-}" ;;
 	disk-usage) disk_usage ;;
 	clean-preview) clean_preview "$a1" ;;
 	clean) clean "$a1" ;;
