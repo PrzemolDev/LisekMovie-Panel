@@ -6,6 +6,7 @@
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Spark from '#lib/components/Spark.svelte';
 	import LiveLog from '#lib/components/LiveLog.svelte';
+	import CopyText from '#lib/components/CopyText.svelte';
 	import { ago, bytes, LEVEL_ICON } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
@@ -99,9 +100,10 @@
 		</div>
 	{:else}
 		<Verdict v={{ level: r.level === 'ok' ? r.items[0].level : r.level, title: r.items[0].title, text: r.items[0].text }} />
+		{#if r.items[0].href}<p><a class="fix" href={r.items[0].href}>{r.items[0].fixLabel ?? 'Napraw'} →</a></p>{/if}
 		{#if r.items.length > 1}
 			<ul class="items">
-				{#each r.items.slice(1) as it}<li class="lvl-{it.level}"><span aria-hidden="true">{LEVEL_ICON[it.level]}</span> <b>{it.title}.</b> <span class="small">{it.text}</span></li>{/each}
+				{#each r.items.slice(1) as it}<li class="lvl-{it.level}"><span aria-hidden="true">{LEVEL_ICON[it.level]}</span> <b>{it.title}.</b> <span class="small">{it.text}</span>{#if it.href}{' '}<a class="fix" href={it.href}>{it.fixLabel ?? 'Napraw'} →</a>{/if}</li>{/each}
 			</ul>
 		{/if}
 		<div class="small mute meta">
@@ -184,12 +186,26 @@
 			<p class="small mute">Ostatnia aktualizacja z panelu: {UPD[s.update.state] ?? s.update.state}{#if s.update.state === 'done'}{' '}{ago(new Date(s.update.finished * 1000).toISOString())}, {s.update.exit === 0 ? 'udana' : `błąd (kod ${s.update.exit})`}{/if}</p>
 			{#if adv}<p class="small mute">Usługa: {s.service.name} ({s.service.manager === 'none' ? 'bez systemd' : `systemd, ${s.service.manager}`}{#if s.service.pid}, PID {s.service.pid}{/if})</p>{/if}
 
+			{#if data.diagnosis}
+				<div class="diag lvl-warn" id="aktualizacja">
+					<p><b>Dlaczego ostatnia aktualizacja się nie udała: {data.diagnosis.title}</b></p>
+					<p class="small">{data.diagnosis.text}</p>
+					<p class="small mute">Serwer dalej działa na poprzedniej wersji.</p>
+					{#if data.diagnosis.lines.length}<pre class="log short">{data.diagnosis.lines.join('\n')}</pre>{/if}
+					<div class="acts">
+						{#if data.diagnosis.fix === 'cleanup'}<a class="btn" href="/maszyna/dysk">Zwolnij miejsce na dysku →</a>{/if}
+						{#if data.diagnosis.fix === 'git-stash' && data.actionsEnabled}<Confirm action="?/stash" label="Odłóż lokalne zmiany" text="Panel zapisze zmiany zrobione ręcznie na maszynie w schowku gita (git stash). Nic nie ginie: da się je przywrócić. Potem uruchom aktualizację jeszcze raz." />{/if}
+						<CopyText text={`Aktualizacja serwera LisekMovie na maszynie nie udała się (${data.diagnosis.title}). Końcówka logu:\n\n${data.diagnosis.tail}`} label="Skopiuj dla Claude’a" />
+					</div>
+					{#if adv}<details><summary class="small">Ostatnie 40 linii logu</summary><pre class="log">{data.diagnosis.tail}</pre></details>{/if}
+				</div>
+			{/if}
 			{#if form?.actError}<p class="err">{form.actError}</p>{/if}
 			{#if form?.actOk}<p class="okmsg">{form.actOk}</p>{/if}
 			{#if data.actionsEnabled}
 				<div class="acts">
-					{#each data.actions as a}
-						<Confirm action="?/act" label={a.label} text={a.confirm} fields={{ action: a.key }} onDone={(res) => res?.type === 'success' && (logTab = a.key === 'update' ? 'update' : 'server')} danger disabled={(a.key === 'update' && s.update.state === 'running') || (a.key === 'restart' && !s.service.canRestart)} />
+					{#each data.actions.filter((/** @type {any} */ a) => (a.key === 'server-start' ? !s.service.running : a.key === 'server-stop' ? s.service.running && s.rootHelper : a.key === 'update-lowmem' ? adv || data.diagnosis?.fix === 'lowmem' : true)) as a}
+						<Confirm action="?/act" label={a.label} text={a.confirm} fields={{ action: a.key }} onDone={(res) => res?.type === 'success' && (logTab = a.key === 'update' ? 'update' : 'server')} danger disabled={(/update/.test(a.key) && s.update.state === 'running') || (a.key === 'restart' && !s.service.canRestart) || (a.key === 'server-start' && !s.rootHelper && !s.service.canRestart)} />
 					{/each}
 				</div>
 				{#if !s.service.canRestart}<p class="small mute">Restart jest niedostępny: agent nie ma uprawnienia do restartu usługi. Jak to włączyć: docs/HOST-MONITOR.md, „Restart”.</p>{/if}
@@ -309,6 +325,11 @@
 	.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
 	.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 10px; }
 	.okmsg { color: var(--ok); }
+	.fix { font-weight: 600; color: var(--gold2); white-space: nowrap; }
+	.diag { border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 7%, transparent); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+	.diag p { margin: 4px 0; }
+	.log.short { max-height: 200px; }
+	.btn { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 10px; background: var(--gold); color: #1a1205; font-weight: 600; text-decoration: none; }
 	.tabs button.on { border-color: var(--gold); color: var(--gold2); }
 	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 	h3 { margin: 0; font-size: 15px; }

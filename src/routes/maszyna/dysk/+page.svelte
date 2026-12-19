@@ -1,0 +1,170 @@
+<script>
+	import { enhance } from '$app/forms';
+	import Help from '#lib/components/Help.svelte';
+	import Verdict from '#lib/components/Verdict.svelte';
+	import { ago, bytes } from '#lib/format.js';
+
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
+	const adv = $derived(data.mode === 'advanced');
+	let scanning = $state(false);
+	let cleaning = $state(false);
+	let confirmOpen = $state(false);
+	/** @type {string[]} */
+	let picked = $state([]);
+	const items = $derived(data.cleanup?.items ?? []);
+	const total = $derived(items.filter((/** @type {any} */ i) => picked.includes(i.id)).reduce((/** @type {number} */ s, /** @type {any} */ i) => s + i.bytes, 0));
+	const needsCode = $derived(items.some((/** @type {any} */ i) => picked.includes(i.id) && (i.root || !i.safe)));
+	const fullest = $derived([...(data.disks ?? [])].sort((a, b) => b.pct - a.pct)[0]);
+	const KIND = /** @type {Record<string, [string, string]>} */ ({
+		media: ['Filmy, seriale, muzyka', 'Biblioteka mediów. Panel jej nigdy nie usuwa.'],
+		build: ['Pliki kompilacji serwera', 'Rust buduje serwer z kodu; zostawia dużo plików pośrednich. Można je bezpiecznie usuwać.'],
+		cache: ['Pamięć podręczna', 'Pliki tymczasowe, odtwarzają się same.'],
+		logs: ['Logi', 'Zapisy zdarzeń systemu i programów.'],
+		system: ['System i programy', 'Linux i zainstalowane programy.'],
+		docker: ['Docker', 'Obrazy i dane kontenerów.'],
+		backup: ['Kopie zapasowe', 'Kopie baz i plików.'],
+		trash: ['Kosz', 'Usunięte pliki czekające w koszu.'],
+		other: ['Inne', 'Pozostałe pliki, np. w folderach użytkowników.']
+	});
+	const days = (/** @type {number} */ d) => (d < 1 ? 'mniej niż dzień' : d < 2 ? 'ok. 1 dzień' : `ok. ${Math.round(d)} dni`);
+</script>
+
+<svelte:head><title>Dysk · Maszyna · LisekMovie Panel</title></svelte:head>
+
+<section class="section">
+	<header><h1>Dysk i sprzątanie</h1><Help text="Ile miejsca zostało na dyskach maszyny, co je zajmuje i co można bezpiecznie usunąć. Panel usuwa tylko rzeczy, które da się odtworzyć (pliki kompilacji, pamięć podręczną, stare logi). Filmów, seriali i muzyki nigdy nie rusza." /></header>
+	{#if !data.configured}
+		<p class="mute">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+	{:else if !data.ok}
+		<p class="err">{data.error ?? 'Sprawdzam maszynę…'}</p>
+	{:else}
+		{#if fullest}
+			<Verdict v={fullest.pct >= 95 ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= 85 ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
+		{/if}
+		<div class="disks">
+			{#each data.disks as d}
+				<div class="card lvl-{d.pct >= 95 ? 'bad' : d.pct >= 85 ? 'warn' : 'ok'}">
+					<p><b>{d.mount === '/' ? 'Dysk systemowy (/)' : d.mount}</b></p>
+					<span class="bar" style="--p: {d.pct}%"></span>
+					<p class="small">zajęte {d.pct}% · wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}</p>
+					<p class="small mute">
+						{#if d.forecast?.days != null}Przy obecnym tempie (+{bytes(d.forecast.perDay)} dziennie) miejsce skończy się za <b>{days(d.forecast.days)}</b>.
+						{:else if d.forecast}Zajętość się nie zwiększa.
+						{:else}Prognoza pojawi się po kilku godzinach działania panelu.{/if}
+					</p>
+				</div>
+			{/each}
+		</div>
+
+		<div class="scanrow">
+			<form method="POST" action="?/scan" use:enhance={() => { scanning = true; return async ({ update }) => { await update({ reset: false }); scanning = false; }; }}>
+				<button class="primary" disabled={scanning || data.scanning}>{scanning || data.scanning ? 'Sprawdzam… (na dużym dysku do kilku minut)' : data.scannedAt ? 'Sprawdź jeszcze raz' : 'Sprawdź, co zajmuje miejsce'}</button>
+			</form>
+			{#if data.scannedAt}<span class="small mute">Ostatnio sprawdzono {ago(data.scannedAt)}</span>{/if}
+		</div>
+		{#if form?.err}<p class="err">{form.err}</p>{/if}
+	{/if}
+</section>
+
+{#if data.cleanup}
+	<section class="section">
+		<header><h2>Co można bezpiecznie usunąć</h2><Help text="Propozycje sprzątania z rozmiarem. Zaznacz, co chcesz usunąć, i kliknij przycisk na dole. Pozycje oznaczone „bezpieczne” odtworzą się same albo nie są potrzebne. Przy pozostałych przeczytaj opis." /></header>
+		{#if !data.cleanup.root}<p class="small warnbox">Bez pomocnika root panel widzi tylko pliki użytkownika (kompilacja, cache). Logi systemowe, stare paczki i jądra pokaże po instalacji: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		{#if form?.results}
+			<div class="card">
+				{#each form.results as r}<p class="small">{r.ok ? '✅' : '❌'} {r.label}{#if !r.ok}: {r.msg}{/if}</p>{/each}
+			</div>
+		{/if}
+		{#if !items.length}
+			<p class="mute">Nie ma nic do sprzątnięcia.</p>
+		{:else}
+			<form method="POST" action="?/clean" use:enhance={() => { cleaning = true; return async ({ update }) => { await update({ reset: false }); cleaning = false; confirmOpen = false; picked = []; }; }}>
+				<div class="items">
+					{#each items as i}
+						<label class="item card">
+							<input type="checkbox" name="id" value={i.id} bind:group={picked} />
+							<div>
+								<p><b>{i.label}</b> <span class="size">{bytes(i.bytes)}</span> {#if i.safe}<span class="tag ok">bezpieczne</span>{:else}<span class="tag warn">przeczytaj opis</span>{/if}</p>
+								<p class="small">{i.text}</p>
+								{#if adv}<p class="small mute">{i.id}{i.root ? ' · jako root' : ''}</p>{/if}
+							</div>
+						</label>
+					{/each}
+				</div>
+				<p class="small mute">Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście.</p>
+				{#if data.actionsEnabled}
+					{#if !confirmOpen}
+						<button type="button" class="primary" disabled={!picked.length} onclick={() => (confirmOpen = true)}>{picked.length ? `Usuń zaznaczone (${bytes(total)})` : 'Zaznacz, co usunąć'}</button>
+					{:else}
+						<div class="confirm card">
+							<p><b>Usunąć {picked.length} {picked.length === 1 ? 'pozycję' : 'pozycji'} i zwolnić ok. {bytes(total)}?</b></p>
+							<p class="small">Serwer LisekMovie działa dalej, nikt nie zauważy przerwy. Usuniętych rzeczy nie da się przywrócić, ale wszystkie odtworzą się same albo nie są potrzebne.</p>
+							{#if needsCode}<label class="small code">Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)<input name="totp" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456" /></label>{/if}
+							<p class="small mute">Ta czynność zostanie zapisana w dzienniku zdarzeń.</p>
+							<div class="row">
+								<button class="primary danger" disabled={cleaning}>{cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń'}</button>
+								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>Nie</button>
+							</div>
+						</div>
+					{/if}
+				{:else}
+					<p class="small mute">Sprzątanie jest wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.</p>
+				{/if}
+			</form>
+		{/if}
+	</section>
+{/if}
+
+{#if data.usage}
+	<section class="section">
+		<header><h2>Co zajmuje miejsce</h2><Help text="Podsumowanie największych folderów na dysku, pogrupowanych w proste kategorie, i lista największych folderów." /></header>
+		{#if data.usage.partial}<p class="small mute">Bez pomocnika root widać tylko folder domowy użytkownika, nie cały dysk.</p>{/if}
+		<div class="usage">
+			<div class="card kinds">
+				<h3>Według rodzaju</h3>
+				{#each data.usage.kinds as [k, n]}
+					<p class="small"><b>{KIND[k]?.[0] ?? k}</b>: {bytes(n)} <Help text={KIND[k]?.[1] ?? ''} /></p>
+				{/each}
+			</div>
+			<div class="card">
+				<h3>Największe foldery</h3>
+				<table class="small">
+					<tbody>
+						{#each data.usage.big as e}<tr><td class="path">{e.path}</td><td>{KIND[e.kind]?.[0] ?? ''}</td><td class="num">{bytes(e.size)}</td></tr>{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</section>
+{/if}
+
+<style>
+	.disks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-top: 14px; }
+	.disks .card { border-left: 4px solid var(--c); }
+	.disks p { margin: 4px 0; }
+	.bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+	.bar::after { content: ''; display: block; height: 100%; width: var(--p); background: var(--c, var(--gold)); }
+	.scanrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+	.items { display: grid; gap: 8px; }
+	.item { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; cursor: pointer; }
+	.item input { margin-top: 4px; width: 18px; height: 18px; }
+	.item p { margin: 2px 0; }
+	.size { font-weight: 700; color: var(--gold2); margin-left: 6px; }
+	.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-left: 6px; }
+	.tag.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+	.tag.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+	.confirm { border-color: var(--gold); max-width: 560px; margin-top: 10px; }
+	.confirm p { margin: 4px 0; }
+	.row { display: flex; gap: 8px; margin-top: 8px; }
+	.code { display: grid; gap: 4px; max-width: 260px; margin: 6px 0; }
+	button.danger { background: var(--bad); color: #fff; }
+	.warnbox { border: 1px solid var(--warn); border-radius: 10px; padding: 8px 12px; }
+	.usage { display: grid; gap: 16px; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); align-items: start; }
+	@media (max-width: 760px) { .usage { grid-template-columns: 1fr; } }
+	table { width: 100%; border-collapse: collapse; }
+	td { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--line); }
+	td.path { word-break: break-all; }
+	td.num { text-align: right; white-space: nowrap; }
+	h3 { margin: 0 0 6px; font-size: 15px; }
+</style>

@@ -10,8 +10,17 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 3;
-export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update'];
+export const AGENT_VERSION = 4;
+export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
+	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
+	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem'];
+
+/** "verb" or "verb argument"; the argument is checked here and again by the agent. @param {string} cmd */
+export function commandOk(cmd) {
+	const parts = String(cmd).split(' ');
+	if (parts.length > 2 || !VERBS.includes(parts[0])) return false;
+	return parts.length === 1 || (/^[A-Za-z0-9@._:/-]{1,160}$/.test(parts[1]) && !parts[1].includes('..'));
+}
 
 /** Limits for warnings. */
 export const LIMITS = { cpu: 90, mem: 90, disk: 90, temp: 85, tempBad: 95 };
@@ -19,6 +28,9 @@ export const LIMITS = { cpu: 90, mem: 90, disk: 90, temp: 85, tempBad: 95 };
 /** What each action does, in plain words (confirmation and audit log). */
 export const HOST_ACTIONS = {
 	restart: { label: 'Uruchom serwer ponownie', confirm: 'Serwer LisekMovie wyłączy się i włączy od nowa. Trwa to kilka sekund; kto teraz ogląda, zobaczy krótką przerwę.' },
+	'server-stop': { label: 'Zatrzymaj serwer', confirm: 'Serwer LisekMovie wyłączy się i zostanie wyłączony, dopóki go nie uruchomisz. Aplikacje nie będą mogły nic odtwarzać.' },
+	'server-start': { label: 'Uruchom serwer', confirm: 'Serwer LisekMovie włączy się. Po kilku sekundach aplikacje znowu się połączą.' },
+	'update-lowmem': { label: 'Zaktualizuj oszczędnie', confirm: 'Jak zwykła aktualizacja, ale kompilacja używa jednego rdzenia. Trwa dłużej, za to nie zabraknie pamięci RAM.' },
 	update: { label: 'Zaktualizuj serwer', confirm: 'Maszyna pobierze najnowszy kod serwera i zbuduje go od nowa (skrypt update.sh). Na tym laptopie to może trwać kilkanaście minut i mocno go obciąży. Postęp widać niżej.' }
 };
 
@@ -77,7 +89,7 @@ export function explainSsh(err, code) {
  */
 export function sshRun(c, verb, timeoutMs = 25000) {
 	return new Promise((resolve, reject) => {
-		if (!VERBS.includes(verb)) return reject(new Error('Nieznane polecenie'));
+		if (!commandOk(verb)) return reject(new Error('Nieznane polecenie'));
 		if (!existsSync(c.key)) return reject(new Error(explainSsh('No such file or directory', 255)));
 		let out = '';
 		let err = '';
@@ -116,7 +128,7 @@ export function sshRun(c, verb, timeoutMs = 25000) {
  * @param {any} s status from the agent @param {{ok: boolean, error: string|null}} conn
  */
 export function hostReport(s, conn) {
-	/** @type {{level: 'ok'|'warn'|'bad'|'info', title: string, text: string}[]} */
+	/** @type {{level: 'ok'|'warn'|'bad'|'info', title: string, text: string, href?: string, fixLabel?: string}[]} */
 	const items = [];
 	if (!conn.ok) {
 		items.push({ level: 'bad', title: 'Brak połączenia z maszyną', text: conn.error || 'Jeszcze sprawdzam…' });
@@ -130,13 +142,13 @@ export function hostReport(s, conn) {
 	const sv = s.service || {};
 	if (!sv.running) items.push({ level: 'bad', title: 'Serwer LisekMovie nie działa', text: sv.manager === 'none' && !sv.pid ? `Nie widać procesu ${sv.name}. Aplikacje nie połączą się z serwerem. Spróbuj „Uruchom serwer ponownie” albo zajrzyj w dziennik.` : `Usługa ${sv.name} ma stan „${sv.state || 'nieznany'}”. Aplikacje nie połączą się z serwerem.` });
 	if (s.update?.state === 'running') items.push({ level: 'info', title: 'Trwa aktualizacja serwera', text: 'Maszyna buduje nową wersję. Do końca może być wolniejsza.' });
-	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Szczegóły w „Dzienniku aktualizacji” niżej.` });
-	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= 97 ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików. Usuń niepotrzebne pliki albo dołóż dysk.' });
+	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Panel sprawdził log i podpowie, co zrobić.`, href: '/maszyna#aktualizacja', fixLabel: 'Pokaż przyczynę i napraw' });
+	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= 97 ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
 	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });
 	const sy = s.system || {};
-	if (sy.failedUnits > 0) items.push({ level: 'warn', title: `Usługi systemowe z błędem: ${sy.failedUnits}`, text: 'Któraś usługa na maszynie się wyłączyła z błędem. Szczegóły: na maszynie polecenie systemctl --failed.' });
+	if (sy.failedUnits > 0) items.push({ level: 'warn', title: `Usługi systemowe z błędem: ${sy.failedUnits}`, text: 'Któraś usługa na maszynie wyłączyła się z błędem. Panel pokaże, która, dlaczego i co z nią zrobić.', href: '/maszyna/uslugi', fixLabel: 'Pokaż i napraw' });
 	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa (sudo apt upgrade).' });
 	if (sy.rebootRequired) items.push({ level: 'info', title: 'System prosi o ponowne uruchomienie', text: 'Po aktualizacji systemu maszyna powinna zostać kiedyś uruchomiona ponownie. Najlepiej, gdy nikt nie ogląda.' });
 	if (s.batteryHealth?.percent != null && s.batteryHealth.percent < 50) items.push({ level: 'info', title: `Bateria zużyta (${s.batteryHealth.percent}% pierwotnej pojemności)`, text: 'Przy zaniku prądu laptop wytrzyma krócej. Dla serwera to zwykle bez znaczenia.' });
@@ -157,7 +169,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const cfg = hostConfig(dataDir, env);
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
-	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null}[]} */
+	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null, diskUsed?: number|null, diskMount?: string|null}[]} */
 	let history = getSetting(db, 'host_history', []);
 	/** @type {Set<(s: any) => void>} */
 	const subs = new Set();
@@ -218,7 +230,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 				tx = Math.round((s.net.tx - prevNet.tx) / (s.time - prevNet.time));
 			}
 			prevNet = s.net ? { ...s.net, time: s.time } : null;
-			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0, gpu: r.gpu?.busy ?? null });
+			const full = [...r.disks].sort((a, b) => b.pct - a.pct)[0];
+			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0, gpu: r.gpu?.busy ?? null, diskUsed: full?.used ?? null, diskMount: full?.mount ?? null });
 			history = history.filter((h) => h.t > now - HISTORY * 60000).slice(-HISTORY);
 		} catch (e) {
 			st.ok = false;
@@ -267,10 +280,14 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			const r = await run(cfg, verb);
 			return String(r?.text ?? '');
 		},
+		/** Any allowed agent command, e.g. "units" or "unit-restart foo.service". @param {string} cmd */
+		call(cmd, timeoutMs = 30000) {
+			return run(cfg, cmd, timeoutMs);
+		},
 		/** @param {keyof typeof HOST_ACTIONS} action */
 		async act(action) {
 			if (!(action in HOST_ACTIONS)) throw new Error('Nieznana akcja');
-			const r = await run(cfg, action, action === 'restart' ? 60000 : 25000);
+			const r = await run(cfg, action, /restart|stop|start/.test(action) ? 60000 : 25000);
 			setTimeout(() => check().catch(() => {}), action === 'restart' ? 3000 : 1500).unref?.();
 			return r;
 		}
@@ -385,5 +402,138 @@ export function explainAgent(msg) {
 	if (m.startsWith('no-sudo')) return 'Agent nie może zrestartować usługi systemowej bez hasła. Na maszynie trzeba raz zezwolić na to jedno polecenie (instrukcja: docs/HOST-MONITOR.md, „Restart”).';
 	if (m.startsWith('no-service')) return 'Na maszynie nie ma usługi systemd dla serwera, więc agent nie wie, jak go zrestartować. Ustaw RESTART_CMD w ~/.lisek-panel/agent.conf (docs/HOST-MONITOR.md).';
 	if (m === 'already-running') return 'Aktualizacja już trwa.';
+	if (m === 'no-root-helper' || /sudo: a password is required|sudo: .*not allowed/.test(m)) return 'Na maszynie nie ma jeszcze pomocnika root, więc tego nie da się zrobić z panelu. Raz w folderze panelu: npm run host-setup -- --root (zapyta o hasło sudo).';
+	if (m === 'protected unit') return 'Tej usługi panel nie wyłącza: bez niej maszyna albo połączenie z nią przestałyby działać.';
+	if (m === 'no such unit') return 'Na maszynie nie ma takiej usługi.';
 	return m;
+}
+
+/**
+ * Why did the server update fail? Reads the end of the update log.
+ * @param {string} log
+ * @returns {{cause: string, title: string, text: string, fix: null|'cleanup'|'git-stash'|'lowmem'|'retry', lines: string[]}}
+ */
+export function diagnoseUpdate(log) {
+	const all = String(log || '').split('\n');
+	const lines = all.filter((l) => /error|fatal|failed|denied|no space|killed|conflict|could not|cannot|not found|abort/i.test(l)).slice(-12);
+	const t = String(log || '');
+	const r = (/** @type {string} */ cause, /** @type {string} */ title, /** @type {string} */ text, /** @type {any} */ fix) => ({ cause, title, text, fix, lines });
+	if (/No space left on device|ENOSPC|disk quota exceeded|not enough free space/i.test(t)) return r('disk', 'Zabrakło miejsca na dysku', 'Kompilacja serwera potrzebuje kilku GB wolnego miejsca, a dysk jest pełny. Zwolnij miejsce (najwięcej zwykle zajmują stare pliki kompilacji), potem uruchom aktualizację jeszcze raz.', 'cleanup');
+	if (/would be overwritten by merge|Please commit your changes or stash|untracked working tree files would be overwritten|CONFLICT|Not possible to fast-forward|have diverged|unmerged files/i.test(t)) return r('git', 'Kod na maszynie ma lokalne zmiany', 'Ktoś zmienił pliki serwera bezpośrednio na maszynie, więc git nie może pobrać nowej wersji. Panel może odłożyć te zmiany na bok (git stash: nic nie ginie, da się je przywrócić) i spróbować jeszcze raz.', 'git-stash');
+	if (/signal: 9|SIGKILL|Killed|out of memory|Cannot allocate memory|memory allocation of/i.test(t)) return r('memory', 'Zabrakło pamięci RAM podczas kompilacji', 'Kompilacja na kilku rdzeniach naraz zużyła całą pamięć i system ją przerwał. Spróbuj „Zaktualizuj oszczędnie”: jeden rdzeń, dłużej, ale bez braku pamięci.', 'lowmem');
+	if (/Could not resolve host|Failed to connect|Connection timed out|unable to access|Temporary failure in name resolution|network is unreachable|failed to download|spurious network error/i.test(t)) return r('network', 'Maszyna nie mogła połączyć się z internetem', 'Nie udało się pobrać kodu albo bibliotek. Zwykle to chwilowy problem z internetem na maszynie. Spróbuj ponownie za kilka minut.', 'retry');
+	if (/cargo: command not found|rustc: command not found|requires rustc|is not supported by the following package|feature .* is required|edition2024/i.test(t)) return r('toolchain', 'Za stara wersja Rusta na maszynie', 'Nowa wersja serwera wymaga nowszego kompilatora Rust. Na maszynie trzeba raz zaktualizować Rusta (rustup update). Pokaż to koledze albo Claude’owi.', null);
+	if (/sudo: .*password|sudo: a terminal is required/i.test(t)) return r('sudo', 'Skrypt aktualizacji prosi o hasło sudo', 'update.sh na końcu restartuje usługę przez sudo, a z panelu nikt nie wpisze hasła. Zainstaluj pomocnika root (npm run host-setup -- --root) albo poproś kolegę o zmianę update.sh.', null);
+	if (/Permission denied/i.test(t)) return r('permission', 'Brak uprawnień do plików', 'Skrypt nie mógł zapisać jakiegoś pliku. Zwykle to pliki utworzone kiedyś jako root w folderze serwera. Pokaż fragment logu niżej koledze albo Claude’owi.', null);
+	if (/error(\[E\d+\])?:|could not compile|error: aborting/i.test(t)) return r('compile', 'Błąd kompilacji kodu serwera', 'Nowa wersja kodu się nie kompiluje. To błąd w kodzie, nie na maszynie: serwer dalej działa na starej wersji. Skopiuj fragment logu i wyślij go Claude’owi albo koledze.', null);
+	return r('unknown', 'Nieznana przyczyna', 'Panel nie rozpoznał błędu. Zobacz ostatnie linie logu niżej albo skopiuj je i wyślij Claude’owi.', 'retry');
+}
+
+/** Plain-language names of common system services. */
+export const UNIT_INFO = /** @type {Record<string, string>} */ ({
+	'apt-daily': 'sprawdzanie aktualizacji systemu (codziennie)',
+	'apt-daily-upgrade': 'automatyczna instalacja aktualizacji systemu',
+	'unattended-upgrades': 'automatyczne aktualizacje bezpieczeństwa',
+	'snapd': 'sklep z aplikacjami Snap',
+	'fwupd': 'aktualizacje firmware (BIOS, dyski)',
+	'fwupd-refresh': 'sprawdzanie aktualizacji firmware',
+	'motd-news': 'wiadomości na ekranie logowania (niepotrzebne)',
+	'systemd-networkd-wait-online': 'czekanie na sieć przy starcie',
+	'NetworkManager-wait-online': 'czekanie na sieć przy starcie',
+	'NetworkManager': 'połączenia sieciowe (Wi‑Fi, kabel)',
+	'ModemManager': 'obsługa modemów GSM (zwykle niepotrzebna)',
+	'cups': 'drukarki',
+	'cups-browsed': 'wyszukiwanie drukarek w sieci',
+	'bluetooth': 'Bluetooth',
+	'wpa_supplicant': 'logowanie do Wi‑Fi',
+	'plymouth-quit-wait': 'ekran ładowania systemu',
+	'ufw': 'zapora sieciowa',
+	'docker': 'kontenery Docker',
+	'containerd': 'kontenery (silnik dla Dockera)',
+	'logrotate': 'porządkowanie starych logów',
+	'man-db': 'odświeżanie podręcznika poleceń',
+	'e2scrub_reap': 'sprawdzanie systemu plików',
+	'e2scrub_all': 'sprawdzanie systemu plików',
+	'smartd': 'pilnowanie zdrowia dysku (SMART)',
+	'thermald': 'pilnowanie temperatury procesora',
+	'tlp': 'oszczędzanie energii laptopa',
+	'ssh': 'zdalne logowanie (SSH), przez nie działa panel',
+	'sshd': 'zdalne logowanie (SSH), przez nie działa panel',
+	'cron': 'zadania uruchamiane o stałych porach',
+	'rsyslog': 'zapis logów systemowych',
+	'systemd-resolved': 'tłumaczenie nazw stron na adresy (DNS)',
+	'systemd-timesyncd': 'synchronizacja zegara',
+	'wg-quick@wg0': 'VPN WireGuard, przez który łączy się panel',
+	'nginx': 'serwer WWW (nginx)',
+	'caddy': 'serwer WWW (Caddy)',
+	'postgresql': 'baza danych PostgreSQL',
+	'tailscaled': 'VPN Tailscale',
+	'lisekmovie-server': 'serwer LisekMovie',
+	'lisek-server': 'serwer LisekMovie',
+	'secureboot-db': 'aktualizacja kluczy Secure Boot',
+	'update-notifier-download': 'pobieranie aktualizacji w tle',
+	'sysstat-collect': 'zbieranie statystyk systemu',
+	'grub-common': 'menu startowe systemu',
+	'grub-initrd-fallback': 'menu startowe systemu'
+});
+/** @param {string} unit e.g. "fwupd-refresh.service" */
+export function unitInfo(unit) {
+	const base = String(unit).replace(/\.(service|timer|socket|mount)$/, '');
+	return UNIT_INFO[base] ?? UNIT_INFO[base.replace(/@.*$/, '')] ?? null;
+}
+
+/** Cleanup items: what they are, whether they come back by themselves, and what removing them costs. */
+export function cleanupInfo(/** @type {string} */ id) {
+	const [kind, rel] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : [id, ''];
+	const I = /** @type {Record<string, {label: string, text: string, safe: boolean, root?: boolean}>} */ ({
+		'cargo-dev': { label: `Pliki pośrednie kompilacji (${rel})`, text: 'Tymczasowe pliki z kompilacji (incremental, debug). Serwer działa bez nich; następna aktualizacja potrwa trochę dłużej.', safe: true },
+		cargo: { label: `Cały folder kompilacji (${rel})`, text: 'Wszystko, co zbudował kompilator Rusta. Działający serwer się nie zmienia, ale następna aktualizacja zbuduje go od zera (na tym laptopie nawet 20–40 minut). Zwykle najwięcej miejsca.', safe: false },
+		'cargo-registry': { label: 'Pobrane biblioteki Rusta (cache)', text: 'Kopie bibliotek pobranych przy kompilacji. Przy następnej aktualizacji pobiorą się ponownie z internetu.', safe: true },
+		'user-cache': { label: 'Pamięć podręczna programów (~/.cache)', text: 'Pliki tymczasowe programów. Odtworzą się same, gdy będą potrzebne.', safe: true },
+		trash: { label: 'Kosz', text: 'Pliki usunięte wcześniej do kosza. Po wyczyszczeniu nie da się ich odzyskać.', safe: false },
+		journal: { label: 'Stare logi systemowe (dziennik)', text: 'Zostanie ostatnie 200 MB logów, starsze znikną.', safe: true, root: true },
+		apt: { label: 'Pobrane paczki aktualizacji systemu', text: 'Instalatory już zainstalowanych aktualizacji. Niepotrzebne.', safe: true, root: true },
+		autoremove: { label: 'Niepotrzebne paczki i stare jądra systemu', text: 'Paczki, których nic już nie używa, w tym stare wersje jądra. System zostawia bieżące i jedno zapasowe.', safe: true, root: true },
+		oldlogs: { label: 'Stare, spakowane pliki logów', text: 'Archiwalne logi (.gz, .1). Bieżące zostają.', safe: true, root: true },
+		crash: { label: 'Raporty awarii programów', text: 'Zrzuty po awariach programów. Przydają się tylko przy szukaniu błędów.', safe: true, root: true },
+		snap: { label: 'Stare wersje aplikacji Snap', text: 'Snap trzyma poprzednie wersje aplikacji. Bieżące zostają.', safe: true, root: true },
+		docker: { label: 'Nieużywane dane Dockera', text: 'Zatrzymane kontenery, nieużywane obrazy i sieci. Działające kontenery zostają.', safe: true, root: true }
+	});
+	return I[kind] ?? { label: id, text: '', safe: false };
+}
+
+/** Kind of a folder, for "what takes the space". @param {string} p @param {string} home */
+export function folderKind(p, home = '/home') {
+	if (/\/target(\/|$)|\/\.cargo|\/\.rustup/.test(p)) return 'build';
+	if (/^\/var\/log/.test(p)) return 'logs';
+	if (/^\/var\/cache|\/\.cache(\/|$)|^\/var\/lib\/apt/.test(p)) return 'cache';
+	if (/^\/var\/lib\/docker|^\/var\/lib\/containerd/.test(p)) return 'docker';
+	if (/^\/(usr|lib|lib64|bin|sbin|boot|snap|opt|etc)(\/|$)|^\/var\/lib\/snapd/.test(p)) return 'system';
+	if (/backup|kopi/i.test(p)) return 'backup';
+	if (/\/Trash(\/|$)/.test(p)) return 'trash';
+	if (/lisek-file|\/media(\/|$)|^\/mnt|^\/srv|movies|filmy|seriale|series|music|muzyka|library|biblioteka/i.test(p)) return 'media';
+	return 'other';
+}
+
+/**
+ * When will the fullest disk run out, at the pace of the last hours? Least squares over the history.
+ * @param {{t: number, diskUsed?: number|null, diskMount?: string|null}[]} h @param {{mount: string, avail: number}} disk
+ * @returns {{days: number|null, perDay: number}|null} null = not enough data
+ */
+export function diskForecast(h, disk) {
+	const pts = h.filter((p) => p.diskUsed != null && p.diskMount === disk.mount);
+	if (pts.length < 30 || pts[pts.length - 1].t - pts[0].t < 3 * 3600e3) return null;
+	const n = pts.length;
+	const mx = pts.reduce((s, p) => s + p.t, 0) / n;
+	const my = pts.reduce((s, p) => s + /** @type {number} */ (p.diskUsed), 0) / n;
+	let num = 0;
+	let den = 0;
+	for (const p of pts) {
+		num += (p.t - mx) * (/** @type {number} */ (p.diskUsed) - my);
+		den += (p.t - mx) ** 2;
+	}
+	const perMs = den ? num / den : 0;
+	const perDay = perMs * 86400e3;
+	if (perDay <= 1e6) return { days: null, perDay };
+	return { days: disk.avail / perDay, perDay };
 }
