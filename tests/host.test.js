@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createHostMonitor, explainSsh, hostConfig, hostReport, sshArgs } from '../src/lib/server/host.js';
+import { AGENT_VERSION, createHostMonitor, explainSsh, hostConfig, hostReport, sshArgs } from '../src/lib/server/host.js';
 
 const status = (o = {}) => ({
 	agent: 1, time: 1000, hostname: 'box', cpu: 12, cores: 4, load: [0.5, 0.4, 0.3],
@@ -65,7 +68,8 @@ test('monitor: notifies once when the service stops and once when it is back', a
 test('agent script: valid JSON, refuses unknown commands', { skip: process.platform === 'win32' }, () => {
 	const out = execFileSync('bash', ['deploy/host-agent/lisek-host-agent.sh', 'status'], { env: { ...process.env, HOME: process.env.TMPDIR || '/tmp' } }).toString();
 	const j = JSON.parse(out);
-	assert.equal(j.agent, 1);
+	assert.equal(j.agent, AGENT_VERSION);
+	assert.ok(Array.isArray(j.gpus) && Array.isArray(j.coreUse) && Array.isArray(j.drives) && j.top && j.system);
 	assert.ok(j.mem.total > 0 && Array.isArray(j.disks));
 	let code = 0;
 	try {
@@ -74,4 +78,35 @@ test('agent script: valid JSON, refuses unknown commands', { skip: process.platf
 		code = /** @type {any} */ (e).status;
 	}
 	assert.equal(code, 2);
+});
+
+test('agent script: Intel GPU busy from RC6, battery health, laptop model', { skip: process.platform === 'win32' }, () => {
+	const F = mkdtempSync(join(tmpdir(), 'lmp-sys-'));
+	const w = (/** @type {string} */ p, /** @type {string} */ v) => {
+		mkdirSync(join(F, p, '..'), { recursive: true });
+		writeFileSync(join(F, p), v + '\n');
+	};
+	try {
+		w('devices/pci/0000:00:02.0/vendor', '0x8086');
+		mkdirSync(join(F, 'bus/pci/drivers/i915'), { recursive: true });
+		symlinkSync(join(F, 'bus/pci/drivers/i915'), join(F, 'devices/pci/0000:00:02.0/driver'));
+		w('class/drm/card0/gt_act_freq_mhz', '450');
+		w('class/drm/card0/gt_max_freq_mhz', '900');
+		w('class/drm/card0/power/rc6_residency_ms', '0');
+		symlinkSync(join(F, 'devices/pci/0000:00:02.0'), join(F, 'class/drm/card0/device'));
+		w('class/power_supply/BAT0/capacity', '80');
+		w('class/power_supply/BAT0/energy_full', '15000');
+		w('class/power_supply/BAT0/energy_full_design', '20000');
+		w('class/power_supply/BAT0/cycle_count', '300');
+		w('class/dmi/id/product_version', 'ThinkPad T450s');
+		const j = JSON.parse(execFileSync('bash', ['deploy/host-agent/lisek-host-agent.sh', 'status'], { env: { ...process.env, SYS_ROOT: F, HOME: F } }).toString());
+		assert.equal(j.gpus.length, 1);
+		assert.equal(j.gpus[0].driver, 'i915');
+		assert.equal(j.gpus[0].mhz, 450);
+		assert.equal(j.gpus[0].busy, 100, 'RC6 did not grow: the GPU was busy the whole second');
+		assert.deepEqual(j.batteryHealth, { percent: 75, cycles: 300 });
+		assert.equal(j.machine.version, 'ThinkPad T450s');
+	} finally {
+		rmSync(F, { recursive: true, force: true });
+	}
 });

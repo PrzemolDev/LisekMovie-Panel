@@ -9,6 +9,8 @@ import { getSetting, setSetting } from './db.js';
 
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
+/** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
+export const AGENT_VERSION = 2;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version'];
 
 /** Limits for warnings. */
@@ -118,7 +120,7 @@ export function hostReport(s, conn) {
 	const items = [];
 	if (!conn.ok) {
 		items.push({ level: 'bad', title: 'Brak połączenia z maszyną', text: conn.error || 'Jeszcze sprawdzam…' });
-		return { level: /** @type {const} */ ('bad'), items, mem: null, disks: [], temp: null };
+		return { level: /** @type {const} */ ('bad'), items, mem: null, disks: [], temp: null, gpu: null };
 	}
 	const mem = s.mem?.total ? Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100) : null;
 	const swap = s.mem?.swapTotal ? Math.round(((s.mem.swapTotal - s.mem.swapFree) / s.mem.swapTotal) * 100) : 0;
@@ -133,11 +135,18 @@ export function hostReport(s, conn) {
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
 	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });
+	const sy = s.system || {};
+	if (sy.failedUnits > 0) items.push({ level: 'warn', title: `Usługi systemowe z błędem: ${sy.failedUnits}`, text: 'Któraś usługa na maszynie się wyłączyła z błędem. Szczegóły: na maszynie polecenie systemctl --failed.' });
+	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa (sudo apt upgrade).' });
+	if (sy.rebootRequired) items.push({ level: 'info', title: 'System prosi o ponowne uruchomienie', text: 'Po aktualizacji systemu maszyna powinna zostać kiedyś uruchomiona ponownie. Najlepiej, gdy nikt nie ogląda.' });
+	if (s.batteryHealth?.percent != null && s.batteryHealth.percent < 50) items.push({ level: 'info', title: `Bateria zużyta (${s.batteryHealth.percent}% pierwotnej pojemności)`, text: 'Przy zaniku prądu laptop wytrzyma krócej. Dla serwera to zwykle bez znaczenia.' });
+	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: 'Uruchom „npm run host-setup”, żeby panel widział wszystkie dane (np. kartę graficzną).' });
 	const bat = s.power?.batteries?.[0];
 	if (s.power?.ac === false) items.push({ level: 'warn', title: 'Laptop działa na baterii', text: `Ładowarka jest odłączona${bat ? `, bateria ma ${bat.percent}%` : ''}. Gdy bateria się wyczerpie, serwer się wyłączy.` });
 	const level = items.some((i) => i.level === 'bad') ? 'bad' : items.some((i) => i.level === 'warn') ? 'warn' : 'ok';
 	if (!items.length) items.push({ level: 'ok', title: 'Maszyna i serwer działają normalnie', text: 'Nic nie wymaga uwagi.' });
-	return { level: /** @type {'ok'|'warn'|'bad'} */ (level), items, mem, swap, disks, temp };
+	const gpu = s.gpus?.[0] ?? null;
+	return { level: /** @type {'ok'|'warn'|'bad'} */ (level), items, mem, swap, disks, temp, gpu };
 }
 
 /**
@@ -148,7 +157,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const cfg = hostConfig(dataDir, env);
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
-	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number}[]} */
+	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null}[]} */
 	let history = getSetting(db, 'host_history', []);
 	/** @type {Set<(s: any) => void>} */
 	const subs = new Set();
@@ -209,7 +218,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 				tx = Math.round((s.net.tx - prevNet.tx) / (s.time - prevNet.time));
 			}
 			prevNet = s.net ? { ...s.net, time: s.time } : null;
-			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0 });
+			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0, gpu: r.gpu?.busy ?? null });
 			history = history.filter((h) => h.t > now - HISTORY * 60000).slice(-HISTORY);
 		} catch (e) {
 			st.ok = false;

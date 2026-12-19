@@ -25,8 +25,13 @@
 		const mm = Math.floor((sec % 3600) / 60);
 		return d ? `${d} d ${hh} h` : hh ? `${hh} h ${mm} min` : `${mm} min`;
 	}
-	const rate = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : `${bytes(v)}/s`);
+	const rate = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : v < 512 ? '0 KB/s' : `${bytes(v)}/s`);
 	const lvl = (/** @type {number|null} */ v, /** @type {number} */ warn, bad = 97) => (v == null ? 'info' : v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
+	const VENDOR = /** @type {Record<string, string>} */ ({ '0x8086': 'Intel (zintegrowana)', '0x1002': 'AMD', '0x10de': 'NVIDIA' });
+	const gpuName = (/** @type {any} */ g) => g.name || VENDOR[g.vendor] || g.driver || 'karta graficzna';
+	const mhz = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')} GHz` : `${v} MHz`);
+	const when = (/** @type {number} */ sec) => new Date(sec * 1000).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' });
+	const ifaces = $derived((s?.ifaces ?? []).filter((/** @type {any} */ i) => adv || i.state === 'up' || i.ip));
 	const UPD = /** @type {Record<string, string>} */ ({ never: 'jeszcze nie uruchamiana z panelu', running: 'trwa', done: 'zakończona', lost: 'przerwana (np. maszyna się wyłączyła)' });
 </script>
 
@@ -69,12 +74,12 @@
 			<div class="card tile lvl-{lvl(s.cpu, data.limits.cpu, 101)}">
 				<span class="k">Procesor <Help text="Jak bardzo procesor jest zajęty (średnio ze wszystkich rdzeni). Dużo przy transkodowaniu filmów i przy aktualizacji to normalne." /></span>
 				<b class="v">{Math.round(s.cpu)}%</b>
-				<span class="small mute">{s.cores} {s.cores === 1 ? 'rdzeń' : 'rdzenie'}{#if adv} · obciążenie {s.load.join(' / ')}{/if}</span>
+				<span class="small mute">{s.cores} {s.cores === 1 ? 'rdzeń' : 'rdzenie'}{#if s.cpuMhz}{' '}· {mhz(s.cpuMhz)}{/if}{#if adv}{' '}· obciążenie {s.load.join(' / ')}{/if}</span>
 			</div>
 			<div class="card tile lvl-{lvl(r.mem, data.limits.mem)}">
 				<span class="k">Pamięć RAM <Help text="Ile pamięci zajmują programy. Gdy jest jej za mało, maszyna zaczyna używać dysku (plik wymiany) i bardzo zwalnia." /></span>
 				<b class="v">{r.mem}%</b>
-				<span class="small mute">{bytes(s.mem.total - s.mem.available)} z {bytes(s.mem.total)}{#if s.mem.swapTotal && (adv || r.swap > 10)} · wymiana {r.swap}%{/if}</span>
+				<span class="small mute">{bytes(s.mem.total - s.mem.available)} z {bytes(s.mem.total)}{#if s.mem.swapTotal && (adv || r.swap > 10)}{' '}· wymiana {r.swap}%{/if}</span>
 			</div>
 			{#each r.disks as d}
 				<div class="card tile lvl-{lvl(d.pct, data.limits.disk)}">
@@ -87,13 +92,27 @@
 			<div class="card tile lvl-{r.temp == null ? 'info' : lvl(r.temp, data.limits.temp, data.limits.tempBad)}">
 				<span class="k">Temperatura <Help text="Temperatura procesora. Do ok. 80°C jest dobrze. Powyżej 90°C laptop zwalnia, żeby się nie przegrzać." /></span>
 				<b class="v">{r.temp == null ? '–' : `${Math.round(r.temp)}°C`}</b>
-				<span class="small mute">{r.temp == null ? 'maszyna nie podaje temperatury' : 'procesor'}{#if s.fans?.length} · wentylator {s.fans[0]} obr./min{/if}</span>
+				<span class="small mute">{r.temp == null ? 'maszyna nie podaje temperatury' : 'procesor'}{#if s.fans?.length}{' '}· wentylator {s.fans[0]} obr./min{/if}</span>
 			</div>
 			<div class="card tile lvl-ok">
 				<span class="k">Działa od <Help text="Ile czasu minęło od ostatniego włączenia maszyny." /></span>
 				<b class="v">{uptime(s.uptime)}</b>
 				<span class="small mute">{s.power?.batteries?.length ? (s.power.ac === false ? `na baterii ${s.power.batteries[0].percent}%` : `zasilacz, bateria ${s.power.batteries[0].percent}%`) : 'bez przerwy'}</span>
 			</div>
+			{#each s.gpus ?? [] as g}
+				<div class="card tile lvl-{g.busy == null ? 'info' : lvl(g.busy, 95, 101)}">
+					<span class="k">Grafika (GPU) <Help text="Karta graficzna. Serwer może jej używać do szybszego transkodowania filmów (sprzętowo, np. Intel Quick Sync). Procent to czas, przez który karta pracowała w ostatniej sekundzie." /></span>
+					<b class="v">{g.busy == null ? '–' : `${g.busy}%`}</b>
+					<span class="small mute">{gpuName(g)}{#if g.mhz}{' '}· {mhz(g.mhz)}{#if g.maxMhz}{' '}z {mhz(g.maxMhz)}{/if}{/if}{#if g.temp != null}{' '}· {g.temp}°C{/if}{#if g.vramTotal}{' '}· pamięć {bytes(g.vramUsed)} z {bytes(g.vramTotal)}{/if}</span>
+				</div>
+			{/each}
+			{#if s.system?.clients != null}
+				<div class="card tile lvl-info">
+					<span class="k">Połączenia z serwerem <Help text="Ile otwartych połączeń mają teraz aplikacje z serwerem LisekMovie (port {s.system.port}). Jedno oglądanie to zwykle 1–3 połączenia." /></span>
+					<b class="v">{s.system.clients}</b>
+					<span class="small mute">port {s.system.port}</span>
+				</div>
+			{/if}
 			<div class="card tile lvl-info">
 				<span class="k">Sieć <Help text="Ile danych maszyna teraz wysyła (np. filmy do aplikacji) i pobiera. Średnia z ostatniej minuty." /></span>
 				<b class="v">↑ {rate(last?.tx)}</b>
@@ -107,9 +126,9 @@
 		<div class="card svc">
 			<p>
 				{#if s.service.running}<span class="pill lvl-ok">działa</span>{:else}<span class="pill lvl-bad">nie działa</span>{/if}
-				{#if s.service.seconds != null} od {uptime(s.service.seconds)}{/if}
-				{#if s.service.rss != null} · zajmuje {bytes(s.service.rss)} RAM{/if}
-				{#if s.service.cpu != null && adv} · CPU {s.service.cpu}% (średnio){/if}
+				{#if s.service.seconds != null}{' '}od {uptime(s.service.seconds)}{/if}
+				{#if s.service.rss != null}{' '}· zajmuje {bytes(s.service.rss)} RAM{/if}
+				{#if s.service.cpu != null && adv}{' '}· CPU {s.service.cpu}% (średnio){/if}
 			</p>
 			{#if s.code?.commit}<p class="small mute">Wersja kodu: {s.code.subject} ({adv ? s.code.commit + ', ' : ''}{ago(s.code.date)})</p>{/if}
 			<p class="small mute">Ostatnia aktualizacja z panelu: {UPD[s.update.state] ?? s.update.state}{#if s.update.state === 'done'}{' '}{ago(new Date(s.update.finished * 1000).toISOString())}, {s.update.exit === 0 ? 'udana' : `błąd (kod ${s.update.exit})`}{/if}</p>
@@ -145,21 +164,88 @@
 			<div class="card"><h3>Procesor</h3><Spark points={series('cpu')} max={100} unit="%" label="Procesor" /></div>
 			<div class="card"><h3>Pamięć RAM</h3><Spark points={series('mem')} max={100} unit="%" label="Pamięć RAM" limit={data.limits.mem} /></div>
 			<div class="card"><h3>Temperatura</h3><Spark points={series('temp')} max={100} unit="°C" label="Temperatura" limit={data.limits.temp} /></div>
+			{#if s.gpus?.length}<div class="card"><h3>Grafika (GPU)</h3><Spark points={series('gpu')} max={100} unit="%" label="Grafika" /></div>{/if}
 			<div class="card"><h3>Wysyłanie (sieć)</h3><Spark points={series('tx')} label="Wysyłanie" fmt={(v) => `${bytes(v)}/s`} /></div>
 		</div>
 	</section>
 
-	{#if adv}
-		<section class="section">
-			<header><h2>Szczegóły</h2></header>
-			<div class="card small">
-				<p>{s.hostname} · {s.os} · jądro {s.kernel}</p>
-				<p>{s.cpuModel} · {s.cores} rdzenie</p>
-				{#if s.temps?.length}<p>Czujniki: {s.temps.map((/** @type {any} */ t) => `${t.label || t.chip} ${t.c}°C`).join(' · ')}</p>{/if}
-				<p>Agent w wersji {s.agent} · połączenie: {h.target}</p>
+	<section class="section">
+		<header><h2>Wszystko o maszynie</h2><Help text="Pełne dane z maszyny, odświeżane co minutę. Prędkości (dysk, sieć, rdzenie) to pomiar z jednej sekundy w chwili sprawdzenia." /></header>
+		<div class="grid">
+			<div class="card small info">
+				<h3>Komputer i system</h3>
+				{#if s.machine?.product || s.machine?.version}<p><b>{[s.machine.vendor, s.machine.version || s.machine.product].filter(Boolean).join(' ')}</b>{#if adv && s.machine.product}{' '}({s.machine.product}){/if}</p>{/if}
+				<p>{s.os} · jądro {s.kernel}</p>
+				<p>Nazwa: {s.hostname}{#if s.system?.bootTime}{' '}· włączony {when(s.system.bootTime)}{/if}</p>
+				{#if s.system}<p>Procesy: {s.system.procs} · zalogowani: {s.system.users}{#if s.system.failedUnits != null}{' '}· usługi z błędem: {s.system.failedUnits}{/if}</p>
+				<p>Aktualizacje systemu: {s.system.updates == null ? 'nie wiadomo' : s.system.updates ? `${s.system.updates} (w tym bezpieczeństwa: ${s.system.securityUpdates ?? 0})` : 'brak'}{#if s.system.rebootRequired}{' '}· <b>wymaga ponownego uruchomienia</b>{/if}</p>{/if}
+				{#if s.machine?.bios && adv}<p>BIOS {s.machine.bios}</p>{/if}
+				<p class="mute">Agent w wersji {s.agent} · połączenie: {h.target}</p>
 			</div>
-		</section>
-	{/if}
+			<div class="card small info">
+				<h3>Procesor</h3>
+				<p><b>{s.cpuModel}</b></p>
+				<p>{s.cores} rdzenie{#if s.cpuMhz}{' '}· teraz {mhz(s.cpuMhz)}{/if}{#if s.cpuMaxMhz}{' '}· maks. {mhz(s.cpuMaxMhz)}{/if}{#if s.governor && adv}{' '}· tryb {s.governor}{/if}</p>
+				<p>Obciążenie (1 / 5 / 15 min): {s.load.join(' / ')}</p>
+				{#if s.coreUse?.length}
+					<div class="cores">{#each s.coreUse as c, i}<div class="core" title="Rdzeń {i + 1}: {c}%"><span class="bar" style="--p: {c}%"></span><span class="mute">{i + 1}: {c}%</span></div>{/each}</div>
+				{/if}
+				{#if s.temps?.length}<p>Czujniki: {s.temps.map((/** @type {any} */ t) => `${t.label || t.chip} ${Math.round(t.c)}°C`).join(' · ')}</p>{/if}
+				{#if s.fans?.length}<p>Wentylator: {s.fans.join(', ')} obr./min</p>{/if}
+			</div>
+			<div class="card small info">
+				<h3>Grafika</h3>
+				{#each s.gpus ?? [] as g}
+					<p><b>{gpuName(g)}</b>{#if adv}{' '}({g.driver}){/if}</p>
+					<p>Praca: {g.busy == null ? 'nie wiadomo' : `${g.busy}%`}{#if g.mhz}{' '}· taktowanie {mhz(g.mhz)}{#if g.maxMhz}{' '}z {mhz(g.maxMhz)}{/if}{/if}{#if g.temp != null}{' '}· {g.temp}°C{/if}</p>
+					{#if g.vramTotal}<p>Pamięć karty: {bytes(g.vramUsed)} z {bytes(g.vramTotal)}</p>{/if}
+				{:else}
+					<p class="mute">{(s.agent ?? 0) < 2 ? 'Starszy agent nie podaje karty graficznej. Uruchom „npm run host-setup”.' : 'Maszyna nie pokazuje karty graficznej.'}</p>
+				{/each}
+			</div>
+			<div class="card small info">
+				<h3>Pamięć</h3>
+				<p>Zajęte {bytes(s.mem.total - s.mem.available)} z {bytes(s.mem.total)} ({r.mem}%) · wolne dla programów {bytes(s.mem.available)}</p>
+				{#if s.memDetail}<p>Pamięć podręczna plików: {bytes(s.memDetail.cached + s.memDetail.buffers)}{#if adv}{' '}· współdzielona {bytes(s.memDetail.shared)}{/if}</p>{/if}
+				<p>Plik wymiany: {s.mem.swapTotal ? `${bytes(s.mem.swapTotal - s.mem.swapFree)} z ${bytes(s.mem.swapTotal)}` : 'brak'}</p>
+			</div>
+			<div class="card small info">
+				<h3>Dyski</h3>
+				{#each s.drives ?? [] as d}
+					<p><b>{d.name}</b>{#if d.model}{' '}{d.model}{/if} · {d.ssd ? 'SSD' : 'HDD'} · {bytes(d.size)} · odczyt {rate(d.readBps)} · zapis {rate(d.writeBps)}</p>
+				{/each}
+				{#each r.disks as d}<p>{d.mount}: wolne {bytes(d.avail)} z {bytes(d.used + d.avail)} ({d.pct}% zajęte){#if adv}{' '}· {d.path}{/if}</p>{/each}
+			</div>
+			<div class="card small info">
+				<h3>Sieć</h3>
+				{#each ifaces as i}
+					<p><b>{i.name}</b> {i.wifi ? '(Wi‑Fi)' : /^wg/.test(i.name) ? '(WireGuard)' : ''} · {i.state === 'up' ? 'połączona' : i.state === 'unknown' ? 'aktywna' : 'rozłączona'}{#if i.ip}{' '}· {i.ip}{/if}{#if i.mbit}{' '}· łącze {i.mbit} Mb/s{/if} · ↑ {rate(i.txBps)} ↓ {rate(i.rxBps)}</p>
+				{:else}
+					<p class="mute">Starszy agent nie podaje kart sieciowych.</p>
+				{/each}
+			</div>
+			{#if s.power?.batteries?.length}
+				<div class="card small info">
+					<h3>Zasilanie</h3>
+					<p>{s.power.ac === false ? 'Na baterii' : 'Na zasilaczu'} · bateria {s.power.batteries[0].percent}% ({s.power.batteries[0].status})</p>
+					{#if s.batteryHealth?.percent != null}<p>Stan baterii: {s.batteryHealth.percent}% pierwotnej pojemności{#if s.batteryHealth.cycles}{' '}· {s.batteryHealth.cycles} cykli ładowania{/if}</p>{/if}
+				</div>
+			{/if}
+			{#if s.top}
+				<div class="card small info">
+					<h3>Programy, które zużywają najwięcej <Help text="Procesor: średnio od uruchomienia programu. Pamięć: ile RAM zajmuje teraz." /></h3>
+					<table>
+						<thead><tr><th>Procesor</th><th></th><th>Pamięć</th><th></th></tr></thead>
+						<tbody>
+							{#each s.top.cpu.slice(0, 5) as p, i}
+								<tr><td>{p.name}{#if adv}{' '}<span class="mute">({p.pid})</span>{/if}</td><td>{p.cpu}%</td><td>{s.top.mem[i]?.name ?? ''}</td><td>{s.top.mem[i] ? bytes(s.top.mem[i].rss) : ''}</td></tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</div>
+	</section>
 {/if}
 
 <style>
@@ -178,4 +264,12 @@
 	.okmsg { color: var(--ok); }
 	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 	h3 { margin: 0; font-size: 15px; }
+	.info p { margin: 4px 0; }
+	.info h3 { margin-bottom: 6px; display: flex; gap: 4px; align-items: center; }
+	.cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin: 6px 0; }
+	.core .bar { margin: 0 0 2px; --c: var(--gold); }
+	table { width: 100%; border-collapse: collapse; }
+	th { text-align: left; color: var(--mute); font-weight: 500; }
+	td, th { padding: 2px 6px 2px 0; }
+	td:nth-child(2), td:nth-child(4) { text-align: right; padding-right: 14px; white-space: nowrap; }
 </style>

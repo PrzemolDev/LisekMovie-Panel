@@ -16,7 +16,7 @@ function buckets(h, ms = 5 * 60000) {
 		const v = a.map((x) => x[f]).filter((x) => x != null);
 		return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 	};
-	return [...m].map(([t, a]) => ({ t: t + ms / 2, cpu: avg(a, 'cpu'), mem: avg(a, 'mem'), temp: avg(a, 'temp'), rx: avg(a, 'rx'), tx: avg(a, 'tx') }));
+	return [...m].map(([t, a]) => ({ t: t + ms / 2, cpu: avg(a, 'cpu'), mem: avg(a, 'mem'), temp: avg(a, 'temp'), rx: avg(a, 'rx'), tx: avg(a, 'tx'), gpu: avg(a, 'gpu') }));
 }
 
 export function load({ depends }) {

@@ -1,8 +1,11 @@
 # Server machine ("Maszyna" tab)
 
-The **Maszyna** page shows the computer that runs the LisekMovie server: CPU, RAM, disks, temperature,
-fan, battery and charger, network, uptime, whether the server process is running, the server's code
-version and the last update. It keeps 24 hours of history (5-minute averages) and can restart the
+The **Maszyna** page shows the computer that runs the LisekMovie server: CPU (per core, frequency),
+graphics (Intel busy time from RC6 residency and frequency, AMD `gpu_busy_percent` and VRAM, NVIDIA through
+`nvidia-smi`), RAM, disks (model, SSD/HDD, read/write speed, free space), temperatures, fan, battery
+(charge, health, cycles) and charger, network cards (address, link speed, traffic), uptime, laptop model and
+BIOS, top programs by CPU and RAM, clients connected to the server port, failed system services, pending
+system updates and "reboot required", whether the server process is running, its code version and the last update. It keeps 24 hours of history (5-minute averages) and can restart the
 server or run its update script, each with a confirmation and an audit-log entry.
 
 ## How it connects
@@ -53,6 +56,7 @@ Optional file `~/.lisek-panel/agent.conf` (bash syntax):
 | `UPDATE_CMD` | `bash ~/update.sh` | update command; runs in the background, log in `~/.lisek-panel/update.log` |
 | `RESTART_CMD` | empty (use systemctl) | own restart command, e.g. when the server is not a systemd service |
 | `LOG_FILE` | empty | log file to show when there is no systemd unit |
+| `SERVER_PORT` | `8096` | server port; open connections to it are shown as "Połączenia z serwerem" |
 | `WATCH_DIRS` | `/ ~ ~/lisek ~/lisek-file` | folders whose disks are shown |
 
 ## Restart
