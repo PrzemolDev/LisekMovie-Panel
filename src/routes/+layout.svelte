@@ -1,4 +1,5 @@
 <script>
+	import { setPref as savePref } from '#lib/prefs.js';
 	import '../app.css';
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, invalidate, invalidateAll } from '$app/navigation';
@@ -99,12 +100,8 @@
 	});
 
 	/** @param {Record<string, string>} pref */
-	async function setPref(pref) {
-		await fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pref) });
-		if (pref.theme) document.documentElement.dataset.theme = pref.theme;
-		await invalidateAll();
-		if (pref.density || pref.mode) document.documentElement.dataset.density = (pref.mode ?? data.mode) === 'advanced' ? (pref.density ?? data.density) : 'comfortable';
-	}
+	/** @param {{ mode?: string, theme?: string, density?: string }} pref */
+	const setPref = (pref) => savePref(pref, data);
 	async function refresh() {
 		refreshing = true;
 		try {
@@ -143,7 +140,7 @@
 	</div>
 {/snippet}
 
-{#if data.user}
+{#if data.user && !page.url.pathname.startsWith('/setup')}
 	<div class="shell" data-mode={data.mode}>
 		<aside class="side" aria-label="Pasek boczny">
 			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>LisekMovie <b>Panel</b></span></a>

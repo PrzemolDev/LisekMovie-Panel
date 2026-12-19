@@ -1,7 +1,11 @@
 <script>
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Status from '#lib/components/Status.svelte';
+	import Confirm from '#lib/components/Confirm.svelte';
 	import { ago, when } from '#lib/format.js';
+	import { setPref, ADVANCED_ADDS } from '#lib/prefs.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -35,13 +39,55 @@
 
 <svelte:head><title>Ustawienia · LisekMovie Panel</title></svelte:head>
 
-<section class="section"><h1>Ustawienia</h1></section>
+<section class="section">
+	<h1>Ustawienia</h1>
+	<p class="lede">Wygląd, obserwowane repozytoria, powiadomienia, konto i dziennik zdarzeń.</p>
+</section>
+
+<section class="section" id="wyglad">
+	<header><h2>Wygląd</h2><Help text="Te ustawienia są zapisane w tej przeglądarce (ciasteczko). Na telefonie zmienisz je też w menu „Więcej”." /></header>
+	<div class="card look">
+		<div class="opt">
+			<span class="lbl">Tryb widoku</span>
+			<div class="choices" role="group" aria-label="Tryb widoku">
+				{#each [['simple', 'Prosty', 'Werdykty, najważniejsze liczby i podpowiedzi. Dla każdego.', 'eye'], ['advanced', 'Zaawansowany', 'To samo plus szczegóły techniczne (lista niżej).', 'wrench']] as [id, label, text, icon]}
+					<button class="choice" class:on={data.mode === id} aria-pressed={data.mode === id} onclick={() => setPref({ mode: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span>{#if data.mode === id}<Icon name="check" size={16} />{/if}</button>
+				{/each}
+			</div>
+		</div>
+		<div class="opt">
+			<span class="lbl">Motyw</span>
+			<div class="choices three" role="group" aria-label="Motyw">
+				{#each [['auto', 'Automatyczny', 'Jak w systemie', 'themeAuto'], ['dark', 'Ciemny', 'Złoto na czerni', 'moon'], ['light', 'Jasny', 'Na dzień', 'sun']] as [id, label, text, icon]}
+					<button class="choice" class:on={data.theme === id} aria-pressed={data.theme === id} onclick={() => setPref({ theme: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span></button>
+				{/each}
+			</div>
+		</div>
+		<div class="opt">
+			<span class="lbl">Gęstość</span>
+			{#if adv}
+				<div class="choices" role="group" aria-label="Gęstość widoku">
+					{#each [['comfortable', 'Wygodna', 'Więcej miejsca, łatwiej dotknąć', 'comfortable'], ['compact', 'Zwarta', 'Więcej wierszy na ekranie', 'compact']] as [id, label, text, icon]}
+						<button class="choice" class:on={(data.density ?? 'comfortable') === id} aria-pressed={(data.density ?? 'comfortable') === id} onclick={() => setPref({ density: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span></button>
+					{/each}
+				</div>
+			{:else}
+				<p class="small mute">Dostępna w trybie Zaawansowanym. W trybie Prostym zawsze wygodna.</p>
+			{/if}
+		</div>
+		<details class="adds" open={adv}>
+			<summary>Co dodaje tryb Zaawansowany</summary>
+			<dl>{#each ADVANCED_ADDS as [where, what]}<dt>{where}</dt><dd>{what}</dd>{/each}</dl>
+			<p class="xs mute">Akcje (restart, aktualizacja, ponawianie testów) są dostępne w obu trybach. Tryb zmienia tylko to, ile szczegółów widać.</p>
+		</details>
+	</div>
+</section>
 
 <section class="section">
 	<header><h2>Repozytoria</h2><Help text="Lista repozytoriów, które panel obserwuje. Usunięcie z listy nic nie zmienia na GitHubie, panel po prostu przestaje je pokazywać." /></header>
 	{#if form?.repoError}<p class="err" role="alert">{form.repoError}</p>{/if}
 	{#if form?.repoOk}<p class="ok" role="status">{form.repoOk}</p>{/if}
-	<div class="scroll">
+	<div class="card flat scroll tbl">
 		<table class="stack">
 			<thead><tr><th>Repozytorium</th><th>Nazwa w panelu</th><th>Rodzaj</th><th>Przypięte <Help text="Przypięte aplikacje są na początku listy." /></th><th>Plik z wersją <Help text="Opcjonalnie: plik, z którego panel czyta numer wersji, np. Cargo.toml. Puste = panel szuka sam." /></th><th></th></tr></thead>
 			<tbody>
@@ -55,10 +101,10 @@
 								<select name="kind" value={r.kind} aria-label="Rodzaj">{#each data.kinds as k}<option value={k.k}>{k.name}</option>{/each}</select>
 								<label class="chk"><input type="checkbox" name="pinned" checked={!!r.pinned} /> tak</label>
 								<input name="version_file" value={r.version_file ?? ''} placeholder="auto" aria-label="Plik z wersją" />
-								<button>Zapisz</button>
+								<button><Icon name="check" size={16} />Zapisz</button>
 							</form>
 						</td>
-						<td><form method="POST" action="?/deleteRepo" use:enhance><input type="hidden" name="full_name" value={r.full_name} /><button class="danger" title="Usuń z listy panelu">Usuń</button></form></td>
+						<td><Confirm action="?/deleteRepo" danger icon="trash" label="Usuń z panelu" okText="Usunięto {r.label} z panelu" fields={{ full_name: r.full_name }} text="Panel przestanie pokazywać {r.full_name}. Na GitHubie nic się nie zmienia; możesz je dodać z powrotem w każdej chwili." /></td>
 					</tr>
 				{/each}
 			</tbody>
@@ -70,7 +116,7 @@
 			<input name="full_name" placeholder="LisekMovieApp/LisekMovie-plugin-nowy" required aria-label="Repozytorium (właściciel/nazwa)" />
 			<input name="label" placeholder="Nazwa w panelu (opcjonalnie)" aria-label="Nazwa w panelu" />
 			<select name="kind" aria-label="Rodzaj">{#each data.kinds as k}<option value={k.k}>{k.name}</option>{/each}</select>
-			<button class="primary">Dodaj</button>
+			<button class="primary"><Icon name="plus" size={16} />Dodaj</button>
 		</div>
 		<p class="small mute">Możesz też wkleić cały adres, np. https://github.com/LisekMovieApp/LisekMovie-plugin-tmdb.</p>
 	</form>
@@ -127,7 +173,7 @@
 
 		<div class="row"><button class="primary">Zapisz powiadomienia</button></div>
 	</form>
-	<form method="POST" action="?/notifyTest" use:enhance style="margin-top:8px"><button>Wyślij wiadomość testową</button></form>
+	<form method="POST" action="?/notifyTest" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />Wyślij wiadomość testową</button></form>
 </section>
 
 <section class="section" id="aktualizacja">
@@ -144,7 +190,7 @@
 			{#if data.update.error}<p class="err" role="alert">{data.update.error}</p>{/if}
 			{#if form?.updateError}<p class="err" role="alert">{form.updateError}</p>{/if}
 			{#if data.update.behind > 0}
-				<p><b class="warn">Jest nowsza wersja panelu</b>: {data.update.behind} {data.update.behind === 1 ? 'zmiana' : 'zmian'}.</p>
+				<p><Status s="warn" text="Jest nowsza wersja panelu" />: {data.update.behind} {data.update.behind === 1 ? 'zmiana' : 'zmian'}.</p>
 				<ul class="small">{#each data.update.changes.slice(0, 15) as c (c.sha)}<li>{c.message} <span class="mute">({ago(c.date)})</span></li>{/each}</ul>
 				{#if data.update.canRestart}
 					<form method="POST" action="?/applyUpdate" use:enhance={() => { updating = true; return async ({ update }) => { await update({ invalidateAll: false }); waitForRestart(); }; }}>
@@ -154,7 +200,7 @@
 					<p>Panel nie został uruchomiony przez <code>start-panel.bat</code> / <code>npm run panel</code>, więc nie może uruchomić się ponownie sam. Zamknij go i uruchom jeszcze raz przez <code>start-panel.bat</code>: zaktualizuje się przy starcie.</p>
 				{/if}
 			{:else if !data.update.error && data.update.checkedAt}
-				<p class="ok">Masz najnowszą wersję panelu.</p>
+				<p class="ok"><Status s="ok" text="Masz najnowszą wersję panelu" /></p>
 			{/if}
 			<form method="POST" action="?/checkUpdate" use:enhance><button>Sprawdź teraz</button></form>
 		{/if}
@@ -164,10 +210,10 @@
 <section class="section">
 	<header><h2>GitHub</h2></header>
 	<div class="card">
-		<p>Token GitHuba: {#if data.token.present}<b class="ok">ustawiony</b> (wartość nigdy nie jest pokazywana){:else}<b class="err">brak</b>: dopisz <code>GITHUB_TOKEN=…</code> w pliku <code>.env</code> i uruchom panel ponownie.{/if}
+		<p>Token GitHuba: {#if data.token.present}<Status s="ok" text="ustawiony" /> (wartość nigdy nie jest pokazywana){:else}<Status s="bad" text="brak" />: dopisz <code>GITHUB_TOKEN=…</code> w pliku <code>.env</code> i uruchom panel ponownie.{/if}
 			<Help text="Token to hasło dla programów. Panel używa go tylko po stronie serwera, przeglądarka nigdy go nie widzi. Wystarczy token tylko do odczytu." /></p>
 		{#if data.token.rate.remaining != null}<p>Limit zapytań: zostało <b>{data.token.rate.remaining}</b> z {data.token.rate.limit}, odnowi się {when(new Date(data.token.rate.reset).toISOString())}. Odpowiedzi z pamięci podręcznej oszczędziły {data.token.rate.saved} zapytań.</p>{/if}
-		<p>Akcje (ponawianie, anulowanie, uruchamianie ręczne): <b>{data.actionsEnabled ? 'włączone' : 'wyłączone'}</b>{#if data.actionsEnabled} · token do akcji: <b>{data.writeToken ? 'osobny' : 'ten sam co do czytania'}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
+		<p>Akcje (ponawianie, anulowanie, uruchamianie ręczne): <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} · token do akcji: <b>{data.writeToken ? 'osobny' : 'ten sam co do czytania'}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
 	</div>
 </section>
 
@@ -209,10 +255,10 @@
 
 <section class="section">
 	<header><h2>Dziennik zdarzeń</h2><Help text="Kto i kiedy logował się do panelu albo coś w nim zmieniał. Służy do kontroli bezpieczeństwa." /></header>
-	<div class="scroll">
+	<div class="card flat scroll tbl audit">
 		<table class="stack">
 			<thead><tr><th>Kiedy</th><th>Kto</th><th>Co</th><th>Czego dotyczy</th><th>Wynik</th></tr></thead>
-			<tbody>{#each data.audit as a}<tr><td>{when(new Date(a.at).toISOString())}</td><td>{a.user}</td><td>{a.action}</td><td>{a.target}</td><td>{a.result}</td></tr>{/each}</tbody>
+			<tbody>{#each data.audit as a}<tr><td>{when(new Date(a.at).toISOString())}</td><td>{a.user}</td><td>{a.action}</td><td>{a.target}</td><td>{#if /^(ok|success)/i.test(a.result ?? '')}<Status s="ok" text={a.result} />{:else if /fail|error|denied|błąd/i.test(a.result ?? '')}<Status s="bad" text={a.result} />{:else}{a.result}{/if}</td></tr>{:else}<tr><td colspan="5" class="mute">Jeszcze nic się nie wydarzyło.</td></tr>{/each}</tbody>
 		</table>
 	</div>
 </section>
@@ -227,8 +273,23 @@
 	.chk input { width: auto; min-height: 0; flex: none; }
 	.add { margin-top: 14px; }
 	.grid2 { display: grid; gap: 10px 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: end; }
-	.danger:hover { border-color: var(--bad); color: var(--bad); }
-	.ok { color: var(--ok); }
+	.ok { color: var(--ok-ink); }
+	.tbl { padding: 0; }
+	.tbl td:first-child, .tbl th:first-child { padding-left: 16px; }
+	.audit { max-height: 520px; overflow: auto; }
+	.look { display: grid; gap: 18px; }
+	.opt { display: grid; grid-template-columns: 9em 1fr; gap: 12px; align-items: start; }
+	.lbl { font-weight: 600; font-size: var(--t-sm); padding-top: 12px; }
+	.choices { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+	.choice { justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 56px; padding: 10px 14px; gap: 12px; background: var(--surface-2); margin: 0 !important; }
+	.choice > span { display: grid; flex: 1; font-weight: 400; }
+	.choice b { font-weight: 600; }
+	.choice .xs { color: var(--ink-3); }
+	.choice.on { border-color: var(--gold); background: var(--gold-soft); color: var(--ink); }
+	.adds summary { cursor: pointer; font-weight: 600; }
+	.adds dl { display: grid; grid-template-columns: 11em 1fr; gap: 6px 16px; margin: 10px 0; font-size: var(--t-sm); }
+	.adds dt { font-weight: 600; } .adds dd { margin: 0; color: var(--ink-2); }
+	@media (max-width: 640px) { .opt, .adds dl { grid-template-columns: 1fr; } .lbl { padding-top: 0; } }
 	.card button { margin-top: 12px; }
 	.codes { columns: 2; padding-left: 22px; }
 </style>

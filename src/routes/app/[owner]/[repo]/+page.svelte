@@ -44,7 +44,7 @@
 							<a class="lvl-{runState(x)}" href="/run/{r.full_name}/{x.id}" title="{when(x.created)} · {STATE_TEXT[runState(x)]} · {x.sha} {x.title}"><span class="sr">{STATE_TEXT[runState(x)]}</span></a>
 						{/each}
 					</div>
-					{#if w.detail?.cancel}<p class="small">ℹ️ {w.detail.cancel.text}</p>{/if}
+					{#if w.detail?.cancel}<p class="small inote"><Icon name="info" size={14} />{w.detail.cancel.text}</p>{/if}
 					{#if adv && w.detail?.jobs}
 						<ul class="jobs small">
 							{#each w.detail.jobs as j}<li><Status s={runState(j)} /> <a href={j.url} target="_blank" rel="noopener">{j.name}</a>{#if j.failedSteps.length} · krok: <code>{j.failedSteps[0]}</code>{/if}</li>{/each}
@@ -119,7 +119,7 @@
 		{:else}
 			<ul class="list">
 				{#each r.unreleased as c}
-					<li><span class="who" title={c.byClaude ? 'Zmianę zrobił Claude' : 'Zmianę zrobił człowiek'}>{c.byClaude ? '🤖' : '👤'}</span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="mute small">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>
+					<li><span class="who" title={c.byClaude ? 'Zmianę zrobił Claude' : 'Zmianę zrobił człowiek'}><Icon name={c.byClaude ? 'bot' : 'user'} size={16} /></span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="mute small">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>
 				{/each}
 			</ul>
 			{#if r.compareUrl}<a class="small" href={r.compareUrl} target="_blank" rel="noopener">Pełne porównanie na GitHubie</a>{/if}
@@ -153,6 +153,7 @@
 {/if}
 
 <style>
+	.inote { display: flex; gap: 6px; align-items: center; }
 	.disp { display: grid; gap: 6px; margin-top: 8px; }
 	.head { display: flex; gap: 16px; align-items: flex-start; margin-top: 26px; }
 	.ico { color: var(--gold); padding-top: 6px; }

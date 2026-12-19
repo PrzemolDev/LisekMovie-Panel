@@ -1,4 +1,6 @@
 <script>
+	import AuthCard from '#lib/components/AuthCard.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	/** @type {{ data: { codes: string[] } }} */
 	let { data } = $props();
 	let saved = $state(false);
@@ -8,22 +10,19 @@
 	}
 </script>
 
-<div class="auth card">
-	<h1>Pierwsze uruchomienie</h1>
-	<h2>Krok 3 z 3: kody odzyskiwania</h2>
-	<p>Konto gotowe. To są <b>kody odzyskiwania</b>: każdy działa jeden raz, zamiast kodu z telefonu, gdy zgubisz telefon. <b>Zapisz je teraz</b> (wydrukuj albo zapisz w menedżerze haseł). Panel pokazuje je tylko ten jeden raz.</p>
+<AuthCard wide title="Zapisz kody odzyskiwania" step={3} steps={['Konto', 'Telefon (2FA)', 'Kody odzyskiwania']}>
+	<p class="sub">Konto gotowe. To są <b>kody odzyskiwania</b>: każdy działa jeden raz, zamiast kodu z telefonu, gdy zgubisz telefon. <b>Zapisz je teraz</b> (wydrukuj albo zapisz w menedżerze haseł). Panel pokazuje je tylko ten jeden raz.</p>
 	<ol class="codes">{#each data.codes as c}<li><code>{c}</code></li>{/each}</ol>
-	<button onclick={copy}>{copied ? 'Skopiowano' : 'Kopiuj kody'}</button>
+	<button onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={16} />{copied ? 'Skopiowano' : 'Kopiuj kody'}</button>
 	<label class="chk"><input type="checkbox" bind:checked={saved} /> Zapisałem kody w bezpiecznym miejscu</label>
-	<a class="btn primary" class:disabled={!saved} href={saved ? '/' : undefined} aria-disabled={!saved}>Przejdź do panelu</a>
-</div>
+	<a class="btn primary" class:disabled={!saved} href={saved ? '/' : undefined} aria-disabled={!saved}>Przejdź do panelu<Icon name="chevron" size={16} /></a>
+</AuthCard>
 
 <style>
-	.auth { max-width: 520px; margin: 6vh auto; }
-	h2 { margin: 14px 0 6px; color: var(--gold-ink); }
-	.codes { columns: 2; font-size: 16px; padding-left: 22px; }
+	.sub { color: var(--ink-2); margin: 6px 0 0; }
+	.codes { columns: 2; font-size: 16px; padding: 14px 14px 14px 36px; background: var(--surface-2); border-radius: var(--radius); margin: 14px 0; }
 	.chk { display: flex; gap: 8px; align-items: center; font-weight: 400; }
 	.chk input { width: auto; min-height: 0; }
-	.btn { margin-top: 12px; }
+	.btn { margin-top: 12px; width: 100%; min-height: 44px; }
 	.disabled { opacity: 0.5; pointer-events: none; }
 </style>

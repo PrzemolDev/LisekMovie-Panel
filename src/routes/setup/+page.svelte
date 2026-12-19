@@ -1,14 +1,12 @@
 <script>
+	import AuthCard from '#lib/components/AuthCard.svelte';
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 </script>
 
-<div class="auth card">
-	<img src="/logo.svg" alt="" width="72" height="72" style="display:block;margin:0 auto 8px" />
-	<h1>Pierwsze uruchomienie</h1>
+<AuthCard wide title={data.step === 'totp' ? 'Połącz telefon' : 'Załóż konto'} step={data.step === 'totp' ? 2 : 1} steps={['Konto', 'Telefon (2FA)', 'Kody odzyskiwania']}>
 	{#if data.step === 'totp'}
-		<h2>Krok 2 z 3: telefon (2FA)</h2>
-		<p>Druga warstwa ochrony: oprócz hasła będziesz wpisywać 6-cyfrowy kod z telefonu.</p>
+		<p class="sub">Druga warstwa ochrony: oprócz hasła będziesz wpisywać 6-cyfrowy kod z telefonu.</p>
 		<ol>
 			<li>Zainstaluj na telefonie aplikację z kodami, np. <b>Google Authenticator</b>, <b>Microsoft Authenticator</b> albo <b>Aegis</b>.</li>
 			<li>W aplikacji wybierz „Dodaj” i zeskanuj ten kod QR:</li>
@@ -22,8 +20,7 @@
 			<button class="primary">Potwierdź</button>
 		</form>
 	{:else}
-		<h2>Krok 1 z 3: konto</h2>
-		<p>Panel nie ma jeszcze żadnego konta ani domyślnego hasła. Załóż swoje.</p>
+		<p class="sub">Panel nie ma jeszcze żadnego konta ani domyślnego hasła. Załóż swoje.</p>
 		<form method="POST" action="?/start">
 			<label for="code">Kod pierwszego uruchomienia</label>
 			<input id="code" name="code" required autocomplete="off" placeholder="np. 3F9A1C0B7E" />
@@ -38,13 +35,11 @@
 			<button class="primary">Dalej</button>
 		</form>
 	{/if}
-</div>
+</AuthCard>
 
 <style>
-	.auth { max-width: 520px; margin: 6vh auto; }
-	h2 { margin: 14px 0 6px; color: var(--gold-ink); }
-	button { margin-top: 16px; }
-	.qr { background: #fff; padding: 10px; border-radius: 12px; width: 220px; margin: 10px 0; }
+	.sub { color: var(--ink-2); margin: 6px 0 0; }
+	.qr { background: #fff; padding: 10px; border-radius: 12px; width: 220px; margin: 10px auto; }
 	.qr :global(svg) { display: block; width: 200px; height: 200px; }
 	ol { padding-left: 22px; }
 </style>

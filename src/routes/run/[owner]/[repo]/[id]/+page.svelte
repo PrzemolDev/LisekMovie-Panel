@@ -67,7 +67,7 @@
 		<p class="small mute">Ponawianie i anulowanie z panelu jest wyłączone. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, dopisz w pliku .env PANEL_ACTIONS=1 i daj tokenowi uprawnienie Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika." /></p>
 	{/if}
 	{#if run.state === 'bad'}
-		<CopyText text={forClaude} label="📋 Skopiuj dla Claude'a" help="Gotowy opis błędu: wklej go Claude'owi albo programiście." />
+		<CopyText text={forClaude} label="Skopiuj dla Claude'a" help="Gotowy opis błędu: wklej go Claude'owi albo programiście." />
 	{/if}
 	<p class="small"><a href={run.url} target="_blank" rel="noopener">Otwórz na GitHubie</a> (pełne logi)</p>
 </section>

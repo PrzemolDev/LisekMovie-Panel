@@ -14,6 +14,8 @@
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
 	let busy = $state(false);
+	/** The first text message in an action's answer whose key matches, e.g. repoOk or actError. @param {any} d @param {RegExp} re */
+	const pick = (d, re) => Object.entries(d ?? {}).find(([k, v]) => re.test(k) && typeof v === 'string')?.[1];
 	const id = 'c' + Math.random().toString(36).slice(2, 8);
 </script>
 
@@ -34,8 +36,8 @@
 				busy = false;
 				dlg?.close();
 				await update({ reset: false });
-				if (result.type === 'success') toast('ok', [/** @type {any} */ (result).data?.actOk, /** @type {any} */ (result).data?.ok].find((x) => typeof x === 'string') ?? okText ?? `${label}: gotowe`);
-				else if (result.type === 'failure') toast('bad', /** @type {any} */ (result).data?.actError ?? /** @type {any} */ (result).data?.error ?? /** @type {any} */ (result).data?.err ?? `${label}: nie udało się`, 'Szczegóły są na stronie. Możesz spróbować jeszcze raz.');
+				if (result.type === 'success') toast('ok', pick(/** @type {any} */ (result).data, /^(actOk|ok|\w+Ok)$/) ?? okText ?? `${label}: gotowe`);
+				else if (result.type === 'failure') toast('bad', pick(/** @type {any} */ (result).data, /^(actError|error|err|\w+Error)$/) ?? `${label}: nie udało się`, 'Szczegóły są na stronie. Możesz spróbować jeszcze raz.');
 				else if (result.type === 'error') toast('bad', `${label}: nie udało się`, 'Panel nie dostał odpowiedzi. Sprawdź połączenie i spróbuj ponownie.');
 				onDone?.(result);
 			};

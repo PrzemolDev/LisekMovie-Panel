@@ -1,6 +1,8 @@
 <script>
 	import Status from '#lib/components/Status.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { FAQ, GLOSSARY } from '#lib/glossary.js';
+	import { ADVANCED_ADDS } from '#lib/prefs.js';
 	let q = $state('');
 	const g = $derived(GLOSSARY.filter(([t, d, e]) => !q || (t + d + e).toLowerCase().includes(q.toLowerCase())));
 </script>
@@ -14,16 +16,25 @@
 
 <section class="section">
 	<h2>Co znaczą kolory i znaczki</h2>
-	<dl class="legend">
-		<dt>✅ <Status s="ok" /></dt><dd>Wszystko OK, nic nie musisz robić.</dd>
-		<dt>⚠️ <Status s="cancelled" /></dt><dd>Uwaga, ale to nie błąd w programie (np. GitHub nie dał maszyny). Zwykle wystarczy ponowić.</dd>
-		<dt>❌ <Status s="bad" /></dt><dd>Coś się zepsuło, trzeba sprawdzić. Przy każdym błędzie jest opis i podpowiedź, co dalej.</dd>
-		<dt>⏳ <Status s="run" /></dt><dd>Właśnie trwa. Panel sam pokaże wynik.</dd>
+	<p class="small mute">Stan zawsze ma ikonę i słowo, nie tylko kolor.</p>
+	<dl class="legend card">
+		<dt><Status s="ok" /></dt><dd>Wszystko OK, nic nie musisz robić.</dd>
+		<dt><Status s="warn" text="uwaga" /> <Status s="cancelled" /></dt><dd>Uwaga, ale to nie błąd w programie (np. GitHub nie dał maszyny). Zwykle wystarczy ponowić.</dd>
+		<dt><Status s="bad" /></dt><dd>Coś się zepsuło, trzeba sprawdzić. Przy każdym błędzie jest opis i podpowiedź, co dalej.</dd>
+		<dt><Status s="run" /></dt><dd>Właśnie trwa. Panel sam pokaże wynik.</dd>
 		<dt><Status s="queued" /></dt><dd>Czeka na wolną maszynę GitHuba.</dd>
 		<dt><Status s="skipped" /></dt><dd>Niepotrzebne tym razem, np. pakowanie, gdy nie ma wydania.</dd>
-		<dt>🤖 / 👤</dt><dd>Zmianę w kodzie zrobił Claude / człowiek.</dd>
-		<dt>?</dt><dd>Najedź myszką albo dotknij, żeby zobaczyć wyjaśnienie.</dd>
+		<dt class="ic"><Icon name="bot" size={18} /> / <Icon name="user" size={18} /></dt><dd>Zmianę w kodzie zrobił Claude / człowiek.</dd>
+		<dt class="ic"><Icon name="pause" size={18} /></dt><dd>Akcja przerywa oglądanie (np. restart serwera). Zawsze pyta o potwierdzenie.</dd>
+		<dt class="ic"><Icon name="lock" size={18} /></dt><dd>Przycisk jest teraz zablokowany. Pod nim jest powód i co zrobić, żeby go odblokować.</dd>
+		<dt class="ic"><span class="q">?</span></dt><dd>Najedź myszką, dotknij albo naciśnij Enter, żeby zobaczyć wyjaśnienie.</dd>
 	</dl>
+</section>
+
+<section class="section" id="tryby">
+	<h2>Tryb Prosty i Zaawansowany</h2>
+	<p class="small mute">Przełącznik jest na dole paska bocznego, a na telefonie w menu „Więcej”. Prosty pokazuje werdykty, najważniejsze liczby i podpowiedzi. Zaawansowany pokazuje to samo plus:</p>
+	<dl class="legend card">{#each ADVANCED_ADDS as [where, what]}<dt>{where}</dt><dd>{what}</dd>{/each}</dl>
 </section>
 
 <section class="section" id="maszyna">
@@ -85,7 +96,11 @@
 
 <style>
 	.legend, .gl { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr); gap: 10px 18px; margin: 0; }
-	dt { font-weight: 600; } dd { margin: 0; }
+	dt { font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } dd { margin: 0; color: var(--ink-2); }
+	.legend { margin-top: 8px; }
+	.ic { color: var(--ink-2); }
+	.q { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--gold-soft); color: var(--gold-ink); font-size: 12px; font-weight: 700; }
+	h2 { margin-bottom: 6px; }
 	details { margin-bottom: 8px; padding: 12px 16px; }
 	summary { cursor: pointer; font-weight: 600; }
 	.search { max-width: 280px; }

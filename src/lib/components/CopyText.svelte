@@ -1,5 +1,6 @@
 <!-- Button that copies a ready text to the clipboard, with a fallback box when the browser refuses. -->
 <script>
+	import Icon from './Icon.svelte';
 	/** @type {{ text: string, label?: string, help?: string }} */
 	let { text, label = 'Kopiuj', help = '' } = $props();
 	let done = $state(false);
@@ -16,7 +17,7 @@
 </script>
 
 <div class="copy">
-	<button type="button" onclick={copy}>{done ? '✓ Skopiowane' : label}</button>
+	<button type="button" onclick={copy}><Icon name={done ? "check" : "copy"} size={16} />{done ? "Skopiowane" : label}</button>
 	<button type="button" class="link small" onclick={() => (show = !show)}>{show ? 'ukryj tekst' : 'pokaż tekst'}</button>
 	{#if help}<span class="small mute">{help}</span>{/if}
 	{#if show}<textarea readonly rows="10" onfocus={(e) => e.currentTarget.select()}>{text}</textarea>{/if}
