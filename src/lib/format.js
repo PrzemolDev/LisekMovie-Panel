@@ -29,9 +29,10 @@ export function dur(a, b) {
 
 /** @param {number} n */
 export function bytes(n) {
-	if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-	if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-	return Math.max(1, Math.round(n / 1024)) + ' KB';
+	// Polish style: decimal comma and a non-breaking space before the unit ("2,67 GB").
+	if (n >= 1073741824) return (n / 1073741824).toFixed(2).replace('.', ',') + '\u00a0GB';
+	if (n >= 1048576) return (n / 1048576).toFixed(1).replace('.', ',') + '\u00a0MB';
+	return Math.max(1, Math.round(n / 1024)) + '\u00a0KB';
 }
 
 /** @param {number} n @param {string} one @param {string} few @param {string} many */
