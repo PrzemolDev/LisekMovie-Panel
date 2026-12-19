@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=7
+HELPER_VERSION=8
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -203,7 +203,8 @@ db_backup() {
 	ver=$(cat "$PREFIX/app/VERSION" 2>/dev/null); ver=${ver//[^A-Za-z0-9._+-]/_}
 	f="$BACKUP_DIR/lisekmovie-db-$(date +%Y%m%d-%H%M%S)-${ver:-unknown}-$tag.sql.gz"
 	echo "== pg_dump $PG_USER@$PG_HOST:$PG_PORT/$PG_DB -> $f"
-	if (umask 077 && PGPASSWORD=$PG_PASS pg_dump --no-owner --no-privileges -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" | gzip -c > "$f.partial") \
+	# pipefail: a failed pg_dump must fail the backup (gzip alone would still write a valid, empty file).
+	if (set -o pipefail; umask 077 && PGPASSWORD=$PG_PASS pg_dump --no-owner --no-privileges -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" | gzip -c > "$f.partial") \
 		&& [ -s "$f.partial" ] && gzip -t "$f.partial"; then
 		mv -f "$f.partial" "$f"
 		echo "== saved $(du -h "$f" | awk '{print $1}'): $f"
@@ -391,12 +392,122 @@ server_check() {
 	esac
 }
 
+# ---- machine configuration backups ----
+# One archive: server settings (.env, install.conf), the newest database backup, the panel's own files
+# on the machine (helper config, timers, watchdog), system settings to read back by hand (SSH, lid,
+# network, fstab, hosts) and lists (packages, enabled services, timers) with a sha256 manifest.
+# WireGuard keys are left out. Archives are root-only (0600) and never sent to the browser.
+UNIT_DIR=/etc/systemd/system
+[ "$(id -u)" != 0 ] && [ -n "${LISEK_UNIT_DIR:-}" ] && UNIT_DIR=$LISEK_UNIT_DIR
+MACHINE_DIR="$BACKUP_DIR/machine"
+TMPS=()
+trap '[ ${#TMPS[@]} -eq 0 ] || rm -rf -- "${TMPS[@]}"' EXIT
+DEST_FILE=/etc/lisek-panel/backup-dest
+mb_dest_ok() { # an existing folder on a mounted disk, under /mnt, /media, /srv or the backup folder
+	local d; d=$(realpath -e -- "$1" 2>/dev/null) || return 1
+	[ -d "$d" ] || return 1
+	case "$d/" in /mnt/*|/media/*|/srv/*|"$BACKUP_DIR"/*) ;; *) return 1 ;; esac
+	[[ "$d" =~ ^/[A-Za-z0-9._/@+-]+$ ]] || return 1
+	printf '%s' "$d"
+}
+mb_dirs() { echo "$MACHINE_DIR"; [ -r "$DEST_FILE" ] && { local d; d=$(mb_dest_ok "$(head -n1 "$DEST_FILE")") && [ "$d" != "$MACHINE_DIR" ] && echo "$d"; }; }
+mb_backup() {
+	local dest="$MACHINE_DIR" tmp ts out f
+	if [ -n "${1:-}" ]; then dest=$(mb_dest_ok "$1") || die "folder must exist on a disk under /mnt, /media or /srv"; fi
+	install -d -m 0700 "$MACHINE_DIR"
+	ts=$(date +%Y%m%d-%H%M%S)
+	tmp=$(mktemp -d /tmp/lisek-mb.XXXXXX) || die "no temp folder"
+	TMPS+=("$tmp")
+	echo "== database"
+	db_backup machine 2>&1 | tail -n 2
+	f=$(find "$BACKUP_DIR" -maxdepth 1 -name 'lisekmovie-db-*.sql.gz' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d' ' -f2-)
+	install -d "$tmp/server" "$tmp/panel" "$tmp/system" "$tmp/lists"
+	[ -n "$f" ] && cp -p -- "$f" "$tmp/server/"
+	echo "== server settings"
+	[ -f "$ENV_FILE" ] && cp -p -- "$ENV_FILE" "$tmp/server/env"
+	[ -f "$PREFIX/install.conf" ] && cp -p -- "$PREFIX/install.conf" "$tmp/server/install.conf"
+	[ -n "$SERVICE" ] && systemctl cat -- "$SERVICE" > "$tmp/server/$SERVICE.txt" 2>/dev/null
+	echo "== panel files on the machine"
+	cp -rp /etc/lisek-panel "$tmp/panel/etc-lisek-panel" 2>/dev/null
+	for u in "$UNIT_DIR"/lisek-panel-*; do [ -e "$u" ] && cp -p -- "$u" "$tmp/panel/"; done
+	[ -n "$SERVICE" ] && [ -d "$UNIT_DIR/$SERVICE.d" ] && cp -rp "$UNIT_DIR/$SERVICE.d" "$tmp/panel/"
+	echo "== system settings (to read back by hand)"
+	for x in /etc/ssh/sshd_config /etc/ssh/sshd_config.d /etc/systemd/logind.conf.d /etc/netplan /etc/fstab /etc/hosts /etc/hostname /etc/crontab /etc/cron.d /var/spool/cron/crontabs; do
+		[ -e "$x" ] && { install -d "$tmp/system$(dirname "$x")"; cp -rp -- "$x" "$tmp/system$x"; }
+	done
+	echo "== lists"
+	dpkg --get-selections > "$tmp/lists/packages.txt" 2>/dev/null
+	systemctl list-unit-files --state=enabled --no-legend > "$tmp/lists/enabled-services.txt" 2>/dev/null
+	systemctl list-timers --all --no-legend > "$tmp/lists/timers.txt" 2>/dev/null
+	command -v docker >/dev/null && docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' > "$tmp/lists/containers.txt" 2>/dev/null
+	{ echo "LisekMovie machine backup $ts"; echo "host $(hostname)"; echo "server $(cat "$PREFIX/app/VERSION" 2>/dev/null)"; } > "$tmp/README.txt"
+	(cd "$tmp" && find . -type f ! -name MANIFEST.sha256 -print0 | sort -z | xargs -0 sha256sum > MANIFEST.sha256)
+	out="$dest/lisek-machine-$ts.tar.gz"
+	echo "== archive $out"
+	(umask 077 && tar -C "$tmp" -czf "$out.partial" .) && gzip -t "$out.partial" && mv -f "$out.partial" "$out" || { rm -f -- "$out.partial"; die "archive failed"; }
+	chmod 0600 "$out"
+	[ "$dest" != "$MACHINE_DIR" ] && printf '%s\n' "$dest" > "$DEST_FILE"
+	# keep the newest 10 in that folder
+	find "$dest" -maxdepth 1 -name 'lisek-machine-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +11 | cut -d' ' -f2- | xargs -r rm -f --
+	echo "== saved $(du -h "$out" | awk '{print $1}'): $out"
+}
+mb_list() {
+	local d first=1
+	printf '{"ok":true,"dest":%s,"files":[' "$(js "$(head -n1 "$DEST_FILE" 2>/dev/null)")"
+	while read -r d; do
+		while read -r t size f; do
+			[ -n "$f" ] || continue
+			[ $first = 1 ] || printf ','; first=0
+			printf '{"name":%s,"dir":%s,"size":%s,"mtime":%s}' "$(js "${f##*/}")" "$(js "$d")" "$size" "${t%.*}"
+		done < <(find "$d" -maxdepth 1 -type f -name 'lisek-machine-*.tar.gz' -printf '%T@ %s %p\n' 2>/dev/null | sort -rn)
+	done < <(mb_dirs)
+	printf '],"disks":'
+	findmnt -rn -o TARGET,SIZE,AVAIL -t ext4,ext3,xfs,btrfs,vfat,exfat,ntfs,ntfs3,fuseblk 2>/dev/null | awk '$1 ~ /^\/(mnt|media|srv)\// {print $1 "\t" $2 "\t" $3}' | jarr
+	printf '}\n'
+}
+mb_find() { # NAME -> full path, only names this helper writes, only in its folders
+	[[ "$1" =~ ^lisek-machine-[0-9]{8}-[0-9]{6}\.tar\.gz$ ]] || die "bad name"
+	local d; while read -r d; do [ -f "$d/$1" ] && { printf '%s' "$d/$1"; return 0; }; done < <(mb_dirs)
+	die "no such backup"
+}
+mb_verify() {
+	local f tmp; f=$(mb_find "$1") || { printf '%s\n' "$f"; exit 2; }
+	tmp=$(mktemp -d /tmp/lisek-mbv.XXXXXX); TMPS+=("$tmp")
+	local ok=true msg="" n=0 db=false env=false
+	if ! gzip -t "$f" 2>/dev/null || ! tar -C "$tmp" -xzf "$f" 2>/dev/null; then ok=false; msg="archive is damaged"
+	elif ! (cd "$tmp" && sha256sum --quiet -c MANIFEST.sha256 >/dev/null 2>&1); then ok=false; msg="files do not match the manifest"
+	else
+		n=$(grep -c . "$tmp/MANIFEST.sha256")
+		# a real dump, not an empty one
+		local dump; dump=$(ls "$tmp"/server/lisekmovie-db-*.sql.gz 2>/dev/null | head -n1)
+		[ -n "$dump" ] && gzip -t "$dump" 2>/dev/null && gzip -dc "$dump" | head -c 4000 | grep -q 'PostgreSQL database dump' && db=true
+		[ -f "$tmp/server/env" ] && env=true
+	fi
+	printf '{"ok":true,"valid":%s,"message":%s,"files":%s,"database":%s,"settings":%s}\n' "$ok" "$(js "$msg")" "$n" "$db" "$env"
+}
+# Restore the server's and the panel's own settings (not the database, not system files): a copy of the
+# current ones first, then .env, install.conf, the panel's timers and watchdog, then the server restarts.
+mb_restore() {
+	local f tmp; f=$(mb_find "$1") || { printf '%s\n' "$f"; exit 2; }
+	tmp=$(mktemp -d /tmp/lisek-mbr.XXXXXX); TMPS+=("$tmp")
+	tar -C "$tmp" -xzf "$f" && (cd "$tmp" && sha256sum --quiet -c MANIFEST.sha256) || die "backup is damaged, nothing changed"
+	echo "== safety copy of the current settings"
+	mb_backup >/dev/null 2>&1 && echo "   done" || echo "   (could not make it)"
+	if [ -f "$tmp/server/env" ]; then install -d -m 0700 "$BACKUP_DIR/env"; [ -f "$ENV_FILE" ] && cp -p -- "$ENV_FILE" "$BACKUP_DIR/env/env-$(date +%Y%m%d-%H%M%S)"; install -m 0600 -o "$(stat -c %u "$ENV_FILE" 2>/dev/null || echo 0)" -g "$(stat -c %g "$ENV_FILE" 2>/dev/null || echo 0)" "$tmp/server/env" "$ENV_FILE"; echo "== server .env restored"; fi
+	[ -f "$tmp/server/install.conf" ] && install -m 0644 -o root -g root "$tmp/server/install.conf" "$PREFIX/install.conf" && echo "== install.conf restored"
+	local u; for u in "$tmp"/panel/lisek-panel-*; do [ -f "$u" ] && install -m 0644 "$u" "$UNIT_DIR/" && echo "== ${u##*/} restored"; done
+	[ -n "$SERVICE" ] && [ -d "$tmp/panel/$SERVICE.d" ] && { install -d "$UNIT_DIR/$SERVICE.d"; cp -p "$tmp/panel/$SERVICE.d"/50-lisek-panel-* "$UNIT_DIR/$SERVICE.d/" 2>/dev/null; echo "== watchdog restored"; }
+	systemctl daemon-reload
+	for u in "$tmp"/panel/lisek-panel-*.timer; do [ -f "$u" ] && systemctl enable --now "${u##*/}" >/dev/null 2>&1; done
+	[ -n "$SERVICE" ] && { echo "== restarting $SERVICE"; systemctl restart -- "$SERVICE"; }
+	echo "== done. The database was not changed: restore it in Maszyna → Serwer if needed. System files (SSH, network) are in the archive under system/ to copy back by hand."
+}
+
 # ---- schedules (systemd timers) and the server watchdog ----
 # Fixed task names; each becomes lisek-panel-NAME.service + .timer that run "sched-run NAME" here.
 SELF=/usr/local/libexec/lisek-panel-root
-SCHED_TASKS="db-backup apt-security cleanup server-restart server-update"
+SCHED_TASKS="db-backup machine-backup apt-security cleanup server-restart server-update"
 SCHED_LOG=/var/log/lisek-panel/sched.log
-UNIT_DIR=${LISEK_UNIT_DIR:-/etc/systemd/system}
 sched_ok() { case " $SCHED_TASKS " in *" $1 "*) ;; *) die "unknown task" ;; esac; }
 # "mon+thu@03:30" or "daily@04:00" -> systemd OnCalendar ("Mon,Thu *-*-* 03:30:00")
 sched_calendar() {
@@ -451,6 +562,7 @@ sched_run() {
 	esac
 	case "$1" in
 		db-backup) note=$(db_backup scheduled 2>&1 | tail -n1); rc=${PIPESTATUS[0]} ;;
+		machine-backup) local dst=""; [ -r "$DEST_FILE" ] && dst=$(head -n1 "$DEST_FILE"); note=$( (mb_backup $dst) 2>&1 | tail -n1); rc=$? ;;
 		apt-security) env $APT_ENV apt-get "${APT_OPTS[@]}" update >/dev/null 2>&1; note=$(apt_upgrade security 2>&1 | tail -n1); rc=$? ;;
 		cleanup) clean journal >/dev/null 2>&1; clean apt >/dev/null 2>&1; note="journal+apt" ;;
 		server-restart) [ -n "$SERVICE" ] && note=$(systemctl restart -- "$SERVICE" 2>&1); rc=$? ;;
@@ -667,6 +779,10 @@ case "$verb" in
 	server-check) server_check ;;
 	install-info) install_info ;;
 	sched-list) sched_list ;;
+	mb-list) mb_list ;;
+	mb-backup) mb_backup "${a1:-}" ;;
+	mb-verify) mb_verify "$a1" ;;
+	mb-restore) mb_restore "$a1" ;;
 	sched-set) sched_set "$a1" "${a2:-}" ;;
 	sched-del) sched_del "$a1" ;;
 	sched-run) sched_run "$a1" ;;

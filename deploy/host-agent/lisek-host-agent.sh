@@ -20,6 +20,7 @@
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
 #   diag                                     quick checks for "Sprawdź wszystko"
+#   mb-list, mb-verify NAME, mb-backup [FOLDER], mb-restore NAME   machine settings backups (backup/restore are jobs)
 #   sched-list, sched-set NAME WHEN, sched-del NAME, watchdog on|off [N]   schedules and watchdog
 #   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
 #   docker-update NAME, docker-prune        new image for a compose container / remove unused images (jobs)
@@ -702,7 +703,10 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list) root "$VERB" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list) root "$VERB" ;;
+	mb-verify) root "$VERB" "$ARG1" ;;
+	mb-backup) if [ -n "$ARG1" ]; then job "$VERB" "$VERB" "$ARG1"; else job "$VERB" "$VERB"; fi ;;
+	mb-restore) job "$VERB" "$VERB" "$ARG1" ;;
 	sched-del) root "$VERB" "$ARG1" ;;
 	sched-set|watchdog) root "$VERB" "$ARG1" "$ARG2" ;;
 	env-set) root env-set "$ARG1" "${ARG2:-}" ;;

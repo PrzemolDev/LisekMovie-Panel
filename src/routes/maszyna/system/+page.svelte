@@ -56,6 +56,18 @@
 	const busyWhy = $derived(updating ? 'Trwa aktualizacja serwera LisekMovie. Poczekaj, aż się skończy.' : jobRunning ? 'Trwa inne zadanie. Poczekaj, aż się skończy.' : null);
 	const aptJob = $derived(job && /^apt-/.test(job.name ?? ''));
 	let showLog = $state(false);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const MBK = later(() => data.machineBackups);
+	/** @type {any} */
+	const mb = $derived(/** @type {any} */ (MBK.value));
+	const mbJob = $derived(job && /^mb-/.test(job.name ?? '') && (jobRunning || Date.now() / 1000 - (job.finished ?? 0) < 3600));
+	let showMbLog = $state(false);
+	let dest = $state('');
+	$effect(() => {
+		if (mb?.dest && !dest) dest = mb.dest;
+	});
+	const kb = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`);
+	const when = (/** @type {number} */ t) => new Date(t * 1000).toLocaleString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 	const pk = $derived(apt?.packages ?? []);
 	const sec = $derived(pk.filter((/** @type {any} */ p) => p.security));
 	const stale = $derived(!apt?.refreshed || Date.now() / 1000 - apt.refreshed > 3 * 86400);
@@ -192,6 +204,65 @@
 			{/if}
 		</article>
 		{/if}
+
+		<article class="card" id="kopia-maszyny">
+			<div class="hd"><h2><Icon name="database" size={18} />Kopia ustawień maszyny</h2><Help text="Jeden plik z tym, czego potrzeba, żeby postawić serwer od nowa: ustawienia serwera, najnowsza kopia bazy, harmonogram i strażnik z panelu, ustawienia SSH, sieci i dysków oraz listy programów i usług. Bez kluczy WireGuard. Plik zawiera hasła serwera, więc zostaje na maszynie albo na Twoim dysku USB i nie da się go pobrać przez przeglądarkę." /></div>
+			{#if !MBK.ready && data.root}
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o kopie…</p>
+			{:else if mb?.error}
+				<Verdict compact v={{ level: 'bad', title: 'Nie udało się odczytać kopii', text: mb.error }} />
+			{:else if mb}
+				{#if !mb.files?.length}
+					<Verdict compact v={{ level: 'warn', title: 'Nie ma jeszcze kopii ustawień maszyny', text: 'Zrób pierwszą teraz, najlepiej od razu na dysk USB. Możesz też ustawić ją w Harmonogramie.' }} />
+				{:else}
+					<div class="card flat tbl">
+						<table class="stack">
+							<thead><tr><th>Kiedy</th><th>Gdzie</th><th class="num">Rozmiar</th><th><span class="sr">Akcje</span></th></tr></thead>
+							<tbody>
+								{#each mb.files as f}
+									<tr>
+										<td data-l="Kiedy">{when(f.mtime)}</td>
+										<td data-l="Gdzie" class="mono small">{f.dir}</td>
+										<td data-l="Rozmiar" class="num">{kb(f.size)}</td>
+										<td data-l="Akcje"><div class="acts tight">
+											<form method="POST" action="?/mbVerify" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="name" value={f.name} /><button class="ghost small"><Icon name="check" size={14} />Sprawdź, czy kompletna</button></form>
+											{#if data.actionsEnabled}<Confirm small action="?/mbRestore" icon="undo" label="Przywróć" totp fields={{ name: f.name }} blocked={noRoot ?? busyWhy} onDone={() => (showMbLog = true)}
+												text="Panel najpierw zrobi kopię obecnych ustawień, potem przywróci z tej kopii ustawienia serwera (.env, install.conf) oraz harmonogram i strażnika, i uruchomi serwer ponownie. Baza danych zostaje bez zmian (przywracasz ją osobno w Maszyna → Serwer). Ustawienia SSH, sieci i dysków są w kopii do przeniesienia ręcznie."
+												interrupts="Serwer uruchomi się ponownie (kilka sekund przerwy)." />{/if}
+										</div>
+										{#if form?.mbCheck?.name === f.name}{@const c = form.mbCheck}<p class="small" class:okc={c.valid && c.database && c.settings} class:badc={!c.valid}>
+											{#if !c.valid}Kopia jest uszkodzona: {c.message}.{:else}Kopia jest cała ({c.files} plików, sumy kontrolne się zgadzają). Baza danych: {c.database ? 'jest' : 'BRAK albo pusta'}. Ustawienia serwera: {c.settings ? 'są' : 'brak'}.{/if}</p>{/if}
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+				{#if data.actionsEnabled}
+					<div class="acts">
+						<Confirm action="?/mbBackup" icon="database" primary={!mb.files?.length} label="Zrób kopię teraz" fields={{ dest }} blocked={noRoot ?? busyWhy} onDone={() => (showMbLog = true)}
+							text="Maszyna zrobi kopię bazy danych i spakuje ją razem z ustawieniami do jednego pliku (dostęp tylko dla administratora systemu). W wybranym folderze zostaje 10 najnowszych kopii.">
+							{#snippet extra()}
+								<label class="row">Gdzie zapisać<select bind:value={dest}>
+									<option value="">na maszynie (/var/backups/lisekmovie/machine)</option>
+									{#each mb.disks ?? [] as d}{@const [path, size, avail] = String(d).split('\t')}<option value={path}>{path} (wolne {avail} z {size})</option>{/each}
+									{#if mb.dest && !(mb.disks ?? []).some((/** @type {string} */ d) => d.startsWith(mb.dest + '\t'))}<option value={mb.dest}>{mb.dest}</option>{/if}
+								</select></label>
+								<p class="small mute">Dysk USB podłączony do maszyny pojawia się tu sam (folder pod /media albo /mnt). Kopia na innym dysku przetrwa awarię dysku maszyny.</p>
+							{/snippet}
+						</Confirm>
+					</div>
+				{/if}
+			{/if}
+			{#if mbJob || showMbLog}
+				<div class="job">
+					<div class="hd"><h3>{job?.name === 'mb-restore' ? 'Przywracanie ustawień' : 'Kopia ustawień maszyny'}</h3>
+						{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
+					<LiveLog which="job" onLine={onJobLine} />
+				</div>
+			{/if}
+		</article>
 	</section>
 {/if}
 
@@ -207,6 +278,10 @@
 	.kv { display: grid; grid-template-columns: minmax(140px, max-content) 1fr; gap: 8px 18px; margin: 8px 0; }
 	.kv dt { color: var(--ink-3); }
 	.kv dd { margin: 0; }
+	.tight { gap: 6px; margin-top: 0; }
+	.row { display: flex; gap: 10px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+	.okc { color: var(--ok-ink); }
+	.badc { color: var(--bad-ink); }
 	.setrow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 12px; }
 	.setrow label { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; }
 	.setrow label span { min-width: 140px; color: var(--ink-3); white-space: nowrap; }

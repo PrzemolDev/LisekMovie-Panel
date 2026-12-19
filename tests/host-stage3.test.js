@@ -102,3 +102,13 @@ test('root helper: schedules and watchdog refuse bad input', unix, () => {
 	assert.equal(run(['sched-del', '../../etc']).ok, false);
 	assert.equal(run(['watchdog', 'on', '99']).ok, false);
 });
+
+test('machine backups: only names and folders the helper itself uses', () => {
+	for (const c of ['mb-list', 'mb-backup', 'mb-backup /media/usb1', 'mb-verify lisek-machine-20261219-174209.tar.gz', 'mb-restore lisek-machine-20261219-174209.tar.gz']) assert.ok(commandOk(c), c);
+	assert.equal(commandOk('mb-backup /media/../etc'), false);
+	const run = (/** @type {string[]} */ a) => JSON.parse(spawnSync('bash', ['deploy/host-agent/lisek-panel-root.sh', ...a]).stdout.toString().trim().split('\n').pop() || '{}');
+	if (process.platform === 'win32') return;
+	assert.equal(run(['mb-verify', '../../etc/shadow']).ok, false);
+	assert.equal(run(['mb-restore', 'x.tar.gz']).ok, false);
+	assert.equal(run(['mb-backup', '/etc']).ok, false);
+});

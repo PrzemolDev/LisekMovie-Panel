@@ -16,7 +16,7 @@ export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'vers
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
-	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog'];
+	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore'];
 /** Commands that take a second argument. */
 const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog'];
 

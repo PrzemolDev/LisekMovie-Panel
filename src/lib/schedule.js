@@ -3,6 +3,7 @@
 
 export const TASKS = /** @type {const} */ ([
 	{ name: 'db-backup', label: 'Kopia bazy danych', text: 'Kopia filmów, kont i postępów oglądania (bez samych plików filmów). Skrypt trzyma 5 najnowszych.', interrupts: false, suggest: 'daily@04:00' },
+	{ name: 'machine-backup', label: 'Kopia ustawień maszyny', text: 'Ustawienia serwera, kopia bazy i ustawienia systemu w jednym pliku, w folderze wybranym ostatnio w Maszyna → System (np. dysk USB). Zostaje 10 najnowszych.', interrupts: false, suggest: 'sun@04:15' },
 	{ name: 'apt-security', label: 'Łatki bezpieczeństwa systemu', text: 'Instaluje tylko aktualizacje bezpieczeństwa. Serwer zwykle działa dalej bez przerwy.', interrupts: false, suggest: 'daily@05:00' },
 	{ name: 'cleanup', label: 'Sprzątanie', text: 'Czyści stare logi systemu (zostaje 200 MB) i pobrane paczki instalacyjne. Nie rusza filmów ani danych.', interrupts: false, suggest: 'sun@05:30' },
 	{ name: 'server-restart', label: 'Ponowne uruchomienie serwera', text: 'Serwer LisekMovie uruchamia się od nowa (kilka sekund). Czeka, aż nikt nie ogląda, najdłużej 2 godziny.', interrupts: true, suggest: 'mon@04:30' },

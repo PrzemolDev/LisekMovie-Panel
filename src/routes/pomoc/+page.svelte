@@ -94,6 +94,15 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Kopia całej maszyny (na wypadek awarii albo przeprowadzki)</summary>
+		<ol>
+			<li>Podłącz dysk USB do maszyny. W <b>Maszyna → System → Kopia ustawień maszyny</b> kliknij <b>Zrób kopię teraz</b> i wybierz ten dysk.</li>
+			<li>Kliknij <b>Sprawdź, czy kompletna</b>: panel rozpakuje kopię na próbę i sprawdzi każdy plik.</li>
+			<li>W kopii są ustawienia serwera, baza danych i ustawienia systemu. Są w niej też hasła serwera, dlatego nie da się jej pobrać przez przeglądarkę. Trzymaj dysk w bezpiecznym miejscu.</li>
+			<li>W <b>Harmonogramie</b> możesz ustawić, żeby kopia robiła się sama, np. w każdą niedzielę.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Zadania o stałej porze i strażnik serwera</summary>
 		<ol>
 			<li>W <b>Maszyna → Harmonogram</b> przy zadaniu (np. <b>Kopia bazy danych</b>) kliknij <b>Włącz</b>, zaznacz dni (żaden = codziennie) i godzinę, np. 04:00. Maszyna zrobi to sama, nawet gdy panel jest wyłączony.</li>
