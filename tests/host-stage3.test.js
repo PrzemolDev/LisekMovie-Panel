@@ -82,3 +82,23 @@ test('check everything: worst first, plain words', async () => {
 	assert.ok(l.some((c) => c.id === 'gpu' && c.level === 'ok'));
 	assert.equal(l.at(-1).level, 'ok');
 });
+
+test('schedules: plain words and the format the helper accepts', async () => {
+	const { makeSpec, specOk, specText } = await import('../src/lib/schedule.js');
+	assert.equal(makeSpec([], '04:00'), 'daily@04:00');
+	assert.equal(makeSpec(['thu', 'mon', 'mon'], '03:30'), 'mon+thu@03:30');
+	assert.equal(makeSpec(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], '01:00'), 'daily@01:00');
+	assert.equal(specText('mon+thu@03:30'), 'pon, czw o 03:30');
+	assert.ok(specOk('sat+sun@05:15'));
+	for (const bad of ['daily@24:00', 'mon,thu@03:30', 'xyz@03:00', 'daily@3:00']) assert.equal(specOk(bad), false, bad);
+	for (const c of ['sched-set cleanup sat+sun@05:15', 'sched-del cleanup', 'watchdog on 5', 'sched-list']) assert.ok(commandOk(c), c);
+	assert.equal(commandOk('sched-set cleanup mon,thu@03:30'), false);
+});
+
+test('root helper: schedules and watchdog refuse bad input', unix, () => {
+	const run = (/** @type {string[]} */ a) => JSON.parse(spawnSync('bash', ['deploy/host-agent/lisek-panel-root.sh', ...a]).stdout.toString().trim() || '{}');
+	assert.equal(run(['sched-set', 'rm-rf', 'daily@04:00']).ok, false);
+	assert.equal(run(['sched-set', 'cleanup', 'daily@25:00']).ok, false);
+	assert.equal(run(['sched-del', '../../etc']).ok, false);
+	assert.equal(run(['watchdog', 'on', '99']).ok, false);
+});

@@ -94,6 +94,14 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Zadania o stałej porze i strażnik serwera</summary>
+		<ol>
+			<li>W <b>Maszyna → Harmonogram</b> przy zadaniu (np. <b>Kopia bazy danych</b>) kliknij <b>Włącz</b>, zaznacz dni (żaden = codziennie) i godzinę, np. 04:00. Maszyna zrobi to sama, nawet gdy panel jest wyłączony.</li>
+			<li>Ponowne uruchomienie i aktualizacja serwera czekają, aż nikt nie ogląda (najdłużej 2 godziny). Jeśli ktoś ogląda dłużej, zadanie jest pomijane do następnego razu.</li>
+			<li><b>Strażnik serwera</b> uruchamia serwer ponownie, gdy ten padnie. Jeśli serwer pada raz za razem, strażnik przestaje próbować, a panel wysyła alarm.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Coś nie działa, ale nie wiem co</summary>
 		<ol>
 			<li>Wejdź w <b>Maszyna → Diagnostyka</b> i kliknij <b>Sprawdź wszystko</b>. Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.</li>

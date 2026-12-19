@@ -10,6 +10,7 @@
 		['/maszyna/uslugi', 'Usługi', 'layers'],
 		['/maszyna/dysk', 'Dysk i sprzątanie', 'disk'],
 		['/maszyna/siec', 'Sieć i bezpieczeństwo', 'network'],
+		['/maszyna/harmonogram', 'Harmonogram', 'calendar'],
 		['/maszyna/diagnostyka', 'Diagnostyka', 'health']
 	];
 	// Same alert list as the sidebar: each alert counts on the sub-page that fixes it.

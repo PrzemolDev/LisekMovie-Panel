@@ -108,6 +108,8 @@ The helper has its own allowlist and checks every argument again:
 | `security-info` | effective SSH settings (`sshd -T`), recent and failed logins (`last`, `lastb`), SSH failures in 7 days with the top 5 addresses, whether `unattended-upgrades` is installed | read only |
 | `ssh-password on\|off` | password logins over SSH | writes only `/etc/ssh/sshd_config.d/01-lisek-panel.conf` (sorts first because sshd keeps the first value), checks with `sshd -t`, reloads ssh and checks the effective value; on any failure the file is removed again. Keys keep working |
 | `power-settings`, `power-set lid ignore\|suspend\|poweroff\|lock`, `power-set profile performance\|balanced\|power-saver` | lid switch (`/etc/systemd/logind.conf.d/90-lisek-panel.conf`) and power profile (`powerprofilesctl`) | fixed values; the page hides the lid on machines without one and the profile without power-profiles-daemon |
+| `sched-list`, `sched-set NAME WHEN`, `sched-del NAME` | recurring tasks as systemd timers `lisek-panel-NAME.timer` + `.service` in `/etc/systemd/system` | `NAME` one of `db-backup`, `apt-security`, `cleanup` (journal + apt cache), `server-restart`, `server-update` (only when `server-check` finds a new version); `WHEN` = `daily@HH:MM` or `mon+thu@HH:MM`; the timer runs `lisek-panel-root sched-run NAME`, which logs to `/var/log/lisek-panel/sched.log`; restart and update wait up to 2 hours while someone is watching (connections to the server port) and are skipped after that |
+| `watchdog on N`, `watchdog off` | systemd drop-in `SERVICE.d/50-lisek-panel-watchdog.conf`: `Restart=on-failure`, `RestartSec=15`, `StartLimitBurst=N` in 10 minutes | `N` 1–10; the agent reports `NRestarts` and `Result`, the panel notifies on each restart and alarms on `start-limit-hit` |
 | `docker-list`, `docker-logs NAME`, `docker-restart NAME`, `docker-unused` | containers, their CPU/memory, logs, restart; images no container uses | only when Docker is installed; the name must be an existing container |
 | `docker-update NAME` (job) | `docker compose pull` + `up -d --no-deps` for that one service | compose containers only, and only when the project folder and compose files belong to root and are not writable by others (they decide what runs as root) |
 | `docker-prune` (job) | `docker image prune -a -f` | removes only images that no container (running or stopped) uses; volumes are never touched; the page lists the images first |
@@ -168,6 +170,14 @@ Shown only when Docker is installed: state, CPU and memory, log, restart / start
 wersja** for compose containers (administrator; greyed with the reason for other containers), and the
 list of unused images with **Usuń nieużywane obrazy** (administrator). Container data (volumes) is never
 removed.
+
+## Schedule and watchdog (Maszyna → Harmonogram)
+
+Recurring tasks run by the machine itself (systemd timers), also while the panel is off: database
+backup, security updates, cleanup, server restart and server update (those two wait for a moment when
+nobody watches, at most 2 hours). Each shows its time, next run and last result; the history lists the
+last runs. The watchdog restarts the server 15 s after a crash; after N crashes in 10 minutes it stops
+and the panel sends an alarm. Administrator only.
 
 ## Diagnostics (Maszyna → Diagnostyka)
 

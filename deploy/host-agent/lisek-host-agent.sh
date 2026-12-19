@@ -20,6 +20,7 @@
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
 #   diag                                     quick checks for "Sprawdź wszystko"
+#   sched-list, sched-set NAME WHEN, sched-del NAME, watchdog on|off [N]   schedules and watchdog
 #   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
 #   docker-update NAME, docker-prune        new image for a compose container / remove unused images (jobs)
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
@@ -59,7 +60,7 @@ JOB_STATE="$DIR/job.state"
 # ---- JSON helpers (no jq needed) ----
 js() {
 	local s
-	s=$(printf '%s' "${1-}" | tr -d '\000-\010\013\014\016-\037')
+	s=$(printf '%s' "${1-}" | tr -d '\000-\010\013-\037')
 	s=${s//\\/\\\\}
 	s=${s//\"/\\\"}
 	s=${s//$'\n'/\\n}
@@ -326,11 +327,13 @@ status() {
 	printf '"net":{"rx":%s,"tx":%s},' "$(num "$rx")" "$(num "$tx")"
 
 	# the LisekMovie service
-	local active="" since="" pid=""
+	local active="" since="" pid="" nrestarts="" result=""
 	if [ -n "$SCOPE" ]; then
 		active=$(sc is-active "$SERVICE" 2>/dev/null)
 		since=$(sc show -p ActiveEnterTimestamp --value "$SERVICE" 2>/dev/null)
 		pid=$(sc show -p MainPID --value "$SERVICE" 2>/dev/null)
+		nrestarts=$(sc show -p NRestarts --value "$SERVICE" 2>/dev/null)
+		result=$(sc show -p Result --value "$SERVICE" 2>/dev/null)
 		[ "$pid" = 0 ] && pid=""
 	fi
 	[ -z "$pid" ] && pid=$(pgrep -x "$PROCESS" 2>/dev/null | head -n1)
@@ -338,8 +341,8 @@ status() {
 	if [ -n "$pid" ]; then read -r rss pcpu etimes < <(ps -o rss=,pcpu=,etimes= -p "$pid" 2>/dev/null); fi
 	local running=false
 	if [ -n "$SCOPE" ]; then [ "$active" = active ] && running=true; elif [ -n "$etimes" ]; then running=true; fi
-	printf '"service":{"name":%s,"manager":%s,"state":%s,"running":%s,"since":%s,"pid":%s,"rss":%s,"cpu":%s,"seconds":%s,"canRestart":%s},' \
-		"$(js "${SERVICE:-$PROCESS}")" "$(js "${SCOPE:-none}")" "$(js "$active")" "$running" "$(js "$since")" "$(num "$pid")" \
+	printf '"service":{"name":%s,"manager":%s,"state":%s,"running":%s,"since":%s,"pid":%s,"restarts":%s,"result":%s,"rss":%s,"cpu":%s,"seconds":%s,"canRestart":%s},' \
+		"$(js "${SERVICE:-$PROCESS}")" "$(js "${SCOPE:-none}")" "$(js "$active")" "$running" "$(js "$since")" "$(num "$pid")" "$(num "$nrestarts")" "$(js "$result")" \
 		"$( [ -n "$rss" ] && num "$((rss * 1024))" || printf null)" "$(num "$pcpu")" "$(num "$etimes")" \
 		"$( { [ -n "$RESTART_CMD" ] || [ "$SCOPE" = user ] || { [ "$SCOPE" = system ] && { has_root || sudo -n -l systemctl restart "$SERVICE" >/dev/null 2>&1; }; }; } && echo true || echo false)"
 
@@ -676,7 +679,7 @@ git_stash() {
 read -r VERB ARG1 ARG2 ARG3 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
 [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; }
 # a second argument only for the commands that take one
-case "$VERB" in env-set|power|power-set) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in env-set|power|power-set|sched-set|watchdog) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
@@ -699,7 +702,9 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info) root "$VERB" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list) root "$VERB" ;;
+	sched-del) root "$VERB" "$ARG1" ;;
+	sched-set|watchdog) root "$VERB" "$ARG1" "$ARG2" ;;
 	env-set) root env-set "$ARG1" "${ARG2:-}" ;;
 	power) root power "$ARG1" "${ARG2:-}" ;;
 	db-backup|apt-refresh) job "$VERB" "$VERB" ;;

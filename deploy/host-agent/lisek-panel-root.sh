@@ -31,10 +31,11 @@ ENV_FILE="$DATA_DIR/.env"
 
 js() {
 	local s
-	s=$(printf '%s' "${1-}" | tr -d '\000-\010\013\014\016-\037')
+	s=$(printf '%s' "${1-}" | tr -d '\000-\010\013-\037')
 	s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\\t}
 	printf '"%s"' "$s"
 }
+num() { [[ "${1:-}" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] && printf '%s' "$1" || printf null; }
 reply() { printf '{"ok":%s,"message":%s}\n' "$1" "$(js "$2")"; }
 die() { reply false "$1"; exit 2; }
 
@@ -390,6 +391,106 @@ server_check() {
 	esac
 }
 
+# ---- schedules (systemd timers) and the server watchdog ----
+# Fixed task names; each becomes lisek-panel-NAME.service + .timer that run "sched-run NAME" here.
+SELF=/usr/local/libexec/lisek-panel-root
+SCHED_TASKS="db-backup apt-security cleanup server-restart server-update"
+SCHED_LOG=/var/log/lisek-panel/sched.log
+UNIT_DIR=${LISEK_UNIT_DIR:-/etc/systemd/system}
+sched_ok() { case " $SCHED_TASKS " in *" $1 "*) ;; *) die "unknown task" ;; esac; }
+# "mon+thu@03:30" or "daily@04:00" -> systemd OnCalendar ("Mon,Thu *-*-* 03:30:00")
+sched_calendar() {
+	[[ "$1" =~ ^(daily|((mon|tue|wed|thu|fri|sat|sun)(\+(mon|tue|wed|thu|fri|sat|sun)){0,6}))@([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || return 1
+	local days=${1%@*} time=${1#*@}
+	if [ "$days" = daily ]; then printf '*-*-* %s:00' "$time"; else printf '%s *-*-* %s:00' "${days//+/,}" "$time"; fi
+}
+sched_list() {
+	local n f spec next last
+	printf '{"ok":true,"tasks":['
+	local first=1
+	for n in $SCHED_TASKS; do
+		f="$UNIT_DIR/lisek-panel-$n.timer"
+		spec=""; next=""
+		[ -f "$f" ] && spec=$(sed -n 's/^# spec: //p' "$f")
+		[ -f "$f" ] && next=$(systemctl show -p NextElapseUSecRealtime --value "lisek-panel-$n.timer" 2>/dev/null)
+		last=$(grep " $n " "$SCHED_LOG" 2>/dev/null | tail -n1)
+		[ $first = 1 ] || printf ','; first=0
+		printf '{"name":%s,"spec":%s,"next":%s,"last":%s}' "$(js "$n")" "$(js "$spec")" "$(js "$next")" "$(js "$last")"
+	done
+	printf '],"history":'; tail -n 60 "$SCHED_LOG" 2>/dev/null | jarr
+	printf ',"watchdog":%s}\n' "$(watchdog_json)"
+}
+sched_set() {
+	sched_ok "$1"
+	local cal; cal=$(sched_calendar "$2") || die "bad time"
+	install -d "$UNIT_DIR"
+	printf '# Written by LisekMovie Panel (Maszyna → Harmonogram). Remove from the panel.\n[Unit]\nDescription=LisekMovie Panel task %s\n\n[Service]\nType=oneshot\nExecStart=%s sched-run %s\nNice=10\n' "$1" "$SELF" "$1" > "$UNIT_DIR/lisek-panel-$1.service"
+	printf '# Written by LisekMovie Panel (Maszyna → Harmonogram). Remove from the panel.\n# spec: %s\n[Unit]\nDescription=LisekMovie Panel task %s (timer)\n\n[Timer]\nOnCalendar=%s\nPersistent=false\nRandomizedDelaySec=60\n\n[Install]\nWantedBy=timers.target\n' "$2" "$1" "$cal" > "$UNIT_DIR/lisek-panel-$1.timer"
+	systemctl daemon-reload && systemctl enable --now "lisek-panel-$1.timer" >/dev/null 2>&1 || die "systemctl failed"
+	reply true "$1 $2"
+}
+sched_del() {
+	sched_ok "$1"
+	systemctl disable --now "lisek-panel-$1.timer" >/dev/null 2>&1
+	rm -f "$UNIT_DIR/lisek-panel-$1.timer" "$UNIT_DIR/lisek-panel-$1.service"
+	systemctl daemon-reload
+	reply true "removed $1"
+}
+# Someone is watching: established connections to the server port.
+watching() { local port; port=$(env_value LISEK_PORT); [ "$(ss -Htn state established "( sport = :${port:-8096} )" 2>/dev/null | wc -l)" -gt 0 ]; }
+sched_run() {
+	sched_ok "$1"
+	install -d -m 0750 "$(dirname "$SCHED_LOG")"
+	local start rc=0 note="" tries=0
+	start=$(date -Is)
+	case "$1" in
+		server-restart|server-update)
+			# Maintenance window: wait while someone watches, up to 2 hours from the planned time.
+			while watching && [ $tries -lt 12 ]; do tries=$((tries + 1)); sleep 600; done
+			if watching; then echo "$start $1 skipped someone-watching" >> "$SCHED_LOG"; return 0; fi ;;
+	esac
+	case "$1" in
+		db-backup) note=$(db_backup scheduled 2>&1 | tail -n1); rc=${PIPESTATUS[0]} ;;
+		apt-security) env $APT_ENV apt-get "${APT_OPTS[@]}" update >/dev/null 2>&1; note=$(apt_upgrade security 2>&1 | tail -n1); rc=$? ;;
+		cleanup) clean journal >/dev/null 2>&1; clean apt >/dev/null 2>&1; note="journal+apt" ;;
+		server-restart) [ -n "$SERVICE" ] && note=$(systemctl restart -- "$SERVICE" 2>&1); rc=$? ;;
+		server-update)
+			if updating; then echo "$start $1 skipped update-running" >> "$SCHED_LOG"; return 0; fi
+			local chk; chk=$(server_check 2>/dev/null)
+			if printf '%s' "$chk" | grep -q '"available":true'; then
+				install -d /var/log/lisek-panel
+				( server_update ) > /var/log/lisek-panel/sched-update.log 2>&1; rc=$?; note="updated, log /var/log/lisek-panel/sched-update.log"
+			else note="up to date"; fi ;;
+	esac
+	printf '%s\n' "$(printf '%s' "$start $1 exit=$rc ${note//$'\n'/ }" | head -c 400)" >> "$SCHED_LOG"
+	return $rc
+}
+
+# Watchdog: systemd restarts the server when it dies; after N failed starts in 10 minutes it stops trying.
+WD_FILE() { printf '%s/%s.d/50-lisek-panel-watchdog.conf' "$UNIT_DIR" "$SERVICE"; }
+watchdog_json() {
+	local f; f=$(WD_FILE)
+	local on=false tries="" nr result
+	[ -n "$SERVICE" ] && [ -f "$f" ] && { on=true; tries=$(sed -n 's/^StartLimitBurst=//p' "$f"); }
+	nr=$(systemctl show -p NRestarts --value "$SERVICE" 2>/dev/null)
+	result=$(systemctl show -p Result --value "$SERVICE" 2>/dev/null)
+	printf '{"on":%s,"tries":%s,"restarts":%s,"result":%s}' "$on" "$(num "$tries")" "$(num "$nr")" "$(js "$result")"
+}
+watchdog_set() {
+	[ -n "$SERVICE" ] || die "SERVICE not set in $CONF"
+	local f; f=$(WD_FILE)
+	case "$1" in
+		on)
+			[[ "${2:-5}" =~ ^([1-9]|10)$ ]] || die "bad count"
+			install -d "$(dirname "$f")"
+			printf '# Written by LisekMovie Panel (Maszyna → Harmonogram → Strażnik). Delete this file to undo.\n[Unit]\nStartLimitIntervalSec=600\nStartLimitBurst=%s\n\n[Service]\nRestart=on-failure\nRestartSec=15\n' "${2:-5}" > "$f" ;;
+		off) rm -f "$f" ;;
+		*) die "bad option" ;;
+	esac
+	systemctl daemon-reload || die "daemon-reload failed"
+	reply true "watchdog $1"
+}
+
 # ---- stage 3: network, security, power settings, containers (read-only unless said otherwise) ----
 
 # JSON array from lines of text. @stdin lines
@@ -565,6 +666,11 @@ case "$verb" in
 	power-status) power_status ;;
 	server-check) server_check ;;
 	install-info) install_info ;;
+	sched-list) sched_list ;;
+	sched-set) sched_set "$a1" "${a2:-}" ;;
+	sched-del) sched_del "$a1" ;;
+	sched-run) sched_run "$a1" ;;
+	watchdog) watchdog_set "$a1" "${a2:-}" ;;
 	net-root) net_root ;;
 	security-info) security_info ;;
 	ssh-password) ssh_password "$a1" ;;

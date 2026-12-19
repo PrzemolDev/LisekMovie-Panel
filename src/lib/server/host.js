@@ -16,9 +16,9 @@ export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'vers
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
-	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info'];
+	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog'];
 /** Commands that take a second argument. */
-const TWO_ARGS = ['env-set', 'power', 'power-set'];
+const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog'];
 
 /** "verb" or "verb argument" (two for env-set and power); arguments are checked here and again by the agent. @param {string} cmd */
 export function commandOk(cmd) {
@@ -186,6 +186,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const alerted = getSetting(db, 'host_alerted', /** @type {Record<string, boolean>} */ ({}));
 	/** @type {any} */
 	let prevNet = null;
+	/** @type {number|null} */
+	let prevRestarts = null;
 	/** @type {NodeJS.Timeout|undefined} */
 	let timer;
 	let saveCount = 0;
@@ -216,6 +218,11 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			for (const d of r.disks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: dysk ${d.mount} zajęty w ${d.pct}%`, 'Zostało mało miejsca.')));
 			out.push(...edge('temp', r.temp != null && r.temp >= LIMITS.tempBad, () => ev('host_warn', 'warn', `🔥 ${name}: procesor ma ${Math.round(/** @type {number} */ (r.temp))}°C`, 'Laptop się przegrzewa.')));
 			out.push(...edge('battery', s.power?.ac === false, () => ev('host_warn', 'warn', `🔋 ${name}: działa na baterii`, 'Ładowarka odłączona.'), () => ev('host_warn', 'ok', `🔌 ${name}: ładowarka znowu podłączona`, '')));
+			// Watchdog (systemd Restart=on-failure): each restart is one message; giving up is an alarm until fixed.
+			const nr = s.service?.restarts;
+			if (nr != null && prevRestarts != null && nr > prevRestarts && s.service?.running) out.push(ev('host_warn', 'warn', `🐕 ${name}: serwer padł i strażnik uruchomił go ponownie`, `Liczba ponownych uruchomień od startu maszyny: ${nr}. Przyczynę widać w logu serwera.`));
+			if (nr != null) prevRestarts = nr;
+			out.push(...edge('gaveup', s.service?.result === 'start-limit-hit', () => ev('host_service', 'bad', `🚨 ${name}: strażnik przestał uruchamiać serwer`, 'Serwer padał raz za razem, więc system przestał próbować. Trzeba sprawdzić log i uruchomić go ręcznie.')));
 			out.push(...edge('update', s.update?.state === 'done' && s.update.exit !== 0, () => ev('host_warn', 'warn', `⚠️ ${name}: aktualizacja serwera nie udała się`, `Kod wyjścia ${s.update.exit}.`)));
 		}
 		return out;
