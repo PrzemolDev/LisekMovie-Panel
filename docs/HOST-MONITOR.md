@@ -101,7 +101,8 @@ The helper has its own allowlist and checks every argument again:
 | `env-get`, `env-set KEY vBASE64`, `env-undo` | read / change the server's `.env` | only `LISEK_LOG_LEVEL`, `LISEK_TRICKPLAY`, `LISEK_TRUST_PROXY`, `LISEK_BIND_ADDR`, `LISEK_CORS_ORIGINS`, `LISEK_FFMPEG`, `LISEK_FFPROBE`, `TZ`, each with its own pattern; secrets are never read out; a copy of `.env` goes to `/var/backups/lisekmovie/env/` before each change and `env-undo` puts the newest copy back |
 | `apt-list`, `apt-refresh`, `apt-upgrade security\|all` | package updates | list is simulated; `all` = `dist-upgrade --no-remove`; non-interactive, keeps changed config files |
 | `power reboot\|poweroff [HH:MM]`, `power-cancel`, `power-status` | restart / shut down now (after 5 s) or at a time (`shutdown`) | fixed verbs, time `HH:MM` |
-| `server-check` | `update-linux.sh --check` | changes nothing |
+| `install-info` | how the server is installed: `METHOD` from the server's `install.conf` (`source`, `docker`, `release`), else an installed `.deb` (`lisekmovie`, `lisekmovie-server`, `lisek-server`), else a `docker compose` project with a `lisek-server` service, else the checkout from `SRC_DIR` | read only; `safe` says whether the updater and its folder belong to root and are not writable by others |
+| `server-check` | `update-linux.sh --check` of that installation (`.deb`: `apt-get -s`) | changes nothing |
 | `diag` (agent, no root) | quick checks for "Sprawdź wszystko" | read only |
 | `net-root` | firewall state (ufw / nftables), listening ports (`ss -ltnup`), Wake-on-LAN and MAC of wired cards (`ethtool`) | read only |
 | `security-info` | effective SSH settings (`sshd -T`), recent and failed logins (`last`, `lastb`), SSH failures in 7 days with the top 5 addresses, whether `unattended-upgrades` is installed | read only |
@@ -111,6 +112,14 @@ The helper has its own allowlist and checks every argument again:
 | `docker-update NAME` (job) | `docker compose pull` + `up -d --no-deps` for that one service | compose containers only, and only when the project folder and compose files belong to root and are not writable by others (they decide what runs as root) |
 | `docker-prune` (job) | `docker image prune -a -f` | removes only images that no container (running or stopped) uses; volumes are never touched; the page lists the images first |
 | `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
+
+**Server update follows the installation (helper 7).** The helper finds out how the server is
+installed (`install-info`) and updates it the same way: for `source` and `docker` it pulls the server
+checkout (`git pull --ff-only`, so the updater itself is current) and runs that checkout's
+`update-linux.sh --force --yes`, which knows each method; for `release` it runs `$PREFIX/update-linux.sh`;
+for a `.deb` it backs up the database and runs `apt-get install --only-upgrade`. Nothing in
+`~/update.sh` is needed any more, so moving the server to another Linux machine needs only
+`npm run host-setup` and `npm run host-setup -- --root` there. The Serwer tab shows the detected method.
 
 **Server update without a password.** When `~/update.sh` runs its steps with `sudo` (for example
 `cd /opt/lisekmovie/src/LisekMovie-app && sudo git pull --ff-only` and `sudo bash update-linux.sh --force`),

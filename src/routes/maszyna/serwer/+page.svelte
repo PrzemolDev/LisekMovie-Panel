@@ -20,6 +20,17 @@
 	const E = later(() => env);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
 	const J = later(() => data.job);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const I = later(() => data.install);
+	/** @type {any} */
+	const inst = $derived(/** @type {any} */ (I.value));
+	const METHOD = /** @type {Record<string, [string, string]>} */ ({
+		source: ['ze źródeł (kompilacja na maszynie)', 'Aktualizacja pobiera nowy kod i buduje serwer na tej maszynie. Na słabszym komputerze trwa to długo.'],
+		docker: ['Docker Compose', 'Aktualizacja pobiera nowe obrazy i uruchamia kontenery od nowa. Dane w wolumenach zostają.'],
+		release: ['gotowa paczka z GitHuba', 'Aktualizacja pobiera najnowszą paczkę z wydań na GitHubie i podmienia program.'],
+		deb: ['paczka .deb (apt)', 'Aktualizacja instaluje nowszą wersję paczki przez apt, jak każdy program w systemie.'],
+		unknown: ['nie rozpoznano', 'Panel nie wie, jak serwer jest zainstalowany, więc aktualizuje go po staremu (~/update.sh).']
+	});
 	/** @type {any} */
 	const backups = $derived(/** @type {any} */ (B.value) ?? { files: [] });
 	/** @type {any} */
@@ -60,6 +71,12 @@
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="download" size={18} />Wersja</h2>{#if data.service}<Status s={data.service.running ? 'ok' : 'bad'} text={data.service.running ? 'serwer działa' : 'serwer nie działa'} />{/if}</div>
+			{#if inst && !inst.error}
+				{@const m = METHOD[inst.method] ?? METHOD.unknown}
+				<p><b>Instalacja:</b> {m[0]}{#if inst.version}{' '}· wersja <span class="mono">{inst.version}</span>{/if}<Help text={m[1] + ' Panel rozpoznaje to sam (plik install.conf serwera, paczka, Docker), więc po przeniesieniu serwera na inny komputer aktualizuje go tak, jak tam jest postawiony.'} /></p>
+				{#if !inst.safe && inst.method !== 'unknown'}<p class="small warnline"><Icon name="lock" size={14} />Folder ze skryptem aktualizacji nie należy do administratora systemu, więc panel go nie uruchamia. Pokaż to koledze.</p>{/if}
+				{#if adv}<p class="small mute mono">{inst.updater || inst.package}{#if inst.gitDir}{' '}· git {inst.gitDir}{/if}</p>{/if}
+			{/if}
 			<p>Aktualizacja (przycisk w Przeglądzie) <b>najpierw robi kopię bazy</b>, potem buduje nową wersję. Jeśli nowa wersja nie wystartuje, skrypt <b>sam wraca do poprzedniej</b>. Twoje dane i filmy nie są ruszane.</p>
 			{#if form?.checkOk}
 				<Verdict compact v={{ level: form.available ? 'info' : 'ok', title: form.checkOk, text: form.available ? 'Możesz ją zainstalować w Przeglądzie: „Zaktualizuj serwer”.' : 'Nic nie musisz robić.' }} />

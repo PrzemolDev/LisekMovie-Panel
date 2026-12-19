@@ -10,13 +10,13 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 7;
+export const AGENT_VERSION = 8;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
-	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag'];
+	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info'];
 /** Commands that take a second argument. */
 const TWO_ARGS = ['env-set', 'power', 'power-set'];
 

@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=6
+HELPER_VERSION=7
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -65,19 +65,71 @@ disk_usage() {
 # (sudo git pull --ff-only; sudo bash update-linux.sh --force), but without a password prompt.
 # --yes: nobody can answer the script's "Zaktualizować teraz?" from the panel; starting the update is the answer.
 # Only the fixed checkout from root.conf, and only if root owns it and nobody else can write to it.
+# ---- how the server is installed, and updating it the same way ----
+# install.conf (written by the server's install-linux.sh) names the method: source, docker or release.
+# Without it: a .deb package, a manual git clone + docker compose, or the checkout from ~/update.sh.
+conf_val() { sed -n "s/^$1=//p" "$PREFIX/install.conf" 2>/dev/null | tail -n1 | sed "s/^['\"]//; s/['\"]$//; s/\\\\\(.\)/\1/g"; }
+# A file or folder root may run from: owned by root and not writable by group or others.
+root_safe() { local f; for f in "$@"; do [ -e "$f" ] && [ "$(stat -c %u "$f")" = 0 ] && [ -z "$(find "$f" -maxdepth 0 -perm /022 2>/dev/null)" ] || return 1; done; }
+DEB_NAMES="lisekmovie lisekmovie-server lisek-server"
+install_detect() {
+	M="" VER="" UPD="" GITDIR="" PKG=""
+	if [ -f "$PREFIX/install.conf" ]; then
+		M=$(conf_val METHOD); VER=$(conf_val INSTALLED_VERSION)
+		local src; src=$(conf_val SRC_DIR); src=${src:-$PREFIX/src}
+		local app="$src/LisekMovie-app"
+		[ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/update-linux.sh" ] && app=$SRC_DIR
+		if [ "$M" != release ] && [ -d "$app/.git" ] && [ -f "$app/update-linux.sh" ]; then GITDIR=$app; UPD="$app/update-linux.sh"
+		elif [ -f "$PREFIX/update-linux.sh" ]; then UPD="$PREFIX/update-linux.sh"; fi
+		[ -f "$PREFIX/app/VERSION" ] && VER=$(head -c 80 "$PREFIX/app/VERSION")
+		return
+	fi
+	local n
+	for n in $DEB_NAMES; do
+		if dpkg-query -W -f '${Status}' "$n" 2>/dev/null | grep -q 'install ok installed'; then M=deb; PKG=$n; VER=$(dpkg-query -W -f '${Version}' "$n"); return; fi
+	done
+	if command -v docker >/dev/null; then
+		local dir; dir=$(docker ps -a --filter label=com.docker.compose.service=lisek-server --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | head -n1)
+		if [ -n "$dir" ] && [ -f "$dir/update-linux.sh" ]; then M=docker; UPD="$dir/update-linux.sh"; [ -d "$dir/.git" ] && GITDIR=$dir; VER=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null); return; fi
+	fi
+	if [ -n "$SRC_DIR" ] && [ -d "$SRC_DIR/.git" ] && [ -f "$SRC_DIR/update-linux.sh" ]; then M=source; GITDIR=$SRC_DIR; UPD="$SRC_DIR/update-linux.sh"; return; fi
+	M=unknown
+}
+install_info() {
+	install_detect
+	local safe=false
+	case "$M" in
+		deb) safe=true ;;
+		source|docker|release) [ -n "$UPD" ] && root_safe "$UPD" "$(dirname "$UPD")" ${GITDIR:+"$GITDIR"} && safe=true ;;
+	esac
+	printf '{"ok":true,"method":%s,"version":%s,"prefix":%s,"updater":%s,"gitDir":%s,"package":%s,"conf":%s,"safe":%s}\n' "$(js "$M")" "$(js "$VER")" "$(js "$PREFIX")" \
+		"$(js "$UPD")" "$(js "$GITDIR")" "$(js "$PKG")" "$( [ -f "$PREFIX/install.conf" ] && echo true || echo false)" "$safe"
+}
 server_update() {
-	[ -n "$SRC_DIR" ] || die "SRC_DIR not set in $CONF"
-	[[ "$SRC_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "bad SRC_DIR"
-	[ -d "$SRC_DIR/.git" ] && [ -f "$SRC_DIR/update-linux.sh" ] || die "no checkout with update-linux.sh in $SRC_DIR"
-	[ "$(stat -c %U "$SRC_DIR")" = root ] && [ "$(stat -c %U "$SRC_DIR/update-linux.sh")" = root ] || die "$SRC_DIR must belong to root"
-	find "$SRC_DIR" "$SRC_DIR/update-linux.sh" -maxdepth 0 -perm /022 | grep -q . && die "$SRC_DIR is writable by others"
 	local jobs=""
 	case "${1:-}" in "") ;; lowmem) jobs=1 ;; *) die "bad option" ;; esac
-	cd "$SRC_DIR" || die "cd failed"
-	echo "== git pull --ff-only in $SRC_DIR"
-	git pull --ff-only || exit $?
-	echo "== bash update-linux.sh --force --yes${jobs:+ (CARGO_BUILD_JOBS=1)}"
-	if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash update-linux.sh --force --yes; else exec bash update-linux.sh --force --yes; fi
+	install_detect
+	echo "== installation: $M${VER:+ $VER}"
+	case "$M" in
+		deb)
+			# The package's own maintainer scripts update it; back up the database first like update-linux.sh does.
+			db_backup before-update >/dev/null 2>&1 && echo "== database backup written" || echo "== database backup skipped (no local database found)"
+			echo "== apt-get install --only-upgrade $PKG"
+			DEBIAN_FRONTEND=noninteractive apt-get update -q 2>&1 | tail -n 3
+			exec env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --only-upgrade -o Dpkg::Options::=--force-confold "$PKG" ;;
+		source|docker|release)
+			[ -n "$UPD" ] || die "no update-linux.sh found for this installation"
+			root_safe "$UPD" "$(dirname "$UPD")" ${GITDIR:+"$GITDIR"} || die "$(dirname "$UPD") must belong to root and not be writable by others"
+			if [ -n "$GITDIR" ]; then
+				# Fresh updater first (it updates itself only through git).
+				echo "== git pull --ff-only in $GITDIR"
+				git -C "$GITDIR" pull --ff-only || exit $?
+			fi
+			cd "$(dirname "$UPD")" || die "cd failed"
+			echo "== bash update-linux.sh --force --yes${jobs:+ (CARGO_BUILD_JOBS=1)}"
+			if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash "$UPD" --force --yes; else exec bash "$UPD" --force --yes; fi ;;
+		*) die "unknown installation: no install.conf, no package and no checkout" ;;
+	esac
 }
 
 bytes_of() { du -sB1 "$@" 2>/dev/null | awk '{s+=$1} END{print s+0}'; }
@@ -320,14 +372,20 @@ power_status() {
 
 # Is a newer server version waiting? update-linux.sh --check (exit 10 = yes); changes nothing.
 server_check() {
-	[ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/update-linux.sh" ] || die "SRC_DIR not set in $CONF"
-	[ "$(stat -c %U "$SRC_DIR/update-linux.sh")" = root ] || die "$SRC_DIR must belong to root"
 	updating && die "update running"
+	install_detect
 	local out rc
-	out=$(cd "$SRC_DIR" && NO_COLOR=1 timeout 240 bash update-linux.sh --check --yes 2>&1); rc=$?
+	case "$M" in
+		deb)
+			out=$(DEBIAN_FRONTEND=noninteractive timeout 240 apt-get update -q 2>&1; apt-get -s install --only-upgrade "$PKG" 2>&1 | grep -E "^Inst $PKG ") && [ -n "$(printf '%s' "$out" | grep "^Inst ")" ] && rc=10 || rc=0 ;;
+		source|docker|release)
+			[ -n "$UPD" ] && root_safe "$UPD" || die "no root-owned update-linux.sh for this installation"
+			out=$(cd "$(dirname "$UPD")" && NO_COLOR=1 timeout 240 bash "$UPD" --check --yes 2>&1); rc=$? ;;
+		*) die "unknown installation" ;;
+	esac
 	case $rc in
-		0) printf '{"ok":true,"available":false,"text":%s}\n' "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
-		10) printf '{"ok":true,"available":true,"text":%s}\n' "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
+		0) printf '{"ok":true,"available":false,"method":%s,"text":%s}\n' "$(js "$M")" "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
+		10) printf '{"ok":true,"available":true,"method":%s,"text":%s}\n' "$(js "$M")" "$(js "$(printf '%s' "$out" | tail -n 30)")" ;;
 		*) reply false "$(printf '%s' "$out" | tail -n 15)" ;;
 	esac
 }
@@ -506,6 +564,7 @@ case "$verb" in
 	power-cancel) out=$(shutdown -c 2>&1) && reply true "cancelled" || reply false "$out" ;;
 	power-status) power_status ;;
 	server-check) server_check ;;
+	install-info) install_info ;;
 	net-root) net_root ;;
 	security-info) security_info ;;
 	ssh-password) ssh_password "$a1" ;;

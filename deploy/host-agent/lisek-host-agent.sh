@@ -16,7 +16,7 @@
 #   db-backups, db-backup, db-restore NAME   database backups (backup/restore run as jobs)
 #   env-get, env-set KEY vVALUE, env-undo     the server's non-secret .env settings
 #   apt-list, apt-refresh, apt-upgrade security|all   system updates (refresh/upgrade run as jobs)
-#   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check
+#   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check, install-info
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
 #   diag                                     quick checks for "Sprawdź wszystko"
@@ -26,7 +26,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=7
+AGENT_VERSION=8
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -384,8 +384,15 @@ restart() {
 # for the sudo password; otherwise UPDATE_CMD runs as this user.
 root_update_cmd() {
 	has_root || return 1
-	sudo -n "$ROOT_HELPER" version 2>/dev/null | grep -q '"helper":[2-9]' || return 1
-	[ -r /etc/lisek-panel/root.conf ] && grep -q '^SRC_DIR=/' /etc/lisek-panel/root.conf || return 1
+	local v; v=$(sudo -n "$ROOT_HELPER" version 2>/dev/null | sed -n 's/.*"helper":\([0-9]*\).*/\1/p')
+	[ "${v:-0}" -ge 2 ] || return 1
+	if [ "$v" -ge 7 ]; then
+		# Helper 7 finds the installation itself (install.conf, .deb, docker compose, checkout) and updates it the same way.
+		sudo -n "$ROOT_HELPER" install-info 2>/dev/null | grep -q '"safe":true' || return 1
+		sudo -n "$ROOT_HELPER" install-info 2>/dev/null | grep -q '"method":"unknown"' && return 1
+	else
+		[ -r /etc/lisek-panel/root.conf ] && grep -q '^SRC_DIR=/' /etc/lisek-panel/root.conf || return 1
+	fi
 	printf 'sudo -n %s server-update %s' "$ROOT_HELPER" "${1:-}"
 }
 
@@ -692,7 +699,7 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check) root "$VERB" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info) root "$VERB" ;;
 	env-set) root env-set "$ARG1" "${ARG2:-}" ;;
 	power) root power "$ARG1" "${ARG2:-}" ;;
 	db-backup|apt-refresh) job "$VERB" "$VERB" ;;

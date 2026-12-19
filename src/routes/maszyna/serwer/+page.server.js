@@ -13,6 +13,7 @@ export function load({ depends }) {
 	// Not awaited: the page shows at once and these arrive when the machine answers (SvelteKit streams them).
 	const backups = machineRead('db-backups', { ttlMs: 30000 }).then((b) => (b.error ? { error: b.error } : { ...b, files: (b.files ?? []).map((/** @type {any} */ f) => ({ ...f, ...backupInfo(f.name) })) }));
 	const env = machineRead('env-get', { ttlMs: 30000 });
+	const install = h.status?.rootHelper ? machineRead('install-info', { ttlMs: 5 * 60000 }) : null;
 	const job = machineRead('job-log').then((j) => (j.error ? null : { ...j.job, text: String(j.text ?? '') }));
 	return {
 		configured: true,
@@ -22,6 +23,7 @@ export function load({ depends }) {
 		update: h.status?.update ?? null,
 		backups,
 		env,
+		install,
 		fields: ENV_FIELDS.map(({ re, ...f }) => f),
 		job
 	};
