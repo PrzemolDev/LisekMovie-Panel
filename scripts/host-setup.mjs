@@ -47,6 +47,14 @@ if (!target) {
 	process.env.LISEK_HOST_SSH = target;
 }
 const cfg = hostConfig(dataDir);
+
+/** The base64 part of a public key file, or '' when there is none. Used to touch only this copy's
+ * line in authorized_keys, so that a second panel (another person's computer) keeps its own key. */
+function keyBlob(/** @type {string} */ file) {
+	if (!existsSync(file)) return '';
+	const b = readFileSync(file, 'utf8').trim().split(/\s+/)[1] || '';
+	return /^[A-Za-z0-9+/=]+$/.test(b) ? b : '';
+}
 if (!cfg.configured) fail(`LISEK_HOST_SSH w .env ma zły format: „${target}” (ma być użytkownik@adres).`);
 
 /** @param {string} msg */
@@ -73,10 +81,14 @@ if (args.includes('--remove')) {
 	console.log(`Usuwam klucz panelu i agenta z ${cfg.target}. ssh zapyta o hasło do maszyny.`);
 	const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
 f="$HOME/.ssh/authorized_keys"
-[ -f "$f" ] && grep -v 'lisekmovie-panel' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"
-rm -rf "$HOME/.lisek-panel"
-[ -f /etc/sudoers.d/lisek-panel ] && echo "Zostało zezwolenie sudo i pomocnik root. Usuń je: sudo rm /etc/sudoers.d/lisek-panel /usr/local/libexec/lisek-panel-root /etc/lisek-panel/root.conf"
-echo "Gotowe: klucz panelu i agent usunięte."
+[ -f "$f" ] && { grep -v '${keyBlob(cfg.key + '.pub') ? ' ' + keyBlob(cfg.key + '.pub') + ' ' : 'lisekmovie-panel'}' "$f" > "$f.tmp" || true; ${keyBlob(join(dataDir, 'host_term_key.pub')) ? `grep -v ' ${keyBlob(join(dataDir, 'host_term_key.pub'))} ' "$f.tmp" > "$f.tmp2" || true; mv "$f.tmp2" "$f.tmp";` : ''} cat "$f.tmp" > "$f"; rm -f "$f.tmp"; }
+if grep -q ' lisekmovie-panel' "$f" 2>/dev/null; then
+  echo "Gotowe: klucz tej kopii panelu usunięty. Na maszynie jest jeszcze klucz innej kopii panelu, więc agent i pomocnik root zostają."
+else
+  rm -rf "$HOME/.lisek-panel"
+  [ -f /etc/sudoers.d/lisek-panel ] && echo "Zostało zezwolenie sudo i pomocnik root. Usuń je: sudo rm /etc/sudoers.d/lisek-panel /usr/local/libexec/lisek-panel-root /etc/lisek-panel/root.conf"
+  echo "Gotowe: klucz panelu i agent usunięte."
+fi
 `);
 	process.exit(code);
 }
@@ -89,8 +101,8 @@ if (args.includes('--terminal') || args.includes('--terminal-off')) {
 		console.log(`Wyłączam terminal na ${cfg.target}. ssh zapyta o hasło do maszyny.`);
 		const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
 f="$HOME/.ssh/authorized_keys"
-[ -f "$f" ] && { grep -v ' lisekmovie-panel-terminal$' "$f" > "$f.tmp" || true; cat "$f.tmp" > "$f"; rm -f "$f.tmp"; }
-rm -f "$HOME/.lisek-panel/terminal.sh"
+[ -f "$f" ] && { grep -v '${keyBlob(termKey + '.pub') ? ' ' + keyBlob(termKey + '.pub') + ' ' : ' lisekmovie-panel-terminal$'}' "$f" > "$f.tmp" || true; cat "$f.tmp" > "$f"; rm -f "$f.tmp"; }
+grep -q ' lisekmovie-panel-terminal$' "$f" 2>/dev/null || rm -f "$HOME/.lisek-panel/terminal.sh"
 echo "Terminal wyłączony na maszynie."
 `);
 		if (code === 0) for (const f of [termKey, termKey + '.pub']) rmSync(f, { force: true });
@@ -115,7 +127,7 @@ chmod 700 "$HOME/.lisek-panel/terminal.sh.new"
 mv "$HOME/.lisek-panel/terminal.sh.new" "$HOME/.lisek-panel/terminal.sh"
 f="$HOME/.ssh/authorized_keys"
 touch "$f"
-grep -v ' lisekmovie-panel-terminal$' "$f" > "$f.tmp" || true
+grep -v ' ${tpub.split(' ')[1]} ' "$f" > "$f.tmp" || true
 echo 'command="'"$HOME"'/.lisek-panel/terminal.sh",restrict,pty ${tpub}' >> "$f.tmp"
 cat "$f.tmp" > "$f" && rm -f "$f.tmp"
 chmod 600 "$f"
@@ -182,7 +194,7 @@ chmod 700 "$HOME/.lisek-panel/agent.sh.new"
 mv "$HOME/.lisek-panel/agent.sh.new" "$HOME/.lisek-panel/agent.sh"
 f="$HOME/.ssh/authorized_keys"
 touch "$f"
-grep -v ' lisekmovie-panel$' "$f" > "$f.tmp" || true
+grep -v ' ${pub.split(' ')[1]} ' "$f" > "$f.tmp" || true
 echo 'command="'"$HOME"'/.lisek-panel/agent.sh",restrict ${pub}' >> "$f.tmp"
 cat "$f.tmp" > "$f" && rm -f "$f.tmp"
 chmod 600 "$f"

@@ -20,6 +20,8 @@ The panel itself is in Polish. Names of buttons and pages below are given in Pol
 - [LisekMovie server](#lisekmovie-server-optional)
 - [Server machine](#server-machine-optional)
 - [People and roles](#people-and-roles)
+- [Opening the panel from a phone](#opening-the-panel-from-a-phone-or-another-computer)
+- [A second panel on someone else's computer](#a-second-panel-on-someone-elses-computer)
 - [Sign in with GitHub](#sign-in-with-github-optional)
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
@@ -75,7 +77,7 @@ The panel has no default password. A three-step wizard guides you:
 ## 6. Everyday use
 
 - **Dziennik zdarzeń** (audit log, `/dziennik`, also from Ustawienia): every sign-in and change, with filters by person, kind, result and date, and **Pobierz CSV** for Excel.
-- **Public status page** (`/status`, off until `PANEL_PUBLIC_STATUS=1` in `.env`): a plain page anyone can open without signing in: is the server up, since when, uptime for 24 h / 7 / 30 / 90 days, one bar per day, and a note you set (e.g. planned maintenance). `/status/json` gives the same for a widget or a bot. Other people can reach it only where they can reach the panel (on a VPS, or your home network with `PANEL_HOST`).
+- **Public status page** (`/status`, off until `PANEL_PUBLIC_STATUS=1` in `.env`): a plain page anyone can open without signing in: is the server up, since when, uptime for 24 h / 7 / 30 / 90 days, one bar per day, and a note you set (e.g. planned maintenance). `/status/json` gives the same for a widget or a bot. Other people can reach it only where they can reach the panel (on a VPS, or your home network: see [Opening the panel from a phone](#opening-the-panel-from-a-phone-or-another-computer)).
 
 - Start: double-click `start-panel.bat`. Stop: close the black window.
 - **Without a window, in the tray (Windows):** `npm run tray` starts the panel in the background with a fox icon next to the clock. Left click opens the panel; right click: **Otwórz panel**, **Uruchom ponownie**, **Pokaż dziennik (log)** (`data\panel.log`), **Uruchamiaj razem z Windows**, **Zakończ**. The icon turns grey and shows a notice when the panel stops.
@@ -155,6 +157,31 @@ panel, click **Dołącz do panelu** under the login form, type the code and set 
 2FA. Roles: **Podgląd** (looks only), **Operator** (safe actions such as restarting or updating the
 server, a database backup, security updates), **Administrator** (everything; the most important actions
 ask for the 2FA code). Changing a role or removing a person also asks for your 2FA code.
+
+## Opening the panel from a phone or another computer
+
+By default the panel answers only on the computer it runs on. To open it from a phone at home or over WireGuard:
+
+1. In `.env` add `PANEL_HOST=0.0.0.0` (exactly this, not your own address and without a port), then restart the panel (tray: **Uruchom ponownie**).
+2. Allow the port in the Windows firewall. PowerShell as administrator:
+   `New-NetFirewallRule -DisplayName "LisekMovie Panel" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Any`
+3. Find the computer's address (`ipconfig`, e.g. `192.168.1.20`) and open `http://192.168.1.20:3000` on the phone. Type `http://` yourself: some browsers switch to https, which the panel does not use at home.
+
+Not loading? `netstat -ano | findstr :3000` must show `0.0.0.0:3000`. If it works on home Wi-Fi but not over WireGuard, the WireGuard server must let the phone reach your home network (its `AllowedIPs` must include it). The whole panel is then reachable on your network, but everyone still has to sign in with password and 2FA. Do not forward port 3000 on the router to the internet: for access from outside use WireGuard or a VPS ([DEPLOY-VPS.md](DEPLOY-VPS.md)).
+
+## A second panel on someone else's computer
+
+There are two ways to let another person use the panel.
+
+**Easiest: an account in your panel.** Invite them (see [People and roles](#people-and-roles)) and let them open your panel over the network as above. Nothing to install, one shared audit log, and you decide the role.
+
+**Their own copy.** The repository is private, so first add them in GitHub: **Settings → Collaborators → Add people** (read access is enough). Then they follow this guide from step 1 on their computer, with:
+
+- their own `.env` and **their own** GitHub token (never send them yours, nor your `.env` or `data` folder);
+- their own account: the first account in their copy is their administrator;
+- for the Maszyna page: `LISEK_HOST_SSH` pointing at the same machine and their own `npm run host-setup`. It creates a separate key on their computer and adds it next to yours on the machine. The root helper (`--root`) is installed only once per machine; run it again only after a panel update asks for it.
+
+Two copies do not share users, settings, history or the audit log. Each copy keeps its own.
 
 ## Sign in with GitHub (optional)
 

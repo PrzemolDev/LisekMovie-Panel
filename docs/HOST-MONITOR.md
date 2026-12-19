@@ -54,7 +54,9 @@ Reading the system service's log needs the machine user in the `adm` or `systemd
    and ends with a line like `✔ Działa. thinkpad: CPU 4%, RAM 31%, ...`.
 4. Restart the panel. For restart and update buttons `PANEL_ACTIONS=1` must be on in `.env`.
 
-Run `npm run host-setup` again after a panel update that changes the agent; it replaces the agent and the key line.
+Run `npm run host-setup` again after a panel update that changes the agent; it replaces the agent and this copy's key line.
+
+Several copies of the panel (e.g. on a friend's computer) can watch the same machine: each runs `npm run host-setup` with its own `data/host_key`, and the machine keeps one key line per copy (matched by the key itself, not the comment). They share the agent, the root helper and the terminal script, so after a panel update one copy reinstalling them is enough.
 
 Windows: needs the built-in OpenSSH client (Settings → Apps → Optional features → OpenSSH Client).
 Docker: the image includes `openssh-client`; run `npm run host-setup` on a machine with the same
@@ -306,7 +308,7 @@ network, old Rust, sudo prompt in `update.sh`, file permissions, or a compile er
 
 ## Remove
 
-`npm run host-setup -- --remove` deletes the key line and `~/.lisek-panel` from the machine. If you installed
+`npm run host-setup -- --remove` deletes this copy's key lines from the machine, and `~/.lisek-panel` when no other copy's key is left. If you installed
 the root helper, also run there: `sudo rm /etc/sudoers.d/lisek-panel /usr/local/libexec/lisek-panel-root && sudo rm -r /etc/lisek-panel`. Then delete `LISEK_HOST_SSH` from `.env`.
 
 ## Notifications

@@ -39,7 +39,10 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Versions and releases**: version in the code, README, newest tag and newest release, with mismatch warnings; release notes, files, SHA-256 and download counts; changes since the last release with a semver suggestion; comparing two versions; a **ready to release?** checklist (new changes, bumped version, green tests on the newest commit, release notes file).
 - **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
 - **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
-- **Server machine**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, 24 h charts, alerts, and restart/update buttons. Over SSH with a key that can run only a small read-mostly agent ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
+- **Server machine (Maszyna)**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, live view and history up to a year, alerts; server start/stop/update with backup, settings form, database backup/restore, system updates, services, Docker, network and firewall, scheduled tasks, diagnostics, a file manager with trash (never deletes media by itself), library refresh, and an optional browser terminal. Over SSH with keys that can run only an allowlisted agent and root helper ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
+- **People and roles**: invite others as viewer, operator or administrator; critical actions ask for 2FA.
+- **Audit log** (`/dziennik`): every sign-in and change, with filters and CSV export.
+- **Public status page** (`/status`, off by default): is the server up, uptime per day, a note for viewers, and `/status/json`.
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
@@ -90,6 +93,9 @@ All settings are environment variables in `.env` (see [.env.example](.env.exampl
 | `SMTP_URL`, `SMTP_FROM` | Mail server for e-mail notifications. |
 | `LISEK_SERVER_URL`, `LISEK_STATS_KEY` | LisekMovie server for the compatibility page; optional `stats` API key. |
 | `LISEK_HOST_SSH`, `LISEK_HOST_SSH_PORT`, `LISEK_HOST_NAME` | Server machine for the Maszyna page (`npm run host-setup`). |
+| `PANEL_TERMINAL`, `PANEL_TERMINAL_MINUTES`, `PANEL_TERMINAL_IDLE_MINUTES` | Browser terminal on the server machine (`1`, needs `npm run host-setup -- --terminal`), session and idle limits. |
+| `PANEL_PUBLIC_STATUS`, `PANEL_STATUS_TITLE` | Public `/status` page without sign-in (`1`) and its title. |
+| `DISCORD_AVATAR_URL` | Avatar of the Discord notifications. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Optional sign-in with a linked GitHub account. |
 | `PANEL_DOMAIN` | Docker Compose only: the domain Caddy gets a certificate for. |
 
