@@ -1,28 +1,15 @@
 import { app } from '#lib/server/app.js';
-import { cancelCause, ciStats, state } from '#lib/server/analyze.js';
+import { ciStats } from '#lib/server/analyze.js';
+import { collectRuns, dailyRuns } from '#lib/server/runs.js';
 
 export function load({ url }) {
 	const s = app().collector.get();
-	/** @type {any[]} */
-	const runs = [];
-	for (const r of s.repos) {
-		if (r.error) continue;
-		for (const x of r.runs) {
-			const st = state(x);
-			const same = r.runs.filter((/** @type {any} */ y) => y.name === x.name);
-			const detail = r.workflows.find((/** @type {any} */ w) => w.latest.id === x.id)?.detail;
-			runs.push({
-				...x, repo: r.full_name, label: r.label, state: st, isMain: x.branch === r.info.branch, isTag: r.tags.includes(x.branch),
-				cause: st === 'cancelled' ? (detail?.cancel ?? cancelCause(x, same, null)) : null,
-				queued: Math.max(0, (new Date(x.started).getTime() - new Date(x.created).getTime()) / 60000)
-			});
-		}
-	}
-	runs.sort((a, b) => +new Date(b.created) - +new Date(a.created));
+	const runs = collectRuns(s);
 	const done = runs.filter((r) => ['ok', 'bad', 'cancelled'].includes(r.state));
 	return {
 		runs: runs.slice(0, 400),
 		ciStats: ciStats(runs, 14),
+		daily: dailyRuns(runs, 30),
 		repos: s.repos.map((/** @type {any} */ r) => ({ full_name: r.full_name, label: r.label })),
 		initialRepo: url.searchParams.get('repo') ?? '',
 		stats: {

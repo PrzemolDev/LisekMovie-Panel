@@ -1,8 +1,61 @@
 import { app } from '#lib/server/app.js';
+import { hostReport } from '#lib/server/host.js';
+import { collectRuns, dailyRuns, windowStats } from '#lib/server/runs.js';
+import { bytes } from '#lib/format.js';
 
-export function load() {
-	const s = app().collector.get();
+const mins = (/** @type {number|null} */ m) => (m == null ? '—' : m >= 1 ? `${Math.floor(m)} min ${Math.round((m % 1) * 60)} s` : `${Math.round(m * 60)} s`);
+
+/** The four numbers at the top of the overview, each with a trend and a plain-language note. */
+function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any} */ host) {
+	const daily = dailyRuns(collectRuns(snap), 14);
+	const w = windowStats(daily, 7);
+	const out = [];
+	const dr = w.now.rate != null && w.before.rate != null ? w.now.rate - w.before.rate : null;
+	out.push({
+		label: 'Udane testy (7 dni)', value: w.now.rate == null ? '—' : `${w.now.rate}%`, href: '/ci',
+		help: 'Jaka część automatycznych testów z ostatnich 7 dni przeszła. Anulowane nie są liczone.',
+		spark: daily.map((d) => d.rate), tone: 'ok',
+		delta: dr == null ? null : { text: `${dr > 0 ? '+' : dr < 0 ? '−' : '±'}${Math.abs(dr)} pkt`, good: dr >= 0 }, note: dr == null ? `${w.now.runs} uruchomień` : 'od poprzednich 7 dni'
+	});
+	const da = w.now.avg != null && w.before.avg != null ? w.now.avg - w.before.avg : null;
+	out.push({
+		label: 'Średni czas testów', value: mins(w.now.avg), href: '/ci',
+		help: 'Ile średnio trwa jedno udane uruchomienie testów w ostatnich 7 dniach.',
+		spark: daily.map((d) => d.avg), tone: 'gold',
+		delta: da == null || Math.abs(da) < 0.1 ? null : { text: `${da > 0 ? '+' : '−'}${mins(Math.abs(da))}`, good: da < 0 }, note: da == null ? '' : da < 0 ? 'szybciej niż tydzień wcześniej' : 'wolniej niż tydzień wcześniej'
+	});
+	if (lisek.configured) {
+		out.push({
+			label: 'Serwer LisekMovie', value: lisek.ok ? 'Działa' : 'Brak połączenia', href: '/zgodnosc', tone: lisek.ok ? 'ok' : 'bad', level: lisek.ok ? 'ok' : 'bad',
+			help: 'Czy serwer LisekMovie odpowiada. Panel pyta go co kilka minut.',
+			note: lisek.ok ? (lisek.version ? `wersja ${lisek.version}` : 'odpowiada') : lisek.error ?? ''
+		});
+	}
+	const h = host.get();
+	if (h.configured && h.status) {
+		const r = hostReport(h.status, h);
+		const full = [...r.disks].sort((a, b) => b.pct - a.pct)[0];
+		if (full) {
+			const hist = host.history().filter((/** @type {any} */ p) => p.diskMount === full.mount && p.diskUsed != null);
+			const day = hist.find((/** @type {any} */ p) => p.t >= Date.now() - 86400000);
+			const diff = day ? full.used - day.diskUsed : null;
+			out.push({
+				label: 'Wolne miejsce na maszynie', value: bytes(full.avail), href: '/maszyna/dysk', tone: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok', level: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok',
+				help: 'Ile miejsca zostało na najbardziej zajętym dysku maszyny serwera.',
+				spark: hist.filter((/** @type {any} */ _, /** @type {number} */ i) => i % 10 === 0).map((/** @type {any} */ p) => -(p.diskUsed)),
+				delta: diff == null || Math.abs(diff) < 1e8 ? null : { text: `${diff > 0 ? '−' : '+'}${bytes(Math.abs(diff))}`, good: diff < 0 }, note: diff == null ? `zajęte ${full.pct}%` : 'od wczoraj'
+			});
+		}
+	}
+	return out;
+}
+
+export function load({ depends }) {
+	depends('app:host');
+	const { collector, lisek, host } = app();
+	const s = collector.get();
 	return {
+		cards: s.ready ? cards(s, lisek.get(), host) : [],
 		ready: s.ready,
 		summary: s.summary,
 		attention: s.attention,
