@@ -1,7 +1,7 @@
 <script>
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
 	import { ago } from '#lib/format.js';
@@ -15,6 +15,7 @@
 		['/wydania', 'Wersje i wydania'],
 		['/aktywnosc', 'Aktywność'],
 		['/zgodnosc', 'Serwer'],
+		['/maszyna', 'Maszyna'],
 		['/zdrowie', 'Zdrowie'],
 		['/pomoc', 'Pomoc'],
 		['/ustawienia', 'Ustawienia']
@@ -31,6 +32,7 @@
 			es = new EventSource('/api/events');
 			es.addEventListener('hello', () => (live = true));
 			es.addEventListener('update', () => invalidateAll());
+			es.addEventListener('host', () => invalidate('app:host'));
 			es.onerror = () => (live = false);
 		};
 		connect();

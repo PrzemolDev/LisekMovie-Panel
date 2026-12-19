@@ -2,7 +2,7 @@
 import { app } from '#lib/server/app.js';
 
 export function GET() {
-	const { collector } = app();
+	const { collector, host } = app();
 	/** @type {() => void} */
 	let stop = () => {};
 	const stream = new ReadableStream({
@@ -16,9 +16,11 @@ export function GET() {
 				}
 			};
 			const unsub = collector.subscribe((s) => send('update', { updatedAt: s.updatedAt }));
+			const unsubHost = host.subscribe((h) => send('host', { checkedAt: h.checkedAt }));
 			const ping = setInterval(() => send('ping', Date.now()), 25000);
 			stop = () => {
 				unsub();
+				unsubHost();
 				clearInterval(ping);
 			};
 			send('hello', { updatedAt: collector.get().updatedAt });

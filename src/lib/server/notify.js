@@ -10,7 +10,10 @@ export const EVENT_KINDS = {
 	ci_fixed: { label: 'Testy znowu przechodzą', default: true },
 	release: { label: 'Nowa wersja wydana', default: true },
 	ci_cancelled_github: { label: 'GitHub anulował testy (brak maszyny)', default: false },
-	stuck: { label: 'Testy utknęły w kolejce', default: false }
+	stuck: { label: 'Testy utknęły w kolejce', default: false },
+	host_down: { label: 'Maszyna serwera nie odpowiada (i gdy wraca)', default: true },
+	host_service: { label: 'Serwer LisekMovie na maszynie przestał działać (i gdy wraca)', default: true },
+	host_warn: { label: 'Maszyna: pełny dysk, przegrzanie, praca na baterii, nieudana aktualizacja', default: true }
 };
 
 export const DEFAULT_NOTIFY = {
@@ -116,14 +119,14 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 		if (!events.length) return;
 		const digest = events.length > 1;
 		const title = digest ? `LisekMovie: ${events.length} ${A.plural(events.length, 'zdarzenie', 'zdarzenia', 'zdarzeń')}` : events[0].title;
-		const text = events.map((e) => (digest ? `• ${e.title}\n  ${e.text}\n  ${e.url}` : `${e.text}\n${e.url}`)).join('\n');
+		const text = events.map((e) => [digest ? `• ${e.title}` : '', e.text, e.url].filter(Boolean).join(digest ? '\n  ' : '\n')).join('\n');
 		/** @type {Promise<void>[]} */
 		const jobs = [];
 		if (cfg.discord) {
 			jobs.push(
 				post('discord', cfg.discord, {
 					username: 'LisekMovie Panel',
-					embeds: events.slice(0, 10).map((e) => ({ title: e.title.slice(0, 256), description: e.text.slice(0, 2000), url: e.url, color: COLOR[/** @type {keyof typeof COLOR} */ (e.level)] ?? COLOR.info, footer: { text: e.label } }))
+					embeds: events.slice(0, 10).map((e) => ({ title: e.title.slice(0, 256), description: e.text.slice(0, 2000), ...(e.url ? { url: e.url } : {}), color: COLOR[/** @type {keyof typeof COLOR} */ (e.level)] ?? COLOR.info, footer: { text: e.label } }))
 				})
 			);
 		}
@@ -158,11 +161,17 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 
 	/** @param {any} snapshot */
 	async function onSnapshot(snapshot) {
-		const cfg = notifySettings(db);
 		const seen = getSetting(db, 'notify_seen', { wf: {}, releases: {} });
 		const settings = { queueStuckMinutes: 15, ...getSetting(db, 'settings', {}) };
-		const events = detect(snapshot.repos, seen, settings).filter((e) => cfg.events[e.kind]);
+		const events = detect(snapshot.repos, seen, settings);
 		setSetting(db, 'notify_seen', seen);
+		await deliver(events);
+	}
+
+	/** Send events now, or keep them for after quiet hours. @param {any[]} raw */
+	async function deliver(raw) {
+		const cfg = notifySettings(db);
+		const events = raw.filter((e) => cfg.events[e.kind]);
 		/** @type {any[]} */
 		const queue = getSetting(db, 'notify_queue', []);
 		const enabled = cfg.discord || cfg.webhook || cfg.email;
@@ -179,6 +188,10 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 	return {
 		start() {
 			collector.subscribe((/** @type {any} */ s) => onSnapshot(s).catch((e) => log('notify: ' + e.message)));
+		},
+		/** Events from elsewhere (the server machine monitor). @param {any[]} events */
+		push(events) {
+			deliver(events).catch((e) => log('notify: ' + e.message));
 		},
 		lastError: () => ({ ...lastError }),
 		/** Send a test message to every configured channel. @param {string} who */

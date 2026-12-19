@@ -39,6 +39,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Versions and releases**: version in the code, README, newest tag and newest release, with mismatch warnings; release notes, files, SHA-256 and download counts; changes since the last release with a semver suggestion; comparing two versions; a **ready to release?** checklist (new changes, bumped version, green tests on the newest commit, release notes file).
 - **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
 - **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
+- **Server machine**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, 24 h charts, alerts, and restart/update buttons. Over SSH with a key that can run only a small read-mostly agent ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
@@ -88,6 +89,7 @@ All settings are environment variables in `.env` (see [.env.example](.env.exampl
 | `PANEL_AUTO_UPDATE` | Git install: pull a newer panel on start (`1`, default) or not (`0`). |
 | `SMTP_URL`, `SMTP_FROM` | Mail server for e-mail notifications. |
 | `LISEK_SERVER_URL`, `LISEK_STATS_KEY` | LisekMovie server for the compatibility page; optional `stats` API key. |
+| `LISEK_HOST_SSH`, `LISEK_HOST_SSH_PORT`, `LISEK_HOST_NAME` | Server machine for the Maszyna page (`npm run host-setup`). |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Optional sign-in with a linked GitHub account. |
 | `PANEL_DOMAIN` | Docker Compose only: the domain Caddy gets a certificate for. |
 

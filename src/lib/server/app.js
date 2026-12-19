@@ -10,6 +10,7 @@ import { DEFAULT_REPOS } from './defaults.js';
 import { createUpdater } from './update.js';
 import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
+import { createHostMonitor } from './host.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -30,6 +31,8 @@ function init() {
 	notifier.start();
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
+	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev) });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') host.start();
 	const updater = createUpdater();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
@@ -55,6 +58,7 @@ function init() {
 		updater,
 		notifier,
 		lisek,
+		host,
 		hasMailer: !!mailer,
 		dataDir,
 		limiter: createLimiter(),

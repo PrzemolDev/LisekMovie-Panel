@@ -36,6 +36,7 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/actions.js`, `dispatch.js` | Re-run / cancel, `workflow_dispatch` inputs read from the workflow YAML. |
 | `src/lib/server/health.js` | Dependabot alerts and updates, community profile, docs checklist. |
 | `src/lib/server/lisekserver.js` | Probe of the LisekMovie server: version, feature flags, watch statistics. |
+| `src/lib/server/host.js` | Server machine monitor over SSH (key restricted to the agent), 24 h history, restart/update, alerts. Agent: `deploy/host-agent/lisek-host-agent.sh`; setup: `scripts/host-setup.mjs`. See [HOST-MONITOR.md](HOST-MONITOR.md). |
 | `src/lib/server/notify.js` | Event detection, Discord / webhook (HMAC) / e-mail, quiet hours with a queue. |
 | `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. |
 | `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
@@ -60,6 +61,7 @@ URLs are Polish because they are part of the interface.
 | `/wydania` | Versions and releases: notes, files, compare, ready to release, release action |
 | `/aktywnosc` | Activity: commits, pull requests, issues, quiet repositories |
 | `/zgodnosc` | Server and compatibility (menu label "Serwer") |
+| `/maszyna` | Server machine: CPU, RAM, disk, temperature, service, 24 h charts, restart/update (menu label "Maszyna") |
 | `/zdrowie` | Repository health |
 | `/pomoc` | Help and glossary |
 | `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |

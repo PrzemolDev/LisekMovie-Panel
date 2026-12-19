@@ -13,6 +13,8 @@ COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/scripts/backup.mjs ./scripts/backup.mjs
+# ssh: the "Maszyna" tab talks to the server machine over SSH (docs/HOST-MONITOR.md)
+RUN apk add --no-cache openssh-client
 RUN mkdir -p /data /backups && chown node:node /data /backups
 USER node
 EXPOSE 3000

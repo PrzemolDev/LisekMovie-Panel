@@ -18,6 +18,7 @@ The panel itself is in Polish. Names of buttons and pages below are given in Pol
 - [Actions: re-run, cancel, release](#actions-re-run-cancel-and-release-optional)
 - [Notifications](#notifications-optional)
 - [LisekMovie server](#lisekmovie-server-optional)
+- [Server machine](#server-machine-optional)
 - [Sign in with GitHub](#sign-in-with-github-optional)
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
@@ -135,6 +136,10 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 
 - `LISEK_SERVER_URL`: the same address the apps use, e.g. `http://192.168.1.20:8096`. The panel only asks the public `/api/health` and `/api/client/hello`, without signing in.
 - `LISEK_STATS_KEY` (optional): an API key with the **stats** scope, created by the server admin (admin panel → API). Read-only; adds watch statistics.
+
+## Server machine (optional)
+
+The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and can restart the server or run its update. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
 
 ## Sign in with GitHub (optional)
 

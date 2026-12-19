@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// Connects the panel to the machine that runs the LisekMovie server (the "Maszyna" tab).
+//
+//   npm run host-setup                      install or update the agent, allow the panel's key
+//   npm run host-setup -- --allow-restart   also let the agent restart the system service (asks for the sudo password)
+//   npm run host-setup -- --remove          take the key and the agent off the machine
+//
+// It makes an SSH key for the panel (data/host_key), copies deploy/host-agent/lisek-host-agent.sh to
+// ~/.lisek-panel/agent.sh on the machine and adds the key to ~/.ssh/authorized_keys with
+// command="…agent.sh",restrict: that key can run only the agent, never a shell.
+// The machine's password is typed only into ssh's own prompt. This script never sees or saves it.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+process.chdir(root);
+const envFile = join(root, '.env');
+/** @type {Record<string, string>} */
+const env = {};
+if (existsSync(envFile)) {
+	for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+		const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+		if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+	}
+}
+for (const k of Object.keys(env)) process.env[k] ??= env[k];
+const { hostConfig, sshRun } = await import('../src/lib/server/host.js');
+
+const args = process.argv.slice(2);
+const dataDir = resolve(process.env.DATA_DIR || 'data');
+mkdirSync(dataDir, { recursive: true });
+
+let target = process.env.LISEK_HOST_SSH?.trim() || '';
+if (!target) {
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	target = (await rl.question('Użytkownik i adres maszyny (np. lemon@192.168.1.20): ')).trim();
+	rl.close();
+	if (!/^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$/.test(target)) fail('To nie wygląda jak użytkownik@adres.');
+	appendFileSync(envFile, `\n# Server machine for the "Maszyna" tab (docs/HOST-MONITOR.md)\nLISEK_HOST_SSH=${target}\n`);
+	console.log('Zapisano LISEK_HOST_SSH w pliku .env.');
+	process.env.LISEK_HOST_SSH = target;
+}
+const cfg = hostConfig(dataDir);
+if (!cfg.configured) fail(`LISEK_HOST_SSH w .env ma zły format: „${target}” (ma być użytkownik@adres).`);
+
+/** @param {string} msg */
+function fail(msg) {
+	console.error('\n✖ ' + msg);
+	process.exit(1);
+}
+function have(/** @type {string} */ cmd) {
+	return !spawnSync(cmd, ['-V'], { stdio: 'ignore' }).error;
+}
+if (!have('ssh')) fail('Brak programu ssh. W Windows 10/11: Ustawienia → Aplikacje → Funkcje opcjonalne → dodaj „Klient OpenSSH”.');
+
+/** Password-capable ssh (the owner types the password into ssh's prompt). @param {string[]} extra @param {string} [stdin] */
+function sshInteractive(extra, stdin) {
+	return new Promise((res) => {
+		const p = spawn('ssh', ['-p', String(cfg.port), '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile=${cfg.knownHosts}`, ...extra], { stdio: [stdin == null ? 'inherit' : 'pipe', 'inherit', 'inherit'] });
+		if (stdin != null) p.stdin?.end(stdin);
+		p.on('close', (c) => res(c ?? 1));
+		p.on('error', () => res(1));
+	});
+}
+
+if (args.includes('--remove')) {
+	console.log(`Usuwam klucz panelu i agenta z ${cfg.target}. ssh zapyta o hasło do maszyny.`);
+	const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
+f="$HOME/.ssh/authorized_keys"
+[ -f "$f" ] && grep -v 'lisekmovie-panel' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"
+rm -rf "$HOME/.lisek-panel"
+[ -f /etc/sudoers.d/lisek-panel ] && echo "Zostało zezwolenie sudo /etc/sudoers.d/lisek-panel. Usuń je: sudo rm /etc/sudoers.d/lisek-panel"
+echo "Gotowe: klucz panelu i agent usunięte."
+`);
+	process.exit(code);
+}
+
+// 1. The panel's own key, readable only by this user.
+if (!existsSync(cfg.key)) {
+	if (!have('ssh-keygen')) fail('Brak programu ssh-keygen (Klient OpenSSH).');
+	const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'lisekmovie-panel', '-f', cfg.key], { stdio: 'inherit' });
+	if (r.status !== 0) fail('Nie udało się utworzyć klucza.');
+	console.log(`Utworzono klucz panelu: ${cfg.key}`);
+}
+if (process.platform === 'win32') {
+	// Windows ssh refuses a key that other users may read ("UNPROTECTED PRIVATE KEY FILE").
+	const user = process.env.USERNAME || '';
+	spawnSync('icacls', [cfg.key, '/inheritance:r', '/grant:r', `${user}:F`], { stdio: 'ignore' });
+}
+const pub = readFileSync(cfg.key + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' lisekmovie-panel';
+if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ lisekmovie-panel$/.test(pub)) fail('Klucz publiczny ma nieoczekiwany format.');
+
+if (args.includes('--allow-restart')) {
+	const s = await sshRun(cfg, 'status').catch((e) => fail(e.message));
+	const svc = s.service?.name;
+	if (s.service?.manager !== 'system' || !/^[A-Za-z0-9@._-]+$/.test(svc || '')) fail('Na maszynie nie ma systemowej usługi serwera, więc nie ma czego zezwalać.');
+	const user = cfg.target.split('@')[0];
+	console.log(`Zezwalam agentowi na jedno polecenie: systemctl restart ${svc}. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.`);
+	const code = await sshInteractive(['-t', cfg.target, `sc=$(command -v systemctl) && echo "${user} ALL=(root) NOPASSWD: $sc restart ${svc}" | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null && sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel && echo OK`]);
+	process.exit(code);
+}
+
+// 2. Install the agent and allow the key, in one ssh session (one password prompt).
+const agent = readFileSync(join(root, 'deploy/host-agent/lisek-host-agent.sh')).toString('base64');
+const installer = `set -e
+umask 077
+mkdir -p "$HOME/.lisek-panel" "$HOME/.ssh"
+echo '${agent}' | base64 -d > "$HOME/.lisek-panel/agent.sh.new"
+chmod 700 "$HOME/.lisek-panel/agent.sh.new"
+mv "$HOME/.lisek-panel/agent.sh.new" "$HOME/.lisek-panel/agent.sh"
+f="$HOME/.ssh/authorized_keys"
+touch "$f"
+grep -v 'lisekmovie-panel' "$f" > "$f.tmp" || true
+echo 'command="'"$HOME"'/.lisek-panel/agent.sh",restrict ${pub}' >> "$f.tmp"
+cat "$f.tmp" > "$f" && rm -f "$f.tmp"
+chmod 600 "$f"
+echo "Agent zainstalowany w $HOME/.lisek-panel/agent.sh"
+`;
+console.log(`\nInstaluję agenta na ${cfg.target}. Jeśli ssh zapyta o hasło do maszyny, wpisz je (panel go nie widzi i nie zapisuje).\n`);
+const code = await sshInteractive([cfg.target, 'bash -s'], installer);
+if (code !== 0) fail('Instalacja się nie udała (zobacz komunikat ssh wyżej). Sprawdź WireGuard, adres i hasło.');
+
+// 3. Try the key.
+try {
+	const s = await sshRun(cfg, 'status');
+	console.log(`\n✔ Działa. ${s.hostname}: CPU ${Math.round(s.cpu)}%, RAM ${Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100)}%, serwer LisekMovie ${s.service.running ? 'działa' : 'NIE działa'} (${s.service.name}, ${s.service.manager}).`);
+	if (!s.service.canRestart) {
+		if (s.service.manager === 'system') console.log('Restart z panelu: uruchom „npm run host-setup -- --allow-restart” (zapyta o hasło sudo).');
+		else if (s.service.manager === 'none') console.log('Restart z panelu: na maszynie nie ma usługi systemd dla serwera. Zobacz docs/HOST-MONITOR.md, „Restart”.');
+	}
+	console.log('Uruchom panel ponownie i otwórz zakładkę „Maszyna”.');
+} catch (e) {
+	fail('Agent zainstalowany, ale klucz nie działa: ' + /** @type {Error} */ (e).message);
+}
