@@ -35,7 +35,8 @@ function newest(dir) {
 	return t;
 }
 const run = (/** @type {string[]} */ args) => {
-	const r = spawnSync(npm, args, { stdio: 'inherit', shell: process.platform === 'win32' });
+	// npm.cmd needs a shell on Windows; the arguments are fixed words from this file, passed as one command line.
+	const r = process.platform === 'win32' ? spawnSync(`${npm} ${args.join(' ')}`, { stdio: 'inherit', shell: true }) : spawnSync(npm, args, { stdio: 'inherit' });
 	if (r.status !== 0) {
 		console.error(`\nNie udało się: npm ${args.join(' ')}. Przewiń wyżej, żeby zobaczyć błąd.`);
 		process.exit(1);
