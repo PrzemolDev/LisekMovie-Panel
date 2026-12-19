@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanupInfo, commandOk, diagnoseUpdate, diskForecast, explainAgent, folderKind } from '../src/lib/server/host.js';
+
+const unix = { skip: process.platform === 'win32' };
+
+test('allowlist: only known verbs, one plain argument, no path tricks', () => {
+	assert.ok(commandOk('status'));
+	assert.ok(commandOk('unit-restart fwupd-refresh.service'));
+	assert.ok(commandOk('clean cargo-dev:lisek/target'));
+	assert.ok(!commandOk('rm -rf /'));
+	assert.ok(!commandOk('bash'));
+	assert.ok(!commandOk('clean ../../etc'));
+	assert.ok(!commandOk('clean a b'));
+	assert.ok(!commandOk('unit-restart x;reboot'));
+	assert.ok(!commandOk('unit-restart $(id)'));
+	assert.ok(!commandOk('status '));
+});
+
+test('update diagnosis: the usual causes and their fixes', () => {
+	const d = (/** @type {string} */ s) => diagnoseUpdate(s);
+	assert.equal(d('Compiling x\nerror: failed to write: No space left on device (os error 28)').fix, 'cleanup');
+	assert.equal(d('error: Your local changes to the following files would be overwritten by merge').fix, 'git-stash');
+	assert.equal(d('error: could not compile `lisek` (signal: 9, SIGKILL: kill)').fix, 'lowmem');
+	assert.equal(d('fatal: unable to access: Could not resolve host: github.com').fix, 'retry');
+	assert.equal(d('error[E0308]: mismatched types\nerror: could not compile `lisek-server`').cause, 'compile');
+	assert.equal(d('sudo: a terminal is required to read the password').cause, 'sudo');
+	assert.equal(d('').cause, 'unknown');
+	assert.ok(d('a\nerror: No space left on device\nb').lines.some((l) => l.includes('No space')));
+});
+
+test('cleanup catalog: labels, safety and root flags; media is never an item', () => {
+	assert.equal(cleanupInfo('cargo-dev:lisek/target').safe, true);
+	assert.equal(cleanupInfo('cargo:lisek/target').safe, false);
+	assert.equal(cleanupInfo('journal').root, true);
+	assert.equal(cleanupInfo('media').safe, false);
+	assert.equal(cleanupInfo('whatever').text, '');
+	assert.equal(explainAgent('protected unit').includes('nie wyłącza'), true);
+});
+
+test('folder kinds', () => {
+	assert.equal(folderKind('/home/lemon/lisek/target/release'), 'build');
+	assert.equal(folderKind('/var/log/journal'), 'logs');
+	assert.equal(folderKind('/usr/lib'), 'system');
+	assert.equal(folderKind('/mnt/dysk/Filmy'), 'media');
+	assert.equal(folderKind('/home/lemon/notes'), 'other');
+});
+
+test('disk forecast: needs 3 h of data, then days until full', () => {
+	const h = (/** @type {number} */ n, /** @type {number} */ grow) => Array.from({ length: n }, (_, i) => ({ t: i * 600e3, diskUsed: 100e9 + i * grow, diskMount: '/' }));
+	assert.equal(diskForecast(h(10, 1e8), { mount: '/', avail: 1e9 }), null);
+	const f = diskForecast(h(40, 1e8), { mount: '/', avail: 14.4e9 }); // 100 MB / 10 min = 14.4 GB a day
+	assert.ok(f && f.days != null && Math.abs(f.days - 1) < 0.01);
+	assert.equal(diskForecast(h(40, 0), { mount: '/', avail: 1e9 })?.days, null);
+});
+
+/** Run the agent as if through ssh, with a fake home. */
+function agent(/** @type {string} */ home, /** @type {string} */ cmd) {
+	const r = spawnSync('bash', ['deploy/host-agent/lisek-host-agent.sh'], { env: { ...process.env, HOME: home, SSH_ORIGINAL_COMMAND: cmd, ROOT_HELPER: '/nonexistent' } });
+	return JSON.parse(r.stdout.toString().trim().split('\n').pop() || '{}');
+}
+
+test('agent: refuses extra arguments, path tricks and folders that are not Cargo builds', unix, () => {
+	const H = mkdtempSync(join(tmpdir(), 'lmp-agent-'));
+	try {
+		mkdirSync(join(H, 'lisek/target/release/incremental'), { recursive: true });
+		mkdirSync(join(H, 'lisek/target/debug'), { recursive: true });
+		writeFileSync(join(H, 'lisek/Cargo.toml'), '[package]\n');
+		writeFileSync(join(H, 'lisek/target/debug/big'), Buffer.alloc(200000));
+		mkdirSync(join(H, 'Filmy'), { recursive: true });
+		writeFileSync(join(H, 'Filmy/film.mkv'), 'x');
+		assert.equal(agent(H, 'clean a b').ok, false);
+		assert.equal(agent(H, 'clean ../etc').ok, false);
+		assert.equal(agent(H, 'clean cargo:Filmy').ok, false);
+		assert.ok(existsSync(join(H, 'Filmy/film.mkv')));
+		const scan = agent(H, 'cleanup-scan');
+		assert.ok(scan.items.some((/** @type {any} */ i) => i.id === 'cargo-dev:lisek/target'));
+		assert.ok(!scan.items.some((/** @type {any} */ i) => /Filmy/.test(i.id)));
+		assert.equal(agent(H, 'clean cargo-dev:lisek/target').ok, true);
+		assert.ok(!existsSync(join(H, 'lisek/target/debug')));
+		assert.ok(existsSync(join(H, 'lisek/target/release')));
+		assert.ok(existsSync(join(H, 'Filmy/film.mkv')));
+		assert.equal(agent(H, 'unit-disable ssh.service').ok, false); // no root helper here
+	} finally {
+		rmSync(H, { recursive: true, force: true });
+	}
+});
+
+test('root helper: valid bash, refuses unknown verbs, bad and protected unit names', unix, () => {
+	execFileSync('bash', ['-n', 'deploy/host-agent/lisek-panel-root.sh']);
+	const run = (/** @type {string[]} */ a) => JSON.parse(spawnSync('bash', ['deploy/host-agent/lisek-panel-root.sh', ...a]).stdout.toString().trim() || '{}');
+	assert.equal(run(['sh', '-c', 'id']).ok, false);
+	assert.equal(run(['unit-restart', 'x;reboot.service']).ok, false);
+	assert.equal(run(['unit-disable', 'ssh.service']).message, 'protected unit');
+	assert.equal(run(['unit-disable', 'wg-quick@wg0.service']).message, 'protected unit');
+	assert.equal(run(['clean', 'media']).ok, false);
+	assert.equal(run(['version']).helper, 1);
+});

@@ -16,7 +16,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=3
+AGENT_VERSION=4
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -328,7 +328,7 @@ status() {
 	printf '"service":{"name":%s,"manager":%s,"state":%s,"running":%s,"since":%s,"pid":%s,"rss":%s,"cpu":%s,"seconds":%s,"canRestart":%s},' \
 		"$(js "${SERVICE:-$PROCESS}")" "$(js "${SCOPE:-none}")" "$(js "$active")" "$running" "$(js "$since")" "$(num "$pid")" \
 		"$( [ -n "$rss" ] && num "$((rss * 1024))" || printf null)" "$(num "$pcpu")" "$(num "$etimes")" \
-		"$( { [ -n "$RESTART_CMD" ] || [ "$SCOPE" = user ] || { [ "$SCOPE" = system ] && sudo -n -l systemctl restart "$SERVICE" >/dev/null 2>&1; }; } && echo true || echo false)"
+		"$( { [ -n "$RESTART_CMD" ] || [ "$SCOPE" = user ] || { [ "$SCOPE" = system ] && { has_root || sudo -n -l systemctl restart "$SERVICE" >/dev/null 2>&1; }; }; } && echo true || echo false)"
 
 	# the server's code: running commit
 	local commit=""
@@ -341,6 +341,7 @@ status() {
 	local us="" ucode="" ustart="" uend="" upid=""
 	[ -r "$UPDATE_STATE" ] && read -r us ucode ustart uend upid < "$UPDATE_STATE"
 	if [ "$us" = running ] && [ -n "$upid" ] && ! kill -0 "$upid" 2>/dev/null; then us=lost; fi
+	printf '"rootHelper":%s,' "$(has_root && echo true || echo false)"
 	printf '"update":{"state":%s,"exit":%s,"started":%s,"finished":%s,"available":%s}' \
 		"$(js "${us:-never}")" "$(num "$ucode")" "$(num "$ustart")" "$(num "$uend")" "$( [ -n "$UPDATE_CMD" ] && echo true || echo false)"
 	printf '}\n'
@@ -356,6 +357,8 @@ restart() {
 		out=$(bash -c "$RESTART_CMD" 2>&1) && reply true "Restarted." || reply false "$out"
 	elif [ "$SCOPE" = user ]; then
 		out=$(systemctl --user restart "$SERVICE" 2>&1) && reply true "Restarted $SERVICE." || reply false "$out"
+	elif [ "$SCOPE" = system ] && has_root; then
+		root server restart
 	elif [ "$SCOPE" = system ]; then
 		out=$(sudo -n systemctl restart "$SERVICE" 2>&1) && reply true "Restarted $SERVICE." || reply false "no-sudo: $out"
 	else
@@ -472,7 +475,105 @@ follow_logs() {
 	fi
 }
 
-case "${SSH_ORIGINAL_COMMAND:-${1:-status}}" in
+# ---- root helper (installed by `npm run host-setup -- --root`; sudo allows only this file) ----
+ROOT_HELPER=/usr/local/libexec/lisek-panel-root
+has_root() { [ -x "$ROOT_HELPER" ] && sudo -n "$ROOT_HELPER" version >/dev/null 2>&1; }
+root() {
+	if [ -x "$ROOT_HELPER" ]; then sudo -n "$ROOT_HELPER" "$@" 2>&1 || true
+	else reply false "no-root-helper"; fi
+}
+arg_ok() { [[ "${1-}" =~ ^[A-Za-z0-9@._:/-]{1,160}$ ]] && [[ "$1" != *..* ]]; }
+
+# Failed systemd units with the reason from their log (read-only).
+units() {
+	local u first=1 desc since result code ufs log
+	printf '{"ok":true,"root":%s,"failed":[' "$(has_root && echo true || echo false)"
+	while read -r u _; do
+		[ -n "$u" ] || continue
+		desc=$(systemctl show -p Description --value -- "$u" 2>/dev/null)
+		since=$(systemctl show -p StateChangeTimestamp --value -- "$u" 2>/dev/null)
+		result=$(systemctl show -p Result --value -- "$u" 2>/dev/null)
+		code=$(systemctl show -p ExecMainStatus --value -- "$u" 2>/dev/null)
+		ufs=$(systemctl show -p UnitFileState --value -- "$u" 2>/dev/null)
+		log=$(journalctl -u "$u" -n 25 --no-pager -o short-iso 2>/dev/null)
+		if [ -z "$log" ] && has_root; then log=$(sudo -n "$ROOT_HELPER" journal "$u" 25 2>/dev/null | sed -n 's/^{"ok":true,"text":"\(.*\)"}$/\1/p' | sed 's/\\n/\n/g; s/\\"/"/g; s/\\\\/\\/g'); fi
+		[ $first = 1 ] || printf ','
+		first=0
+		printf '{"unit":%s,"description":%s,"since":%s,"result":%s,"exitCode":%s,"enabled":%s,"log":%s}' "$(js "$u")" "$(js "$desc")" "$(js "$since")" "$(js "$result")" "$(num "$code")" "$(js "$ufs")" "$(js "$log")"
+	done < <(systemctl list-units --failed --no-legend --plain 2>/dev/null | awk '{print $1}')
+	printf ']}\n'
+}
+
+# Rust build folders under the home folder (each is a Cargo project's "target").
+cargo_targets() { find "$HOME" -xdev -maxdepth 4 -type d -name target -prune 2>/dev/null | while read -r d; do [ -f "$(dirname "$d")/Cargo.toml" ] && echo "$d"; done; }
+sz() { du -sxB1 "$@" 2>/dev/null | awk '{s+=$1} END{print s+0}'; }
+
+# What can be cleaned, with sizes. User items here; system items through the root helper.
+cleanup_scan() {
+	local first=1 d rel n
+	item() { [ $first = 1 ] || printf ','; first=0; printf '{"id":%s,"bytes":%s,"root":%s}' "$(js "$1")" "$(num "$2")" "$3"; }
+	printf '{"ok":true,"root":%s,"items":[' "$(has_root && echo true || echo false)"
+	while read -r d; do
+		[ -n "$d" ] || continue
+		rel=${d#"$HOME"/}
+		n=$(sz "$d"); [ "$n" -gt 0 ] && item "cargo:$rel" "$n" false
+		n=$(sz "$d"/*/incremental "$d"/debug); [ "$n" -gt 0 ] && [ -d "$d/release" ] && item "cargo-dev:$rel" "$n" false
+	done < <(cargo_targets)
+	n=$(sz "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/src"); [ "$n" -gt 0 ] && item cargo-registry "$n" false
+	n=$(sz "$HOME/.cache"); [ "$n" -gt 0 ] && item user-cache "$n" false
+	n=$(sz "$HOME/.local/share/Trash"); [ "$n" -gt 0 ] && item trash "$n" false
+	if has_root; then
+		local id b
+		for id in journal apt autoremove oldlogs crash snap docker; do
+			b=$(sudo -n "$ROOT_HELPER" clean-preview "$id" 2>/dev/null | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')
+			[ "${b:-0}" -gt 0 ] && item "$id" "$b" true
+		done
+	fi
+	printf ']}\n'
+}
+
+clean_user() {
+	local id=$1 d before after
+	case "$id" in
+		cargo:*|cargo-dev:*)
+			d="$HOME/${id#*:}"
+			cargo_targets | grep -qxF -- "$d" || { reply false "not a Cargo build folder"; return; }
+			before=$(sz "$d")
+			if [ "${id%%:*}" = cargo ]; then rm -rf -- "$d"; else rm -rf -- "$d"/*/incremental "$d"/debug; fi ;;
+		cargo-registry) d="$HOME/.cargo/registry"; before=$(sz "$d/cache" "$d/src"); rm -rf -- "$d/cache" "$d/src" ;;
+		user-cache) before=$(sz "$HOME/.cache"); find "$HOME/.cache" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null ;;
+		trash) before=$(sz "$HOME/.local/share/Trash"); rm -rf -- "$HOME/.local/share/Trash/files" "$HOME/.local/share/Trash/info"; mkdir -p "$HOME/.local/share/Trash/files" "$HOME/.local/share/Trash/info" ;;
+		journal|apt|autoremove|oldlogs|crash|snap|docker) root clean "$id"; return ;;
+		*) reply false "unknown item"; return ;;
+	esac
+	reply true "freed $before"
+}
+
+# Disk usage: whole system through the root helper, otherwise only what this user can read.
+disk_usage_user() {
+	local out first=1 size path
+	out=$(nice -n 19 du -x -B1 -d 3 "$HOME" 2>/dev/null | sort -rn | head -n 40)
+	printf '{"ok":true,"partial":true,"entries":['
+	while IFS=$'\t' read -r size path; do
+		[ -n "$path" ] || continue
+		[ $first = 1 ] || printf ','
+		first=0
+		printf '{"size":%s,"path":%s}' "$size" "$(js "$path")"
+	done <<<"$out"
+	printf ']}\n'
+}
+
+# Put the server checkout's local edits aside (git stash, can be brought back), so an update can pull.
+git_stash() {
+	[ -d "$SERVER_DIR/.git" ] || { reply false "no git checkout in $SERVER_DIR"; return; }
+	local out
+	out=$(git -C "$SERVER_DIR" stash push -u -m "lisek-panel $(date -Is)" 2>&1) && reply true "$out" || reply false "$out"
+}
+
+read -r VERB ARG1 ARG2 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
+[ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; }
+if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
+case "$VERB" in
 	status) status ;;
 	restart) restart ;;
 	update) update ;;
@@ -482,5 +583,15 @@ case "${SSH_ORIGINAL_COMMAND:-${1:-status}}" in
 	follow-logs) follow_logs ;;
 	follow-update) touch "$UPDATE_LOG"; follow tail -n 200 -F "$UPDATE_LOG" ;;
 	version) printf '{"agent":%s}\n' "$AGENT_VERSION" ;;
+	units) units ;;
+	unit-logs) root journal "$ARG1" 200 ;;
+	unit-follow) has_root && follow sudo -n "$ROOT_HELPER" journal-follow "$ARG1" ;;
+	unit-restart|unit-reset|unit-disable|unit-enable) root "$VERB" "$ARG1" ;;
+	server-start|server-stop) root server "${VERB#server-}" ;;
+	disk-usage) if has_root; then root disk-usage; else disk_usage_user; fi ;;
+	cleanup-scan) cleanup_scan ;;
+	clean) clean_user "$ARG1" ;;
+	git-stash) git_stash ;;
+	update-lowmem) UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update ;;
 	*) reply false "unknown command"; exit 2 ;;
 esac

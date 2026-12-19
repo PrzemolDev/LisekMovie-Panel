@@ -2,7 +2,7 @@
 // Connects the panel to the machine that runs the LisekMovie server (the "Maszyna" tab).
 //
 //   npm run host-setup                      install or update the agent, allow the panel's key
-//   npm run host-setup -- --allow-restart   also let the agent restart the system service (asks for the sudo password)
+//   npm run host-setup -- --root            install the root helper (restart services, clean the disk; asks for the sudo password)
 //   npm run host-setup -- --remove          take the key and the agent off the machine
 //
 // It makes an SSH key for the panel (data/host_key), copies deploy/host-agent/lisek-host-agent.sh to
@@ -72,7 +72,7 @@ if (args.includes('--remove')) {
 f="$HOME/.ssh/authorized_keys"
 [ -f "$f" ] && grep -v 'lisekmovie-panel' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"
 rm -rf "$HOME/.lisek-panel"
-[ -f /etc/sudoers.d/lisek-panel ] && echo "Zostało zezwolenie sudo /etc/sudoers.d/lisek-panel. Usuń je: sudo rm /etc/sudoers.d/lisek-panel"
+[ -f /etc/sudoers.d/lisek-panel ] && echo "Zostało zezwolenie sudo i pomocnik root. Usuń je: sudo rm /etc/sudoers.d/lisek-panel /usr/local/libexec/lisek-panel-root /etc/lisek-panel/root.conf"
 echo "Gotowe: klucz panelu i agent usunięte."
 `);
 	process.exit(code);
@@ -93,13 +93,25 @@ if (process.platform === 'win32') {
 const pub = readFileSync(cfg.key + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' lisekmovie-panel';
 if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ lisekmovie-panel$/.test(pub)) fail('Klucz publiczny ma nieoczekiwany format.');
 
-if (args.includes('--allow-restart')) {
+if (args.includes('--root') || args.includes('--allow-restart')) {
 	const s = await sshRun(cfg, 'status').catch((e) => fail(e.message));
-	const svc = s.service?.name;
-	if (s.service?.manager !== 'system' || !/^[A-Za-z0-9@._-]+$/.test(svc || '')) fail('Na maszynie nie ma systemowej usługi serwera, więc nie ma czego zezwalać.');
+	const svc = s.service?.manager === 'system' ? s.service.name : '';
+	if (svc && !/^[A-Za-z0-9@._-]+$/.test(svc)) fail('Nieoczekiwana nazwa usługi serwera.');
 	const user = cfg.target.split('@')[0];
-	console.log(`Zezwalam agentowi na jedno polecenie: systemctl restart ${svc}. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.`);
-	const code = await sshInteractive(['-t', cfg.target, `sc=$(command -v systemctl) && echo "${user} ALL=(root) NOPASSWD: $sc restart ${svc}" | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null && sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel && echo OK`]);
+	const helper = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-panel-root.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
+	console.log('Instaluję pomocnika root: jeden skrypt z listą dozwolonych operacji (restart usług, sprzątanie dysku, logi systemowe).');
+	console.log('sudo pozwoli panelowi uruchamiać tylko ten skrypt. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.\n');
+	const script = [
+		'set -e',
+		`t=$(mktemp); echo '${helper}' | base64 -d > "$t"`,
+		'sudo install -o root -g root -m 755 -D "$t" /usr/local/libexec/lisek-panel-root; rm -f "$t"',
+		`echo 'SERVICE=${svc}' | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
+		`echo '${user} ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root' | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null`,
+		'sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel',
+		'echo OK'
+	].join(' && ');
+	const code = await sshInteractive(['-t', cfg.target, script]);
+	if (code === 0) console.log('\n✔ Pomocnik root zainstalowany. Uruchom panel ponownie.');
 	process.exit(code);
 }
 
@@ -128,8 +140,8 @@ if (code !== 0) fail('Instalacja się nie udała (zobacz komunikat ssh wyżej). 
 try {
 	const s = await sshRun(cfg, 'status');
 	console.log(`\n✔ Działa. ${s.hostname}: CPU ${Math.round(s.cpu)}%, RAM ${Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100)}%, serwer LisekMovie ${s.service.running ? 'działa' : 'NIE działa'} (${s.service.name}, ${s.service.manager}).`);
-	if (!s.service.canRestart) {
-		if (s.service.manager === 'system') console.log('Restart z panelu: uruchom „npm run host-setup -- --allow-restart” (zapyta o hasło sudo).');
+	if (!s.rootHelper || !s.service.canRestart) {
+		if (s.service.manager === 'system' && !s.rootHelper) console.log('Restart i sprzątanie z panelu: uruchom „npm run host-setup -- --root” (zapyta o hasło sudo).');
 		else if (s.service.manager === 'none') console.log('Restart z panelu: na maszynie nie ma usługi systemd dla serwera. Zobacz docs/HOST-MONITOR.md, „Restart”.');
 	}
 	console.log('Uruchom panel ponownie i otwórz zakładkę „Maszyna”.');
