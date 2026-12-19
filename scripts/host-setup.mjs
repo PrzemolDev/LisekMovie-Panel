@@ -103,16 +103,21 @@ if (args.includes('--root') || args.includes('--allow-restart')) {
 	console.log('sudo pozwoli panelowi uruchamiać tylko ten skrypt. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.\n');
 	const script = [
 		'set -e',
-		`t=$(mktemp); echo '${helper}' | base64 -d > "$t"`,
+		't="$HOME/.lisek-panel/root-helper.new"',
+		'[ -s "$t" ]',
 		'sudo install -o root -g root -m 755 -D "$t" /usr/local/libexec/lisek-panel-root; rm -f "$t"',
 		// The server checkout that ~/update.sh updates with sudo (first `cd /path` in it); the helper updates only that folder.
 		`src=$(sed -n 's/^[[:space:]]*cd[[:space:]]\\{1,\\}\\(\\/[A-Za-z0-9._\\/-]*\\).*/\\1/p' ~/update.sh 2>/dev/null | head -n 1) && { [ -f "$src/update-linux.sh" ] || src=''; }`,
-		`printf 'SERVICE=%s\\nSRC_DIR=%s\\n' '${svc}' "$src" | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
+		`{ printf 'SERVICE=%s\\nSRC_DIR=%s\\n' '${svc}' "$src"; grep -v '^SERVICE=\\|^SRC_DIR=' /etc/lisek-panel/root.conf 2>/dev/null || true; } | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
 		'{ [ -n "$src" ] && echo "Aktualizacja serwera z panelu: przez pomocnika, folder $src" || echo "Nie znalazłem folderu serwera w ~/update.sh: aktualizacja z panelu zostaje po staremu."; }',
 		`echo '${user} ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root' | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null`,
 		'sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel',
 		'echo OK'
 	].join(' && ');
+	// The helper is too long for one command line (Windows allows about 32 000 characters), so it goes
+	// over stdin first; the second ssh has a terminal for sudo's password prompt.
+	const up = await sshInteractive([cfg.target, 'bash -s'], `set -e\numask 077\nmkdir -p "$HOME/.lisek-panel"\necho '${helper}' | base64 -d > "$HOME/.lisek-panel/root-helper.new"\necho "Pomocnik skopiowany na maszynę, teraz instalacja (ssh może zapytać o hasło jeszcze raz)."\n`);
+	if (up !== 0) fail('Nie udało się skopiować pomocnika (zobacz komunikat ssh wyżej).');
 	const code = await sshInteractive(['-t', cfg.target, script]);
 	if (code === 0) console.log('\n✔ Pomocnik root zainstalowany. Uruchom panel ponownie.');
 	process.exit(code);
