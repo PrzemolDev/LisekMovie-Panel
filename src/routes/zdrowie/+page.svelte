@@ -2,7 +2,7 @@
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
-	import { LEVEL_ICON } from '#lib/format.js';
+	import Status from '#lib/components/Status.svelte';
 
 	/** @type {{ data: any }} */
 	let { data } = $props();
@@ -24,11 +24,11 @@
 
 <section class="section">
 	<header><h1>Zdrowie repozytoriów</h1><Help text="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut." /></header>
-	<Verdict v={verdict} />
+	<Verdict hero v={verdict} />
 </section>
 
 <section class="section">
-	<div class="scroll">
+	<div class="card flat scroll tbl">
 		<table class="stack">
 			<thead>
 				<tr>
@@ -42,9 +42,9 @@
 			</thead>
 			<tbody>
 				{#each data.repos as r (r.full_name)}
-					<tr class="lvl-{r.health?.level ?? 'info'}">
+					<tr>
 						<td><a href="#h-{r.label}"><Icon name={r.icon} size={16} /> {r.label}</a></td>
-						<td><b class="score">{r.health?.score ?? '—'}</b></td>
+						<td><span class="sc lvl-{r.health?.level ?? 'info'}"><Icon name={r.health?.level ?? 'info'} size={15} /><b class="num">{r.health?.score ?? '—'}</b></span></td>
 						<td>{#if r.health?.alerts?.url && r.health.alerts.total}<a href={r.health.alerts.url} target="_blank" rel="noopener">{alertText(r.health.alerts)}</a>{:else}{alertText(r.health?.alerts)}{/if}</td>
 						<td>{r.health?.depPrs ? r.health.depPrs : 'brak'}</td>
 						<td>{r.license ?? '—'}</td>
@@ -61,17 +61,17 @@
 	<div class="grid">
 		{#each data.repos as r (r.full_name)}
 			<div class="card" id="h-{r.label}">
-				<div class="row"><Icon name={r.icon} size={18} /><b>{r.label}</b><a class="small" href="/app/{r.full_name}">szczegóły</a></div>
+				<div class="hd"><Icon name={r.icon} size={18} /><b>{r.label}</b>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}<a class="btn ghost" href="/app/{r.full_name}">Szczegóły<Icon name="chevron" size={15} /></a></div>
 				{#if !r.health}
 					<p class="mute small">Jeszcze sprawdzam…</p>
 				{:else if r.health.items.length}
 					<ul>
 						{#each r.health.items as it}
-							<li class="lvl-{it.level}"><span aria-hidden="true">{LEVEL_ICON[it.level] ?? 'ℹ️'}</span> <b>{it.title}</b><br /><span class="small">{it.text}</span></li>
+							<li class="lvl-{it.level}"><span class="ii"><Icon name={it.level in { ok: 1, warn: 1, bad: 1 } ? it.level : 'info'} size={16} /></span><div><b>{it.title}</b><div class="small">{it.text}</div></div></li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="ok">✅ Nic do poprawy.</p>
+					<p class="okline"><Icon name="ok" size={16} />Nic do poprawy.</p>
 				{/if}
 			</div>
 		{/each}
@@ -79,10 +79,15 @@
 </section>
 
 <style>
-	.score { color: var(--c); font-size: 18px; }
-	ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
-	li b { color: var(--c); }
-	.row { display: flex; gap: 8px; align-items: center; }
-	.row a { margin-left: auto; }
-	td a { color: var(--ink); }
+	.tbl { padding: 0; }
+	.tbl td:first-child, .tbl th:first-child { padding-left: 16px; }
+	.sc { display: inline-flex; gap: 6px; align-items: center; color: var(--ci); font-size: var(--t-md); }
+	ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+	li { display: flex; gap: 8px; align-items: flex-start; }
+	.ii { color: var(--ci); display: inline-flex; margin-top: 2px; flex: none; }
+	.hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	.hd a { margin-left: auto; min-height: 36px; padding: 0 6px; }
+	.hd { flex-wrap: nowrap; }
+	.okline { display: flex; gap: 6px; align-items: center; color: var(--ok-ink); margin-top: 10px; }
+	td a { color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
 </style>

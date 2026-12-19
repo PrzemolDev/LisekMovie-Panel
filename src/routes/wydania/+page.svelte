@@ -8,7 +8,8 @@
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
-	const ICON = /** @type {Record<string,string>} */ ({ ok: '✅', warn: '⚠️', bad: '❌', run: '⏳', info: 'ℹ️' });
+	import Icon from '#lib/components/Icon.svelte';
+	import Status from '#lib/components/Status.svelte';
 	const adv = $derived(data.mode === 'advanced');
 	let repo = $state('');
 	$effect(() => { repo = data.initialRepo || data.repos.find((/** @type {any} */ r) => r.kind !== 'plugin')?.full_name || ''; });
@@ -16,6 +17,16 @@
 	const rd = $derived(r?.readiness);
 	const versions = $derived(r ? [...new Set([...r.releases.filter((/** @type {any} */ x) => !x.draft && !x.helper).map((/** @type {any} */ x) => x.tag), ...r.tags])].filter((t) => /^v?\d/.test(t)) : []);
 
+	// Verdict for the whole page: which apps have changes waiting and whether any version numbers disagree.
+	const waiting = $derived(data.repos.filter((/** @type {any} */ x) => x.ahead > 0));
+	const mismatched = $derived(data.repos.filter((/** @type {any} */ x) => x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')));
+	const pageV = $derived(
+		mismatched.length
+			? { level: 'warn', title: `Numery wersji się nie zgadzają: ${mismatched.map((/** @type {any} */ x) => x.label).join(', ')}`, text: 'Numer w kodzie różni się od wydanego. Szczegóły niżej, po wybraniu aplikacji.' }
+			: waiting.length
+				? { level: 'info', title: `Zmiany czekają na wydanie: ${waiting.map((/** @type {any} */ x) => x.label).join(', ')}`, text: 'Te aplikacje mają nowy kod, którego ludzie jeszcze nie dostali. Wybierz aplikację, żeby sprawdzić, czy jest gotowa do wydania.' }
+				: { level: 'ok', title: 'Wszystko wydane', text: 'Każda aplikacja ma wydaną najnowszą wersję kodu. Nic nie czeka.' }
+	);
 	let base = $state(''), head = $state('');
 	/** @type {any} */
 	let cmp = $state(null);
@@ -31,21 +42,22 @@
 <svelte:head><title>Wersje i wydania · LisekMovie Panel</title></svelte:head>
 
 <section class="section">
-	<header><h1>Wersje i wydania</h1></header>
+	<h1>Wersje i wydania</h1>
 	<p class="lede">Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają.</p>
+	<Verdict hero v={pageV} />
 
-	<div class="overview scroll">
+	<div class="card flat overview scroll">
 		<table class="stack">
 			<thead><tr><th>Aplikacja</th><th>Wydana wersja</th><th>Kiedy</th><th>W kodzie</th><th>Czeka na wydanie</th><th>Proponowana</th></tr></thead>
 			<tbody>
 				{#each data.repos as x}
 					<tr class:sel={x.full_name === repo} onclick={() => (repo = x.full_name)}>
-						<td><button class="link" onclick={() => (repo = x.full_name)}>{x.label}</button></td>
-						<td><b>{x.versions.release ?? x.versions.tag ?? '—'}</b>{#if x.releases[0]?.pre}<span class="small mute"> testowa</span>{/if}</td>
+						<td><button class="link" aria-pressed={x.full_name === repo} onclick={() => (repo = x.full_name)}>{x.label}</button></td>
+						<td class="num"><b>{x.versions.release ?? x.versions.tag ?? '—'}</b>{#if x.releases[0]?.pre}{' '}<span class="chip">testowa</span>{/if}</td>
 						<td>{x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release) ? ago(x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release).date) : '—'}</td>
-						<td>{x.versions.code ?? '—'}{#if x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')} <span title="Numery się nie zgadzają">⚠️</span>{/if}</td>
-						<td>{x.ahead} {plural(x.ahead, 'zmiana', 'zmiany', 'zmian')}</td>
-						<td>{x.ahead > 0 ? 'v' + x.next.version : '—'}</td>
+						<td class="num">{x.versions.code ?? '—'}{#if x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')}{' '}<Status s="warn" text="nie zgadza się" />{/if}</td>
+						<td>{#if x.ahead > 0}<Status s="info" text="{x.ahead} {plural(x.ahead, 'zmiana', 'zmiany', 'zmian')}" />{:else}<Status s="ok" text="nic" />{/if}</td>
+						<td class="num">{x.ahead > 0 ? 'v' + x.next.version : '—'}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -55,24 +67,24 @@
 
 {#if r}
 	<section class="section">
-		<header><h2>{r.label}</h2><a class="small" href="/app/{r.full_name}">szczegóły aplikacji</a></header>
+		<header><h2>{r.label}</h2><a class="btn ghost" href="/app/{r.full_name}">Szczegóły aplikacji<Icon name="chevron" size={16} /></a></header>
 		{#each r.versionIssues as i}<div class="gap"><Verdict v={{ level: i.level, title: i.level === 'warn' ? 'Numery wersji się nie zgadzają' : 'Dobrze wiedzieć', text: i.text, next: i.level === 'warn' ? 'Pokaż to Claude’owi albo programiście, żeby poprawił numer.' : '' }} compact /></div>{/each}
 
 		{#if rd}
-		<div class="card ready lvl-{rd.level}">
+		<div class="card ready">
 			<h3>Gotowe do wydania? <Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></h3>
-			<p class="verdict">{ICON[rd.level]} <b>{rd.title}</b></p>
+			<Verdict compact v={{ level: rd.level, title: rd.title }} />
 			<ul class="checks">
 				{#each rd.checks as c}
-					<li><span>{ICON[c.level]}</span><div><b>{c.label}</b><div class="small">{c.text}</div></div></li>
+					<li class="lvl-{c.level}"><span class="ci"><Icon name={c.level} size={18} /></span><div><b>{c.label}</b><div class="small mute2">{c.text}</div></div></li>
 				{/each}
 			</ul>
-			{#if form?.relOk}<p class="ok" role="status">{form.relOk}</p>{/if}
 			{#if form?.relError}<p class="err" role="alert">{form.relError}</p>{/if}
+			{#if data.actionsEnabled && rd.tag && (rd.ready || !versions.includes(rd.tag))}
+				<Confirm action="?/release" primary icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. GitHub buduje wydanie." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
+			{/if}
 			{#if rd.ready}
-				{#if data.actionsEnabled}
-					<Confirm action="?/release" label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
-				{:else}
+				{#if !data.actionsEnabled}
 					<p class="small mute">Wydanie robi się, wysyłając tag {rd.tag} (z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja docs/USER-GUIDE.md, część „Actions”).</p>
 				{/if}
 			{:else if r.ahead > 0}
@@ -91,7 +103,7 @@
 			{#if cmpErr}<p class="err">{cmpErr}</p>{/if}
 			{#if cmp}
 				<p>{cmp.ahead} {plural(cmp.ahead, 'zmiana', 'zmiany', 'zmian')}{adv ? `, ${cmp.files} zmienionych plików` : ''}. <a href={cmp.url} target="_blank" rel="noopener">Zobacz na GitHubie</a></p>
-				<ul class="list">{#each cmp.commits as c}<li><span title={c.byClaude ? 'Claude' : 'człowiek'}>{c.byClaude ? '🤖' : '👤'}</span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="small mute">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>{/each}</ul>
+				<ul class="list">{#each cmp.commits as c}<li><span class="who" title={c.byClaude ? 'Claude' : 'człowiek'}><Icon name={c.byClaude ? 'bot' : 'user'} size={16} /></span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="small mute">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>{/each}</ul>
 			{/if}
 		</div>
 
@@ -105,7 +117,6 @@
 	tr.sel td { background: color-mix(in srgb, var(--gold) 10%, transparent); }
 	.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--gold-ink); font-weight: 600; }
 	.gap { margin-top: 10px; }
-	.advice { margin-top: 12px; border-color: var(--gold); }
 	.compare { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 	.inl { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 400; }
 	.inl select { width: auto; }
@@ -113,8 +124,13 @@
 	.list { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow: auto; }
 	.list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 	.list a { color: var(--ink); flex: 1 1 240px; text-decoration: none; }
-	.ready { margin: 12px 0; border-left: 4px solid var(--c, var(--line)); }
-	.ready .verdict { font-size: 17px; margin: 6px 0 10px; }
-	.checks { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+	.overview { padding: 0; margin-top: 16px; }
+	.overview td:first-child, .overview th:first-child { padding-left: 16px; }
+	.ready { margin: 12px 0; display: grid; gap: 12px; justify-items: start; }
+	.ready > :global(.verdict) { justify-self: stretch; }
+	.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 	.checks li { display: flex; gap: 10px; align-items: flex-start; }
+	.ci { color: var(--ci); display: inline-flex; margin-top: 2px; }
+	.mute2 { color: var(--ink-2); }
+	.who { color: var(--ink-3); display: inline-flex; align-self: center; }
 </style>
