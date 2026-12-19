@@ -25,3 +25,4 @@ vite.config.ts.timestamp-*
 
 # Panel data (database with cache, users, audit log)
 /data
+test-results

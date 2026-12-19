@@ -67,5 +67,6 @@
 	.notes { padding: 6px 0 0 4px; font-size: 14px; max-height: 360px; overflow: auto; }
 	.notes h4 { margin: 10px 0 4px; color: var(--gold-ink); }
 	.li { padding-left: 10px; }
-	.sha { min-height: 28px; font: 12px ui-monospace, Consolas, monospace; padding: 0 8px; }
+	.sha { min-height: 32px; font: 12px ui-monospace, Consolas, monospace; padding: 0 8px; }
+	@media (max-width: 640px) { .sha { min-height: 40px; } }
 </style>

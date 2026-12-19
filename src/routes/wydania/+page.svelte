@@ -115,7 +115,7 @@
 <style>
 	tr { cursor: pointer; }
 	tr.sel td { background: color-mix(in srgb, var(--gold) 10%, transparent); }
-	.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--gold-ink); font-weight: 600; }
+	.link { border: 0; background: none; padding: 0; min-height: 40px; color: var(--gold-ink); font-weight: 600; }
 	.gap { margin-top: 10px; }
 	.compare { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 	.inl { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 400; }

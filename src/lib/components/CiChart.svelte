@@ -132,4 +132,5 @@
 	.axisnote { margin: 6px 0 0; font-size: var(--t-xs); color: var(--ink-3); }
 	details summary { cursor: pointer; color: var(--gold-ink); margin-top: 6px; }
 	table { margin-top: 6px; }
+	@media (max-width: 640px) { .seg button { min-height: 40px; } }
 </style>

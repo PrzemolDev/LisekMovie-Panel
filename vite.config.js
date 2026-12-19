@@ -26,5 +26,7 @@ export default defineConfig({
 			}
 		})
 	],
+	// Fonts stay separate files: inlined as data: URLs they would be blocked by the CSP (font-src 'self').
+	build: { assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined) },
 	server: { port: 5180 }
 });

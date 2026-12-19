@@ -104,10 +104,13 @@ GITHUB_API_URL=http://127.0.0.1:5181 npm run dev
 npm test                                         # unit tests (node:test)
 npm run check                                    # svelte-check (types)
 npm run build && npm run test:smoke              # starts the built panel against the mock
+npx playwright install chromium && npm run test:visual   # every page in a browser: phone + desktop, both modes and themes
 npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
 ```
 
-Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build.
+Look: one design system in `src/app.css` (tokens, dark and light theme, density), Inter with tabular numbers, Lucide icons, components in `src/lib/components/`.
+
+Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build and the visual check (no console errors, nothing wider than a phone screen, touch targets, readable names for every control; screenshots kept as a CI artifact).
 
 How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, comments and docs are in English; the interface text is Polish.
 

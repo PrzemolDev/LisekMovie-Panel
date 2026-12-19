@@ -168,7 +168,7 @@
 		<fieldset>
 			<legend>Ciche godziny <Help text="W tym czasie panel nic nie wysyła. Wszystko, co się wydarzy, przyjdzie w jednej wiadomości po końcu cichych godzin. Godziny według czasu polskiego." /></legend>
 			<label class="chk"><input type="checkbox" name="quiet_on" checked={data.notify.quiet.on} /> włączone</label>
-			<div class="row">od <input name="quiet_from" type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> do <input name="quiet_to" type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> (pełne godziny)</div>
+			<div class="row">od <input name="quiet_from" aria-label="Ciche godziny od" type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> do <input name="quiet_to" aria-label="Ciche godziny do" type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> (pełne godziny)</div>
 		</fieldset>
 
 		<div class="row"><button class="primary">Zapisz powiadomienia</button></div>
@@ -265,7 +265,9 @@
 
 <style>
 	.nform { display: grid; gap: 6px; max-width: 640px; }
-	.nform fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; }
+	.nform fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; min-width: 0; }
+	.nform fieldset .chk { white-space: normal; align-items: flex-start; }
+	.nform fieldset .chk input { margin-top: 3px; }
 	.nform legend { font-weight: 600; padding: 0 4px; }
 	.rowform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 	.rowform input, .rowform select { width: auto; flex: 1 1 140px; }
@@ -289,7 +291,12 @@
 	.adds summary { cursor: pointer; font-weight: 600; }
 	.adds dl { display: grid; grid-template-columns: 11em 1fr; gap: 6px 16px; margin: 10px 0; font-size: var(--t-sm); }
 	.adds dt { font-weight: 600; } .adds dd { margin: 0; color: var(--ink-2); }
-	@media (max-width: 640px) { .opt, .adds dl { grid-template-columns: 1fr; } .lbl { padding-top: 0; } }
+	@media (max-width: 640px) {
+		.opt, .adds dl { grid-template-columns: 1fr; } .lbl { padding-top: 0; }
+		.rowform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+		.rowform input, .rowform select { width: 100%; min-width: 0; }
+		.tbl td { min-width: 0; padding-left: 16px; padding-right: 16px; }
+	}
 	.card button { margin-top: 12px; }
 	.codes { columns: 2; padding-left: 22px; }
 </style>

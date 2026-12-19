@@ -46,3 +46,24 @@ jobs:
         run: docker build -t lisekmovie-panel:ci .
       - name: Validate compose file
         run: cp .env.example .env && PANEL_DOMAIN=panel.example.com docker compose config --quiet
+
+  visual:
+    name: visual and accessibility (every page, phone + desktop, both modes and themes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:visual
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-screenshots
+          path: test-results/visual/
+          retention-days: 14

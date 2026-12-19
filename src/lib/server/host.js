@@ -313,6 +313,8 @@ export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spaw
 	/** @type {any} */
 	let last = null;
 	let lastAt = 0;
+	/** The last error written to the panel window, so a retry loop does not repeat it. @type {string|null} */
+	let lastLogged = null;
 	/** Recent lines of a followed log, so a page that opens late sees them too. @type {string[]} */
 	let lines = [];
 	let error = /** @type {string|null} */ (null);
@@ -334,6 +336,7 @@ export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spaw
 				const line = buf.slice(0, i).replace(/\r$/, '');
 				buf = buf.slice(i + 1);
 				if (!json) {
+					lastLogged = null;
 					lines.push(line);
 					if (lines.length > keep) lines = lines.slice(-keep);
 					emit({ type: 'line', data: line });
@@ -346,6 +349,7 @@ export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spaw
 					last = j;
 					lastAt = Date.now();
 					error = null;
+					lastLogged = null;
 					emit({ type: 'sample', data: j });
 				} catch (e) {
 					if (/unknown command/.test(/** @type {Error} */ (e).message)) err += 'unknown command';
@@ -359,9 +363,12 @@ export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spaw
 			if (!subs.size) return;
 			error = /unknown command/.test(err) ? 'Agent na maszynie jest za stary na podgląd na żywo. Uruchom „npm run host-setup”.' : explainSsh(err, code);
 			emit({ type: 'error', data: error });
-			log(`host ${verb}: ${error}`);
+			// Say it once in the panel window, not on every retry.
+			if (error !== lastLogged) log(`host ${verb}: ${error}`);
+			lastLogged = error;
 			clearTimeout(retryTimer);
-			retryTimer = setTimeout(start, retryMs);
+			// An old agent will not fix itself in 5 s: try again once a minute.
+			retryTimer = setTimeout(start, /unknown command/.test(err) ? Math.max(retryMs, 60000) : retryMs);
 			retryTimer.unref?.();
 		});
 	}
