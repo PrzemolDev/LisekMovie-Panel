@@ -94,6 +94,10 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Kontenery Docker</summary>
+		<p>Jeśli na maszynie jest Docker, w <b>Maszyna → Usługi</b> widać kontenery: czy działają, ile zużywają, ich log. <b>Nowa wersja</b> pobiera nowy obraz i uruchamia kontener od nowa (tylko dla kontenerów z docker compose). <b>Usuń nieużywane obrazy</b> najpierw pokazuje listę i rozmiary. Dane kontenerów nigdy nie są usuwane.</p>
+	</details>
+	<details class="card">
 		<summary>Sieć i bezpieczeństwo maszyny</summary>
 		<ol>
 			<li><b>Maszyna → Sieć i bezpieczeństwo</b> zaczyna od listy <b>Do poprawy</b>: od najważniejszej rzeczy, prostymi słowami. Nic nie zmienia się samo.</li>

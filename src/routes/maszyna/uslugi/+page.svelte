@@ -7,6 +7,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { later } from '#lib/later.svelte.js';
+	import Containers from './Containers.svelte';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -15,6 +16,10 @@
 	/** @type {any} */
 	const un = $derived(/** @type {any} */ (U.value) ?? { failed: [], root: false });
 	const adv = $derived(data.mode === 'advanced');
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const D = later(() => data.docker);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const J = later(() => data.job);
 	const when = (/** @type {string} */ t) => {
 		const d = new Date(String(t).replace(/^[A-Za-z]{3} /, '').replace(/ [A-Z]{2,5}$/, ''));
 		return t && !isNaN(+d) ? d.toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : t || '';
@@ -68,6 +73,11 @@
 				</article>
 			{/each}
 		</div>
+	{/if}
+	{#if data.configured && D.value?.present}
+		<Containers d={D.value} job={J.value} {form} {adv} actionsEnabled={data.actionsEnabled} root={un.root} />
+	{:else if data.configured && D.value?.error}
+		<p class="small err">Kontenery Docker: {D.value.error}</p>
 	{/if}
 </section>
 

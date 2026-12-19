@@ -45,3 +45,8 @@ test('root helper: stage 3 verbs refuse bad options', unix, () => {
 	assert.equal(run(['power-set', 'fan', 'max']).ok, false);
 	assert.equal(run(['docker-restart', '../x']).ok, false);
 });
+
+test('commands: container verbs', () => {
+	for (const c of ['docker-unused', 'docker-prune', 'docker-update jellyseerr']) assert.ok(commandOk(c), c);
+	assert.equal(commandOk('docker-update a b'), false);
+});

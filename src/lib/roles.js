@@ -15,12 +15,12 @@ export const roleOf = (r) => (r === 'viewer' || r === 'operator' ? r : r === 'ad
 /** Changes anyone signed in may make: their own account, view settings, reading things again. */
 const ANYONE = new Set([
 	'/logout?/default', '/ustawienia?/password', '/ustawienia?/recovery', '/ustawienia?/ghUnlink',
-	'/api/mode', '/api/refresh', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/serwer?/preview'
+	'/api/mode', '/api/refresh', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/serwer?/preview'
 ]);
 
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */
 const OPERATOR = new Set([
-	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
+	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/maszyna/uslugi?/dockerRestart', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
 	'/app/[owner]/[repo]?/dispatch', '/run/[owner]/[repo]/[id]?/act'
 ]);
 

@@ -106,7 +106,9 @@ The helper has its own allowlist and checks every argument again:
 | `security-info` | effective SSH settings (`sshd -T`), recent and failed logins (`last`, `lastb`), SSH failures in 7 days with the top 5 addresses, whether `unattended-upgrades` is installed | read only |
 | `ssh-password on\|off` | password logins over SSH | writes only `/etc/ssh/sshd_config.d/01-lisek-panel.conf` (sorts first because sshd keeps the first value), checks with `sshd -t`, reloads ssh and checks the effective value; on any failure the file is removed again. Keys keep working |
 | `power-settings`, `power-set lid ignore\|suspend\|poweroff\|lock`, `power-set profile performance\|balanced\|power-saver` | lid switch (`/etc/systemd/logind.conf.d/90-lisek-panel.conf`) and power profile (`powerprofilesctl`) | fixed values; the page hides the lid on machines without one and the profile without power-profiles-daemon |
-| `docker-list`, `docker-logs NAME`, `docker-restart NAME` | containers | only when Docker is installed; the name must be an existing container |
+| `docker-list`, `docker-logs NAME`, `docker-restart NAME`, `docker-unused` | containers, their CPU/memory, logs, restart; images no container uses | only when Docker is installed; the name must be an existing container |
+| `docker-update NAME` (job) | `docker compose pull` + `up -d --no-deps` for that one service | compose containers only, and only when the project folder and compose files belong to root and are not writable by others (they decide what runs as root) |
+| `docker-prune` (job) | `docker image prune -a -f` | removes only images that no container (running or stopped) uses; volumes are never touched; the page lists the images first |
 | `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
 
 **Server update without a password.** When `~/update.sh` runs its steps with `sudo` (for example
@@ -149,6 +151,13 @@ the machine now or at a time (2FA), cancel a scheduled one.
 
 The System page also shows battery, charger and battery health, the lid action (laptops only) and the
 power profile (only with power-profiles-daemon).
+
+## Containers (Maszyna → Usługi)
+
+Shown only when Docker is installed: state, CPU and memory, log, restart / start (operator), **Nowa
+wersja** for compose containers (administrator; greyed with the reason for other containers), and the
+list of unused images with **Usuń nieużywane obrazy** (administrator). Container data (volumes) is never
+removed.
 
 ## Roles
 

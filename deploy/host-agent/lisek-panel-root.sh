@@ -423,6 +423,40 @@ docker_list() {
 	timeout 20 docker stats --no-stream --format '{{json .}}' 2>/dev/null | jarr
 	printf ',"df":%s}\n' "$(js "$(docker system df 2>/dev/null)")"
 }
+# Unused images (no container, running or stopped, uses them): what "docker-prune" would remove.
+docker_unused() {
+	local used; used=$(docker ps -a --format '{{.Image}}' 2>/dev/null | xargs -r docker image inspect --format '{{.Id}}' 2>/dev/null | sort -u)
+	docker image ls --no-trunc --format '{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.CreatedSince}}' 2>/dev/null | while IFS=$'\t' read -r id name size since; do
+		printf '%s\n' "$used" | grep -qx "$id" || printf '%s\t%s\t%s\n' "$name" "$size" "$since"
+	done
+}
+# A compose-managed container's project: folder, files and service, only when root owns them
+# (the files say what runs as root, so nobody else may change them).
+compose_of() {
+	local dir files svc f
+	dir=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' -- "$1" 2>/dev/null)
+	files=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' -- "$1" 2>/dev/null)
+	svc=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' -- "$1" 2>/dev/null)
+	[ -n "$dir" ] && [ -n "$svc" ] && [ -d "$dir" ] || return 1
+	for f in "$dir" ${files//,/ }; do
+		[ -e "$f" ] && [ "$(stat -c %u "$f")" = 0 ] && ! [ -n "$(find "$f" -maxdepth 0 -perm /022)" ] || return 2
+	done
+	printf '%s\t%s\t%s\n' "$dir" "$files" "$svc"
+}
+docker_update() { # pull the image again and recreate the container (compose projects only)
+	local c rc dir files svc args=()
+	c=$(compose_of "$1"); rc=$?
+	[ $rc = 1 ] && die "not compose"
+	[ $rc = 2 ] && die "compose files not root-owned"
+	IFS=$'\t' read -r dir files svc <<<"$c"
+	for f in ${files//,/ }; do args+=(-f "$f"); done
+	cd "$dir" || die "no folder"
+	echo "== docker compose pull $svc ($dir)"
+	docker compose "${args[@]}" pull "$svc" 2>&1 || die "pull failed"
+	echo "== docker compose up -d $svc"
+	docker compose "${args[@]}" up -d --no-deps "$svc" 2>&1 || die "up failed"
+	echo "== done"
+}
 container_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] && docker inspect -- "$1" >/dev/null 2>&1 || die "no such container"; }
 
 read -r verb a1 a2 rest <<<"$*"
@@ -479,6 +513,12 @@ case "$verb" in
 	power-set) power_set "$a1" "${a2:-}" ;;
 	docker-list) docker_list ;;
 	docker-logs) container_ok "$a1"; printf '{"ok":true,"text":%s}\n' "$(js "$(docker logs --tail 200 --timestamps -- "$a1" 2>&1)")" ;;
+	docker-unused)
+		command -v docker >/dev/null || die "no docker"
+		printf '{"ok":true,"images":'; docker_unused | jarr; printf ',"compose":'
+		docker ps -a --format '{{.Names}}' 2>/dev/null | while read -r n; do compose_of "$n" >/dev/null 2>&1 && echo "$n ok" || { [ $? = 2 ] && echo "$n notroot" || echo "$n none"; }; done | jarr; printf '}\n' ;;
+	docker-prune) command -v docker >/dev/null || die "no docker"; echo "== docker image prune -a -f"; docker image prune -a -f 2>&1; echo "== done" ;;
+	docker-update) container_ok "$a1"; docker_update "$a1" ;;
 	docker-restart) container_ok "$a1"; out=$(docker restart -- "$a1" 2>&1) && reply true "restarted $a1" || reply false "$out" ;;
 	*) die "unknown command" ;;
 esac

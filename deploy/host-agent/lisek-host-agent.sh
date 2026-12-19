@@ -19,7 +19,8 @@
 #   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check
 #   job-log, follow-job                      the last job's log
 #   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
-#   docker-list, docker-logs NAME, docker-restart NAME
+#   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
+#   docker-update NAME, docker-prune        new image for a compose container / remove unused images (jobs)
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
 set -u
 export LC_ALL=C
@@ -682,7 +683,9 @@ case "$VERB" in
 	db-restore|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
 	net-info) net_info ;;
 	net-test) net_test ;;
-	net-root|security-info|power-settings|docker-list) if has_root; then root "$VERB"; else reply false "no-root-helper"; fi ;;
+	docker-prune) job "$VERB" "$VERB" ;;
+	docker-update) job "$VERB" "$VERB" "$ARG1" ;;
+	net-root|security-info|power-settings|docker-list|docker-unused) if has_root; then root "$VERB"; else reply false "no-root-helper"; fi ;;
 	ssh-password|docker-logs|docker-restart) root "$VERB" "$ARG1" ;;
 	power-set) root power-set "$ARG1" "${ARG2:-}" ;;
 	job-log) printf '{"ok":true,"job":%s,"text":%s}\n' "$(job_json)" "$(js "$(tail -n 120 "$JOB_LOG" 2>/dev/null)")" ;;
