@@ -176,7 +176,7 @@ export function hostReport(s, conn) {
 	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa (sudo apt upgrade).' });
 	if (sy.rebootRequired) items.push({ level: 'info', title: 'System prosi o ponowne uruchomienie', text: 'Po aktualizacji systemu maszyna powinna zostać kiedyś uruchomiona ponownie. Najlepiej, gdy nikt nie ogląda.' });
 	if (s.batteryHealth?.percent != null && s.batteryHealth.percent < 50) items.push({ level: 'info', title: `Bateria zużyta (${s.batteryHealth.percent}% pierwotnej pojemności)`, text: 'Przy zaniku prądu laptop wytrzyma krócej. Dla serwera to zwykle bez znaczenia.' });
-	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: 'Uruchom „npm run host-setup”, żeby panel widział wszystkie dane (np. kartę graficzną).' });
+	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: `Na maszynie jest agent w wersji ${s.agent ?? '?'}, panel potrzebuje ${AGENT_VERSION}. W folderze panelu wpisz „npm run host-setup” (i „npm run host-setup -- --root”), żeby działały wszystkie funkcje.` });
 	const bat = s.power?.batteries?.[0];
 	if (s.power?.ac === false) items.push({ level: 'warn', title: 'Laptop działa na baterii', text: `Ładowarka jest odłączona${bat ? `, bateria ma ${bat.percent}%` : ''}. Gdy bateria się wyczerpie, serwer się wyłączy.` });
 	const level = items.some((i) => i.level === 'bad') ? 'bad' : items.some((i) => i.level === 'warn') ? 'warn' : 'ok';
