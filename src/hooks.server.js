@@ -13,6 +13,9 @@ export async function handle({ event, resolve }) {
 
 	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE));
 	event.locals.mode = event.cookies.get('lmp_mode') === 'advanced' ? 'advanced' : 'simple';
+	const th = event.cookies.get('lmp_theme');
+	event.locals.theme = th === 'light' || th === 'dark' ? th : 'auto';
+	event.locals.density = event.cookies.get('lmp_density') === 'compact' ? 'compact' : 'comfortable';
 
 	const isOpen = OPEN.some((p) => path === p || path.startsWith(p + '/'));
 	if (!event.locals.user && !isOpen && !path.startsWith('/_app/')) {
@@ -20,9 +23,10 @@ export async function handle({ event, resolve }) {
 		redirect(303, hasUsers(db) ? '/login' : '/setup');
 	}
 
-	const theme = event.cookies.get('lmp_theme') === 'light' ? 'light' : 'dark';
+	// Compact density is an advanced-mode setting.
+	const density = event.locals.mode === 'advanced' ? event.locals.density : 'comfortable';
 	const res = await resolve(event, {
-		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="pl" data-theme="${theme}">`)
+		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="pl" data-theme="${event.locals.theme}" data-density="${density}">`)
 	});
 	res.headers.set('X-Content-Type-Options', 'nosniff');
 	res.headers.set('Referrer-Policy', 'same-origin');

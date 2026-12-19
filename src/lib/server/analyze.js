@@ -295,25 +295,32 @@ export function daysSince(iso, now = Date.now()) {
  * @param {typeof import('./defaults.js').DEFAULT_SETTINGS} settings
  */
 export function attention(repos, settings, now = Date.now()) {
-	/** @type {{level: Level, repo: string, label: string, title: string, text: string, next: string}[]} */
+	/** @type {{level: Level, kind: string, repo: string, label: string, title: string, text: string, next: string}[]} */
 	const items = [];
 	for (const r of repos) {
+		let kind = 'other';
 		const add = (/** @type {Level} */ level, /** @type {string} */ title, /** @type {string} */ text, /** @type {string} */ next) =>
-			items.push({ level, repo: r.full_name, label: r.label, title, text, next });
+			items.push({ level, kind, repo: r.full_name, label: r.label, title, text, next });
 		if (r.error) {
+			kind = 'access';
 			add('warn', 'Panel nie widzi tego repozytorium', r.error, 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.');
 			continue;
 		}
+		kind = 'ci';
 		if (r.ci.level === 'bad' || r.ci.level === 'warn') add(r.ci.level, r.ci.title, r.ci.text, r.ci.next);
+		kind = 'version';
 		for (const v of r.versionIssues) if (v.level === 'warn') add('warn', 'Numery wersji się nie zgadzają', v.text, 'Pokaż to Claude’owi albo programiście, żeby poprawił numer.');
 		const days = daysSince(r.release?.date, now);
+		kind = 'release';
 		if (r.ahead >= settings.releaseHintCommits || (r.ahead > 0 && days != null && days >= settings.releaseHintDays)) {
 			add('info', 'Może pora na nowe wydanie', `${r.ahead} ${plural(r.ahead, 'zmiana czeka', 'zmiany czekają', 'zmian czeka')} na wydanie${days != null ? `, ostatnie wydanie było ${days} ${plural(days, 'dzień', 'dni', 'dni')} temu` : ''}.`, `Zobacz „Wydania”: proponowana wersja v${r.next.version}.`);
 		}
 		const drafts = (r.releases ?? []).filter((/** @type {any} */ x) => x.draft);
 		if (drafts.length) add('info', 'Niewysłany szkic wydania', `Szkic ${drafts[0].tag} czeka na opublikowanie.`, 'Opublikuj go na GitHubie albo usuń, jeśli nie jest potrzebny.');
 		if (r.kind !== 'plugin' && !(r.releases ?? []).length && !r.tags?.length) add('info', 'Brak wydań', 'To repozytorium nie ma jeszcze żadnego wydania ani tagu, więc nie ma gotowych plików do pobrania.', 'Gdy kod będzie gotowy, warto wydać pierwszą wersję.');
+		kind = 'health';
 		for (const h of r.health?.items ?? []) if (h.level === 'bad') add('bad', h.title, h.text, 'Zobacz zakładkę „Zdrowie”.');
+		kind = 'dormant';
 		const idle = daysSince(r.info?.pushed, now);
 		if (idle != null && idle >= settings.dormantDays) add('info', 'Uśpione repozytorium', `Nikt nic tu nie zmieniał od ${idle} dni.`, 'To nic złego, jeśli ten element po prostu działa. Tylko przypomnienie.');
 	}

@@ -1,14 +1,47 @@
 import { app } from '#lib/server/app.js';
+import { hostReport } from '#lib/server/host.js';
+
+/** Which tab each kind of problem belongs to. */
+const WHERE = /** @type {Record<string, string>} */ ({ ci: '/ci', version: '/wydania', release: '/wydania', health: '/zdrowie', access: '/ustawienia' });
+
+/** Alerts shown the same way everywhere: sidebar and phone badges, the bell and the tab title. */
+function alerts(/** @type {any} */ snap, /** @type {any} */ h) {
+	/** @type {{level: string, title: string, text: string, href: string, where: string}[]} */
+	const list = [];
+	for (const a of snap.attention ?? []) {
+		if (a.level !== 'bad' && a.level !== 'warn') continue;
+		const where = WHERE[a.kind] ?? '/';
+		list.push({ level: a.level, title: a.title, text: a.label ? `${a.label}: ${a.text}` : a.text, href: a.kind === 'access' ? '/ustawienia' : a.repo ? `/app/${a.repo}` : where, where });
+	}
+	if (h?.configured) {
+		const r = hostReport(h.status, h);
+		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
+	}
+	// One list, so the sidebar, the phone bar, the bell and the tab title always show the same numbers.
+	/** @type {Record<string, number>} */
+	const badges = {};
+	/** @type {Record<string, string>} */
+	const worst = {};
+	for (const x of list) {
+		badges[x.where] = (badges[x.where] ?? 0) + 1;
+		if (x.level === 'bad' || !worst[x.where]) worst[x.where] = x.level === 'bad' ? 'bad' : worst[x.where] ?? 'warn';
+	}
+	return { list, badges, worst, bad: list.some((x) => x.level === 'bad') };
+}
 
 export function load({ locals }) {
-	if (!locals.user) return { user: null, mode: locals.mode };
-	const { collector, updater } = app();
+	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density };
+	if (!locals.user) return { user: null, ...prefs };
+	const { collector, updater, host } = app();
 	const s = collector.get();
 	const u = updater.get();
+	const al = alerts(s, host.get());
 	return {
 		user: locals.user,
-		mode: locals.mode,
+		...prefs,
 		status: { ready: s.ready, updatedAt: s.updatedAt, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
+		alerts: al,
+		search: (s.repos ?? []).map((/** @type {any} */ r) => ({ label: r.label, hint: r.full_name, href: `/app/${r.full_name}`, icon: r.icon ?? 'box' })),
 		panelUpdate: u.behind > 0 ? u.behind : 0
 	};
 }

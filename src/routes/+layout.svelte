@@ -1,130 +1,330 @@
 <script>
 	import '../app.css';
-	import { onMount } from 'svelte';
-	import { invalidate, invalidateAll } from '$app/navigation';
+	import { onMount, tick } from 'svelte';
+	import { afterNavigate, invalidate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Toaster from '#lib/components/Toaster.svelte';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { ago } from '#lib/format.js';
+	import { toast } from '#lib/toast.svelte.js';
 
 	/** @type {{ data: any, children: import('svelte').Snippet }} */
 	let { data, children } = $props();
 
+	/** Main sections: [href, label, icon, short label for the phone bar]. */
 	const NAV = [
-		['/', 'Przegląd'],
-		['/ci', 'Testy (CI)'],
-		['/wydania', 'Wersje i wydania'],
-		['/aktywnosc', 'Aktywność'],
-		['/zgodnosc', 'Serwer'],
-		['/maszyna', 'Maszyna'],
-		['/zdrowie', 'Zdrowie'],
-		['/pomoc', 'Pomoc'],
-		['/ustawienia', 'Ustawienia']
+		['/', 'Przegląd', 'dashboard', 'Przegląd'],
+		['/ci', 'Testy (CI)', 'ci', 'Testy'],
+		['/wydania', 'Wersje i wydania', 'tag', 'Wydania'],
+		['/aktywnosc', 'Aktywność', 'activity', 'Aktywność'],
+		['/zgodnosc', 'Serwer', 'server', 'Serwer'],
+		['/maszyna', 'Maszyna', 'cpu', 'Maszyna'],
+		['/zdrowie', 'Zdrowie', 'health', 'Zdrowie'],
+		['/pomoc', 'Pomoc', 'help', 'Pomoc'],
+		['/ustawienia', 'Ustawienia', 'settings', 'Ustawienia']
+	];
+	const PHONE = ['/', '/ci', '/maszyna', '/zgodnosc'];
+	const PHONE_NAV = PHONE.map((h) => /** @type {string[]} */ (NAV.find(([x]) => x === h)));
+	const EXTRA = [
+		['/maszyna/uslugi', 'Maszyna: usługi systemowe', 'cpu'],
+		['/maszyna/dysk', 'Maszyna: dysk i sprzątanie', 'disk'],
+		['/ustawienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
+		['/ustawienia#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
+		['/ustawienia#konto', 'Ustawienia: konto i hasło', 'user'],
+		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help']
 	];
 
 	let live = $state(false);
 	let now = $state(Date.now());
 	let refreshing = $state(false);
+	let palette = $state(false);
+	let bell = $state(false);
+	let more = $state(false);
+
+	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
+	const current = $derived(NAV.find(([h]) => active(h)));
+	const title = $derived(
+		page.url.pathname.startsWith('/app/') ? 'Aplikacja' : page.url.pathname.startsWith('/run/') ? 'Uruchomienie testów' : (current?.[1] ?? 'LisekMovie Panel')
+	);
+	const alertCount = $derived(data.alerts?.list?.length ?? 0);
+	const moreCount = $derived(NAV.filter(([h]) => !PHONE.includes(h)).reduce((n, [h]) => n + (data.alerts?.badges?.[h] ?? 0), 0));
+	const moreBad = $derived(NAV.some(([h]) => !PHONE.includes(h) && data.alerts?.worst?.[h] === 'bad'));
+	/** @param {string} href */
+	const badge = (href) => data.alerts?.badges?.[href] ?? 0;
+	const searchItems = $derived([
+		...NAV.map(([href, label, icon]) => ({ href, label, icon, group: 'Zakładki' })),
+		...EXTRA.map(([href, label, icon]) => ({ href, label, icon, group: 'Na stronach' })),
+		...(data.search ?? []).map((/** @type {any} */ r) => ({ ...r, group: 'Aplikacje i repozytoria' }))
+	]);
 
 	onMount(() => {
 		if (!data.user) return;
 		let es = /** @type {EventSource|null} */ (null);
-		const connect = () => {
-			es = new EventSource('/api/events');
-			es.addEventListener('hello', () => (live = true));
-			es.addEventListener('update', () => invalidateAll());
-			es.addEventListener('host', () => invalidate('app:host'));
-			es.onerror = () => (live = false);
+		es = new EventSource('/api/events');
+		es.addEventListener('hello', () => (live = true));
+		es.addEventListener('update', () => invalidateAll());
+		es.addEventListener('host', () => invalidate('app:host'));
+		es.onerror = () => (live = false);
+		const t = setInterval(() => (now = Date.now()), 5000);
+		const k = (/** @type {KeyboardEvent} */ e) => {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+				e.preventDefault();
+				palette = !palette;
+			}
 		};
-		connect();
-		const t = setInterval(() => (now = Date.now()), 15000);
+		window.addEventListener('keydown', k);
 		return () => {
 			es?.close();
 			clearInterval(t);
+			window.removeEventListener('keydown', k);
 		};
 	});
 
-	async function setMode(/** @type {string} */ mode) {
-		await fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
-		invalidateAll();
+	// "(2) Przegląd · LisekMovie Panel" while something needs attention.
+	async function retitle() {
+		await tick();
+		const base = document.title.replace(/^\(\d+\)\s*/, '');
+		document.title = alertCount ? `(${alertCount}) ${base}` : base;
+	}
+	afterNavigate(() => {
+		bell = false;
+		more = false;
+		retitle();
+	});
+	$effect(() => {
+		alertCount;
+		retitle();
+	});
+
+	/** @param {Record<string, string>} pref */
+	async function setPref(pref) {
+		await fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pref) });
+		if (pref.theme) document.documentElement.dataset.theme = pref.theme;
+		await invalidateAll();
+		if (pref.density || pref.mode) document.documentElement.dataset.density = (pref.mode ?? data.mode) === 'advanced' ? (pref.density ?? data.density) : 'comfortable';
 	}
 	async function refresh() {
 		refreshing = true;
 		try {
-			await fetch('/api/refresh', { method: 'POST' });
+			const r = await fetch('/api/refresh', { method: 'POST' });
 			await invalidateAll();
+			toast(r.ok ? 'ok' : 'bad', r.ok ? 'Dane odświeżone' : 'Nie udało się odświeżyć', r.ok ? undefined : 'Spróbuj za chwilę. Panel pokazuje ostatnie znane dane.');
 		} finally {
 			refreshing = false;
 		}
 	}
-	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
+	const MODE_HELP = 'Tryb prosty pokazuje to, co najważniejsze, z opisami. Zaawansowany dokłada szczegóły techniczne: skróty commitów, nazwy zadań i maszyn, czasy w kolejce, limit zapytań GitHuba, surowe kody błędów, dodatkowe akcje i zwartą gęstość widoku.';
+	const THEMES = /** @type {const} */ ([['auto', 'Jak w systemie', 'themeAuto'], ['dark', 'Ciemny', 'moon'], ['light', 'Jasny', 'sun']]);
 </script>
 
 <svelte:head><title>LisekMovie Panel</title></svelte:head>
 
+{#snippet modeSwitch()}
+	<div class="seg" role="group" aria-label="Tryb widoku">
+		<button class:on={data.mode === 'simple'} aria-pressed={data.mode === 'simple'} onclick={() => setPref({ mode: 'simple' })}>Prosty</button>
+		<button class:on={data.mode === 'advanced'} aria-pressed={data.mode === 'advanced'} onclick={() => setPref({ mode: 'advanced' })}>Zaawansowany</button>
+	</div>
+{/snippet}
+
+{#snippet themeSwitch()}
+	<div class="seg three" role="group" aria-label="Motyw">
+		{#each THEMES as [id, label, icon]}
+			<button class:on={data.theme === id} aria-pressed={data.theme === id} title={label} aria-label="Motyw: {label}" onclick={() => setPref({ theme: id })}><Icon name={icon} size={16} /></button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet densitySwitch()}
+	<div class="seg" role="group" aria-label="Gęstość widoku">
+		<button class:on={data.density !== 'compact'} aria-pressed={data.density !== 'compact'} onclick={() => setPref({ density: 'comfortable' })}><Icon name="comfortable" size={15} />Wygodna</button>
+		<button class:on={data.density === 'compact'} aria-pressed={data.density === 'compact'} onclick={() => setPref({ density: 'compact' })}><Icon name="compact" size={15} />Zwarta</button>
+	</div>
+{/snippet}
+
 {#if data.user}
-	<header class="top">
-		<div class="wrap bar">
-			<a class="logo" href="/"><span class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span class="mark lvl-{data.status?.level}" aria-hidden="true"></span></span>LisekMovie <b>Panel</b></a>
+	<div class="shell" data-mode={data.mode}>
+		<aside class="side" aria-label="Pasek boczny">
+			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>LisekMovie <b>Panel</b></span></a>
 			<nav aria-label="Główne">
-				{#each NAV as [href, label]}
-					<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>{label}</a>
+				{#each NAV as [href, label, icon]}
+					<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
+						<Icon name={icon} size={18} /><span class="l">{label}</span>
+						{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'} aria-label="{badge(href)} do sprawdzenia">{badge(href)}</span>{/if}
+					</a>
 				{/each}
 			</nav>
-			<div class="tools">
-				<div class="mode" role="group" aria-label="Tryb widoku">
-					<button class:on={data.mode === 'simple'} onclick={() => setMode('simple')} aria-pressed={data.mode === 'simple'}>Prosty</button>
-					<button class:on={data.mode === 'advanced'} onclick={() => setMode('advanced')} aria-pressed={data.mode === 'advanced'}>Zaawansowany</button>
+			<div class="foot">
+				<p class="lbl side-lbl">Tryb widoku <Help text={MODE_HELP} /></p>
+				{@render modeSwitch()}
+				{#if data.mode === 'advanced'}{@render densitySwitch()}{/if}
+				<div class="me">
+					<span class="av" aria-hidden="true">{data.user.name.slice(0, 1).toUpperCase()}</span>
+					<span class="who"><b>{data.user.name}</b><span>Zalogowany</span></span>
+					<form method="POST" action="/logout"><button class="icon" aria-label="Wyloguj" title="Wyloguj"><Icon name="logout" size={16} /></button></form>
 				</div>
-				<Help text="Tryb prosty pokazuje tylko najważniejsze rzeczy, z opisami. Tryb zaawansowany pokazuje też szczegóły techniczne: skróty commitów, nazwy jobów, czasy w kolejce." />
-				<form method="POST" action="/logout"><button title="Wyloguj ({data.user.name})">Wyloguj</button></form>
+				<div class="theme-row"><span class="xs mute">Motyw</span>{@render themeSwitch()}</div>
 			</div>
-		</div>
-		<div class="wrap status small">
-			<span class="dot" class:live title={live ? 'Połączono: strona odświeża się sama' : 'Brak połączenia na żywo'}></span>
-			{#if data.status?.updatedAt}
-				Ostatnia aktualizacja: {ago(data.status.updatedAt, now)}
-			{:else}
-				Pobieram dane z GitHuba…
-			{/if}
-			{#if data.status?.rate?.remaining != null}
-				· Limit GitHuba: {data.status.rate.remaining} z {data.status.rate.limit}
-				<Help text="GitHub pozwala zadać tylko określoną liczbę pytań na godzinę (z tokenem 5000). Panel zapamiętuje odpowiedzi i pyta tylko o zmiany, więc zwykle zużywa mało. Jeśli limit spadnie do zera, panel pokaże ostatnie znane dane i poczeka do odnowienia." />
-			{/if}
-			{#if data.panelUpdate}<a class="upd" href="/ustawienia#aktualizacja">· Nowa wersja panelu ({data.panelUpdate} {data.panelUpdate === 1 ? 'zmiana' : 'zmian'})</a>{/if}
-			{#if data.status && !data.status.hasToken}<span class="warn">· Brak tokena GitHuba (tylko 60 zapytań/godz.)</span>{/if}
-			<button class="ghost" onclick={refresh} disabled={refreshing}>{refreshing ? 'Sprawdzam…' : 'Odśwież teraz'}</button>
-		</div>
-	</header>
-{/if}
+		</aside>
 
-<main class="wrap" data-mode={data.mode}>
-	{@render children()}
-</main>
+		<div class="main">
+			<header class="top">
+				<a class="mlogo" href="/" aria-label="LisekMovie Panel, przegląd"><img src="/logo.svg" alt="" width="30" height="30" /></a>
+				<h1 class="title">{title}</h1>
+				<button class="search" onclick={() => (palette = true)} aria-label="Szukaj (Ctrl+K)"><Icon name="search" size={16} /><span>Szukaj aplikacji, usług, ustawień…</span><kbd>Ctrl K</kbd></button>
+				<span class="conn" title={live ? 'Strona odświeża się sama' : 'Brak połączenia na żywo; dane mogą być starsze'}>
+					<span class="dot" class:live aria-hidden="true"></span>
+					<span class="ct">
+						{#if data.status?.updatedAt}{live ? 'Połączono' : 'Bez połączenia'} · {ago(data.status.updatedAt, now)}{:else}Pobieram dane z GitHuba…{/if}
+						{#if data.mode === 'advanced' && data.status?.rate?.remaining != null}<span class="rate"> · limit {data.status.rate.remaining}/{data.status.rate.limit}</span>{/if}
+					</span>
+				</span>
+				<button class="icon" onclick={refresh} disabled={refreshing} aria-label="Odśwież teraz" title="Odśwież teraz"><Icon name="refresh" size={17} class={refreshing ? 'spin' : ''} /></button>
+				<div class="bellw">
+					<button class="icon" onclick={() => (bell = !bell)} aria-expanded={bell} aria-controls="bell-pop" aria-label={alertCount ? `Powiadomienia: ${alertCount} do sprawdzenia` : 'Powiadomienia: nic nowego'}>
+						<Icon name="bell" size={17} />{#if alertCount}<span class="badge pip" class:warn={!data.alerts.bad} aria-hidden="true">{alertCount}</span>{/if}
+					</button>
+					{#if bell}
+						<div id="bell-pop" class="pop rise" role="dialog" aria-label="Powiadomienia">
+							<header><b>Do sprawdzenia</b><button class="ghost icon" aria-label="Zamknij" onclick={() => (bell = false)}><Icon name="x" size={16} /></button></header>
+							{#each data.alerts.list as a}
+								<a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{a.title}</b><span>{a.text}</span></span></a>
+							{:else}
+								<p class="empty"><Icon name="ok" size={20} />Nic nie wymaga uwagi.</p>
+							{/each}
+						</div>
+					{/if}
+				</div>
+			</header>
+			{#if data.panelUpdate || (data.status && !data.status.hasToken)}
+				<div class="strip">
+					{#if data.panelUpdate}<a href="/ustawienia#aktualizacja"><Icon name="sparkles" size={15} />Nowa wersja panelu ({data.panelUpdate} {data.panelUpdate === 1 ? 'zmiana' : 'zmian'})</a>{/if}
+					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />Brak tokena GitHuba: tylko 60 zapytań na godzinę</span>{/if}
+				</div>
+			{/if}
+			<main id="tresc" data-mode={data.mode}>
+				{@render children()}
+			</main>
+		</div>
+
+		<nav class="tabbar" aria-label="Główne (telefon)">
+			{#each PHONE_NAV as [href, , icon, short]}
+				<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
+					<span class="ti"><Icon name={icon} size={22} />{#if badge(href)}<span class="badge pip" class:warn={data.alerts.worst[href] !== 'bad'} aria-hidden="true">{badge(href)}</span>{/if}</span>
+					{short}{#if badge(href)}<span class="sr">, {badge(href)} do sprawdzenia</span>{/if}
+				</a>
+			{/each}
+			<button class:on={more || !PHONE.some((h) => active(h))} onclick={() => (more = !more)} aria-expanded={more} aria-controls="more-sheet">
+				<span class="ti"><Icon name="menu" size={22} />{#if moreCount}<span class="badge pip" class:warn={!moreBad} aria-hidden="true">{moreCount}</span>{/if}</span>Więcej
+			</button>
+		</nav>
+		{#if more}
+			<div class="scrim" role="presentation" onclick={() => (more = false)}></div>
+			<div id="more-sheet" class="sheet rise" role="dialog" aria-label="Więcej">
+				<nav aria-label="Pozostałe zakładki">
+					{#each NAV.filter(([h]) => !PHONE.includes(h)) as [href, label, icon]}
+						<a {href} class:on={active(href)}><Icon name={icon} size={20} /><span class="l">{label}</span>{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'}>{badge(href)}</span>{/if}</a>
+					{/each}
+				</nav>
+				<p class="lbl">Tryb widoku <Help text={MODE_HELP} /></p>
+				{@render modeSwitch()}
+				{#if data.mode === 'advanced'}<p class="lbl">Gęstość</p>{@render densitySwitch()}{/if}
+				<p class="lbl">Motyw</p>
+				{@render themeSwitch()}
+				<form method="POST" action="/logout"><button class="out2"><Icon name="logout" size={18} />Wyloguj ({data.user.name})</button></form>
+			</div>
+		{/if}
+		<CommandPalette bind:open={palette} items={searchItems} onclose={() => (palette = false)} />
+	</div>
+{:else}
+	<main class="bare">{@render children()}</main>
+{/if}
+<Toaster />
 
 <style>
-	.top { background: linear-gradient(180deg, #17130c, var(--bg)); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
-	.bar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding-top: 12px; padding-bottom: 8px; }
-	.logo { font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 10px; }
-	.logo b { color: var(--gold); }
-	.brand { position: relative; display: inline-flex; flex: none; }
-	.brand img { display: block; width: 40px; height: 40px; filter: drop-shadow(0 0 8px rgba(189, 162, 77, 0.35)); }
-	/* Small dot on the logo: colour of the overall project state. */
-	.mark { position: absolute; right: -2px; bottom: 2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--bg);
-		background: var(--c, var(--gold)); box-shadow: 0 0 8px var(--c, var(--gold)); }
-	nav { display: flex; gap: 2px; flex-wrap: wrap; }
-	nav a { color: var(--mute); text-decoration: none; padding: 8px 12px; border-radius: 9px; }
-	nav a:hover { color: var(--ink); }
-	nav a.on { background: var(--gold); color: #1a1205; font-weight: 600; }
-	.tools { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-	.mode { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-	.mode button { border: 0; border-radius: 0; min-height: 36px; background: transparent; color: var(--mute); }
-	.mode button.on { background: var(--bg2); color: var(--gold2); font-weight: 600; }
-	.status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--mute); padding-bottom: 10px; }
-	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
-	.upd { color: var(--gold2); font-weight: 600; }
-	.dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-	.warn { color: var(--warn); }
-	.ghost { min-height: 30px; font-size: 13px; padding: 0 10px; margin-left: auto; }
-	main { padding-bottom: 60px; }
-	@media (max-width: 900px) { .top { position: static; } .tools { margin-left: 0; } }
+	.shell { display: flex; min-height: 100vh; }
+	.side {
+		position: sticky; top: 0; height: 100vh; flex: 0 0 var(--sidebar); width: var(--sidebar); display: flex; flex-direction: column; gap: 2px;
+		padding: 18px 14px; background: var(--bg-bar); border-right: 1px solid var(--line); overflow-y: auto;
+	}
+	.logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; text-decoration: none; color: var(--ink); font-weight: 700; font-size: 16px; }
+	.logo b, .logo :global(b) { color: var(--gold); }
+	.logo img { filter: drop-shadow(0 0 8px rgba(189, 162, 77, 0.3)); }
+	.side nav { display: flex; flex-direction: column; gap: 2px; }
+	.side nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--t-sm); transition: background 0.15s; }
+	.side nav a:hover { background: var(--surface); color: var(--ink); }
+	.side nav a.on { background: var(--gold-soft); color: var(--gold-ink); font-weight: 600; }
+	.l { flex: 1; }
+	.foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+	.side-lbl { margin: 0; display: flex; align-items: center; gap: 6px; }
+	.theme-row { display: flex; align-items: center; justify-content: space-between; }
+	.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+	.seg.three { grid-template-columns: repeat(3, 36px); }
+	.seg button { min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: var(--t-xs); font-weight: 600; gap: 6px; }
+	.seg button.on { background: var(--gold); color: var(--on-gold); }
+	.seg button:hover:not(.on) { color: var(--ink); }
+	.me { display: flex; align-items: center; gap: 10px; }
+	.av { width: 32px; height: 32px; border-radius: 50%; background: var(--gold-soft); color: var(--gold-ink); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
+	.who { flex: 1; display: flex; flex-direction: column; line-height: 1.25; font-size: var(--t-sm); }
+	.who span { color: var(--ink-3); font-size: var(--t-xs); }
+
+	.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+	.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 32px; min-height: 66px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+	.title { font-size: var(--t-xl); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mlogo { display: none; }
+	.search { width: 340px; justify-content: flex-start; font-weight: 400; color: var(--ink-3); background: var(--surface); border-color: var(--line); }
+	.search span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+	kbd { font: 600 11px var(--font); border: 1px solid var(--line-strong); border-radius: 5px; padding: 2px 6px; color: var(--ink-3); }
+	.conn { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: var(--t-xs); white-space: nowrap; }
+	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); flex: none; }
+	.dot.live { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+	.bellw { position: relative; }
+	.pip { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+	.icon { position: relative; }
+	.pop { position: absolute; right: 0; top: 50px; width: min(400px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 6px; z-index: 30; }
+	.pop header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 10px; }
+	.nt { display: flex; gap: 12px; padding: 10px; border-radius: 10px; text-decoration: none; color: var(--ink); }
+	.nt:hover { background: var(--surface-2); }
+	.nt > span:last-child { display: flex; flex-direction: column; font-size: var(--t-sm); }
+	.nt > span:last-child span { color: var(--ink-2); }
+	.ni { color: var(--ci); padding-top: 2px; }
+	.empty { display: flex; gap: 10px; align-items: center; padding: 14px; color: var(--ink-2); }
+	.strip { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 8px 32px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: var(--t-sm); }
+	.strip a, .strip span { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; text-decoration: none; }
+	.strip .w { color: var(--warn-ink); }
+	main { padding: 24px 32px 64px; max-width: 1320px; width: 100%; }
+	main.bare { max-width: none; padding: 0; }
+
+	.tabbar { display: none; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 40; }
+	.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 85vh; overflow: auto; padding: 16px 16px 100px; background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; }
+	.sheet nav { display: flex; flex-direction: column; }
+	.sheet nav a { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 0 8px; color: var(--ink); text-decoration: none; font-weight: 500; border-bottom: 1px solid var(--line); }
+	.sheet nav a.on { color: var(--gold-ink); }
+	.lbl { margin: 12px 0 2px; font-size: var(--t-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+	.sheet .seg button { min-height: 44px; font-size: var(--t-sm); }
+	.sheet .seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.out2 { width: 100%; margin-top: 16px; }
+
+	@media (max-width: 1180px) { .search span { display: none; } .search { width: auto; } .search kbd { display: none; } }
+	@media (max-width: 1023px) {
+		.side { display: none; }
+		.top { padding: 10px 16px; min-height: 60px; }
+		.mlogo { display: block; }
+		.title { font-size: var(--t-lg); }
+		.conn .ct { display: none; }
+		.strip { padding: 8px 16px; }
+		main { padding: 18px 16px 110px; }
+		.tabbar {
+			display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 42; background: var(--bg-bar); border-top: 1px solid var(--line);
+			padding: 4px 4px calc(6px + env(safe-area-inset-bottom));
+		}
+		.tabbar a, .tabbar button { all: unset; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); cursor: pointer; }
+		.tabbar .on { color: var(--gold-ink); font-weight: 600; }
+		.tabbar a:focus-visible, .tabbar button:focus-visible { outline: 2px solid var(--gold); border-radius: 8px; }
+		.ti { position: relative; display: inline-flex; }
+		.ti .pip { top: -6px; right: -12px; }
+	}
 </style>
