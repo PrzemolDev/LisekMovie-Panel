@@ -82,13 +82,14 @@ function Stop-Panel {
 }
 
 function Test-Panel {
-	try {
-		$r = Invoke-WebRequest -Uri "$Url/login" -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0 -ErrorAction Stop
-		return $true
-	} catch {
-		# A redirect or an error page still means the panel answers.
-		return [bool]$_.Exception.Response
+	# Only asks Windows which ports listen: instant, so the menu never freezes. (An HTTP check here
+	# blocked the tray for ~2 s each time while the panel was still starting: Windows retries
+	# refused connections to localhost.)
+	$p = [int](Get-Port)
+	foreach ($l in [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+		if ($l.Port -eq $p) { return $true }
 	}
+	return $false
 }
 
 $iconOn = New-Object System.Drawing.Icon (Join-Path $PSScriptRoot 'panel.ico')
