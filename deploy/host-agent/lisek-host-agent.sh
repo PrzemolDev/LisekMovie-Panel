@@ -18,11 +18,13 @@
 #   apt-list, apt-refresh, apt-upgrade security|all   system updates (refresh/upgrade run as jobs)
 #   power reboot|poweroff [HH:MM], power-cancel, power-status, server-check
 #   job-log, follow-job                      the last job's log
+#   net-info, net-test, net-root, security-info, ssh-password on|off, power-settings, power-set lid|profile X,
+#   docker-list, docker-logs NAME, docker-restart NAME
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=6
+AGENT_VERSION=7
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -525,6 +527,36 @@ units() {
 	printf ']}\n'
 }
 
+# ---- network (no root needed): addresses, route, DNS, VPN; internet and speed test ----
+net_info() {
+	local dns
+	dns=$(resolvectl dns 2>/dev/null | sed -n 's/^[^:]*: *//p' | tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')
+	[ -n "$dns" ] || dns=$(awk '/^nameserver/{print $2}' /etc/resolv.conf 2>/dev/null | tr '\n' ' ')
+	printf '{"ok":true,"hostname":%s,"dns":%s,"addr":%s,"route":%s,"wireguard":%s}\n' "$(js "$(hostname)")" "$(js "$dns")" \
+		"$(ip -j addr show 2>/dev/null || echo '[]')" "$(ip -j route show default 2>/dev/null || echo '[]')" "$(vpn_links)"
+}
+# VPN interfaces by kind (WireGuard sets DEVTYPE=wireguard; Tailscale uses tailscale0): JSON array of names.
+vpn_links() {
+	local d n out=""
+	for d in /sys/class/net/*; do
+		n=${d##*/}
+		if grep -qx 'DEVTYPE=wireguard' "$d/uevent" 2>/dev/null; then out+="$(js "wireguard:$n"),"
+		elif [ "$n" = tailscale0 ]; then out+="$(js "tailscale:$n"),"; fi
+	done
+	printf '[%s]' "${out%,}"
+}
+net_test() {
+	local dns_ok=false http="" speed=""
+	getent hosts github.com >/dev/null 2>&1 && dns_ok=true
+	http=$(curl -s -o /dev/null -m 8 -w '%{http_code} %{time_total}' https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null)
+	# 25 MB download, at most 20 s: bytes per second
+	speed=$(curl -s -o /dev/null -m 20 -w '%{speed_download}' 'https://speed.cloudflare.com/__down?bytes=25000000' 2>/dev/null)
+	local code=${http%% *}
+	code=$((10#${code:-0}))
+	[ "$code" -gt 0 ] || http="0 "
+	printf '{"ok":true,"dns":%s,"http":%s,"latency":%s,"download":%s}\n' "$dns_ok" "$code" "$( [ "$code" -gt 0 ] && num "${http##* }" || printf null)" "$(num "${speed%.*}")"
+}
+
 # ---- jobs: long root-helper operations, detached from the SSH session like the update ----
 job_json() {
 	local st="" name="" code="" start="" end="" pid=""
@@ -620,7 +652,7 @@ git_stash() {
 read -r VERB ARG1 ARG2 ARG3 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
 [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; }
 # a second argument only for the commands that take one
-case "$VERB" in env-set|power) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in env-set|power|power-set) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
@@ -648,6 +680,11 @@ case "$VERB" in
 	power) root power "$ARG1" "${ARG2:-}" ;;
 	db-backup|apt-refresh) job "$VERB" "$VERB" ;;
 	db-restore|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
+	net-info) net_info ;;
+	net-test) net_test ;;
+	net-root|security-info|power-settings|docker-list) if has_root; then root "$VERB"; else reply false "no-root-helper"; fi ;;
+	ssh-password|docker-logs|docker-restart) root "$VERB" "$ARG1" ;;
+	power-set) root power-set "$ARG1" "${ARG2:-}" ;;
 	job-log) printf '{"ok":true,"job":%s,"text":%s}\n' "$(job_json)" "$(js "$(tail -n 120 "$JOB_LOG" 2>/dev/null)")" ;;
 	follow-job) touch "$JOB_LOG"; follow tail -n 200 -F "$JOB_LOG" ;;
 	*) reply false "unknown command"; exit 2 ;;

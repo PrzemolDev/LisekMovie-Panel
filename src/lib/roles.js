@@ -20,7 +20,7 @@ const ANYONE = new Set([
 
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */
 const OPERATOR = new Set([
-	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
+	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
 	'/app/[owner]/[repo]?/dispatch', '/run/[owner]/[repo]/[id]?/act'
 ]);
 

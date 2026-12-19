@@ -24,6 +24,30 @@
 	const apt = $derived(/** @type {any} */ (A.value));
 	/** @type {any} */
 	const power = $derived(/** @type {any} */ (PW.value));
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const PS = later(() => data.powerSet);
+	/** @type {any} */
+	const ps = $derived(/** @type {any} */ (PS.value));
+	const bat = $derived(data.battery);
+	const profiles = $derived(String(ps?.profiles ?? '').trim().split(/\s+/).filter(Boolean));
+	const LID = /** @type {Record<string, [string, string]>} */ ({
+		ignore: ['Nic nie rób', 'Maszyna działa dalej z zamkniętą klapą. Najlepsze dla serwera.'],
+		lock: ['Zablokuj ekran', 'Działa dalej, ekran się blokuje.'],
+		suspend: ['Uśpij', 'Maszyna zasypia i serwer przestaje działać, dopóki ktoś jej nie obudzi.'],
+		poweroff: ['Wyłącz', 'Maszyna się wyłącza.']
+	});
+	const PROF = /** @type {Record<string, [string, string]>} */ ({
+		performance: ['Wydajność', 'Szybciej przygotowuje filmy, zużywa więcej prądu i grzeje się bardziej.'],
+		balanced: ['Zrównoważony', 'Dobry wybór na co dzień.'],
+		'power-saver': ['Oszczędzanie energii', 'Ciszej i chłodniej, ale przygotowanie filmów (transkodowanie) może się nie wyrabiać.']
+	});
+	const BST = /** @type {Record<string, string>} */ ({ Full: 'naładowana', Charging: 'ładuje się', Discharging: 'rozładowuje się', 'Not charging': 'nie ładuje (pełna albo ochrona baterii)', Unknown: 'nieznany stan' });
+	let lid = $state('ignore');
+	let prof = $state('balanced');
+	$effect(() => {
+		if (ps?.lid) lid = ps.lid;
+		if (ps?.profile) prof = ps.profile;
+	});
 	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	/** @type {any} */
 	const job = $derived(/** @type {any} */ (J.value));
@@ -135,6 +159,39 @@
 			{/if}
 			{#if form?.actError}<p class="err small">{form.actError}</p>{/if}
 		</article>
+		{#if bat || (PS.ready && (ps?.hasLid || profiles.length || ps?.governor))}
+		<article class="card">
+			<div class="hd"><h2><Icon name="battery" size={18} />Ustawienia zasilania</h2><Help text="Bateria, zasilacz i to, jak maszyna oszczędza prąd. Pokazuje tylko to, co ta maszyna ma (komputer stacjonarny nie ma baterii ani klapy)." /></div>
+			{#if bat}
+				{@const b = bat.batteries[0]}
+				<dl class="kv">
+					<dt>Zasilacz</dt><dd>{#if bat.ac === false}<Status s="warn" text="odłączony: działa na baterii" />{:else}<Status s="ok" text="podłączony" />{/if}</dd>
+					<dt>Bateria</dt><dd>{b.percent}% <span class="small mute">({BST[b.status] ?? b.status})</span></dd>
+					{#if bat.health?.percent != null}<dt>Stan baterii</dt><dd>{bat.health.percent}% pierwotnej pojemności{#if bat.health.cycles}{' '}<span class="small mute">· {bat.health.cycles} cykli</span>{/if}{#if bat.health.percent < 60} <Status s="warn" text="zużyta" />{/if}</dd>{/if}
+				</dl>
+				{#if bat.ac === false}<p class="small warnline"><Icon name="warn" size={14} />Bez zasilacza maszyna wyłączy się, gdy bateria się wyczerpie. Podłącz ładowarkę.</p>{/if}
+			{/if}
+			{#if PS.ready && !ps?.error}
+				{#if ps.hasLid}
+					<form class="setrow" onsubmit={(e) => e.preventDefault()}>
+						<label><span>Po zamknięciu klapy</span><select bind:value={lid}>{#each Object.entries(LID) as [k, [n]]}<option value={k}>{n}</option>{/each}</select></label>
+						<span class="small mute">{LID[lid]?.[1]}</span>
+						{#if data.actionsEnabled && lid !== ps.lid}<Confirm action="?/powerSet" icon="check" small label="Zapisz" fields={{ what: 'lid', value: lid }} blocked={noRoot} text={`Po zamknięciu klapy: ${LID[lid]?.[0]}. ${LID[lid]?.[1]} Zmiana działa od razu i zostaje po restarcie.`} interrupts={lid === 'suspend' || lid === 'poweroff' ? 'Jeśli ktoś zamknie klapę, serwer przestanie działać.' : null} />{/if}
+					</form>
+					{#if ps.lid === 'suspend' || ps.lid === 'poweroff'}<p class="small warnline"><Icon name="warn" size={14} /><span>Teraz zamknięcie klapy <b>{ps.lid === 'suspend' ? 'usypia' : 'wyłącza'} maszynę</b>, więc serwer przestaje działać. Dla serwera ustaw „Nic nie rób”.</span></p>{/if}
+				{/if}
+				{#if profiles.length}
+					<form class="setrow" onsubmit={(e) => e.preventDefault()}>
+						<label><span>Tryb pracy</span><select bind:value={prof}>{#each profiles as k}<option value={k}>{PROF[k]?.[0] ?? k}</option>{/each}</select></label>
+						<span class="small mute">{PROF[prof]?.[1] ?? ''}</span>
+						{#if data.actionsEnabled && prof !== ps.profile}<Confirm action="?/powerSet" icon="check" small label="Zapisz" fields={{ what: 'profile', value: prof }} blocked={noRoot} text={`Tryb pracy: ${PROF[prof]?.[0] ?? prof}. ${PROF[prof]?.[1] ?? ''}`} />{/if}
+					</form>
+				{:else if adv && ps.governor}
+					<p class="small mute">Sterowanie procesorem: <span class="mono">{ps.governor}</span> (brak programu power-profiles-daemon, więc trybu nie da się zmienić z panelu).</p>
+				{/if}
+			{/if}
+		</article>
+		{/if}
 	</section>
 {/if}
 
@@ -147,6 +204,13 @@
 	article p { margin: 8px 0; }
 	.notice, .warnline { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 	.warnline { color: var(--warn-ink); }
+	.kv { display: grid; grid-template-columns: minmax(140px, max-content) 1fr; gap: 8px 18px; margin: 8px 0; }
+	.kv dt { color: var(--ink-3); }
+	.kv dd { margin: 0; }
+	.setrow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 12px; }
+	.setrow label { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; }
+	.setrow label span { min-width: 140px; color: var(--ink-3); white-space: nowrap; }
+	.setrow select { width: auto; min-width: 200px; font-size: inherit; }
 	.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
 	.tbl { margin-top: 12px; overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; }

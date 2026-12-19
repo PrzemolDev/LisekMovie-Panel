@@ -102,6 +102,11 @@ The helper has its own allowlist and checks every argument again:
 | `apt-list`, `apt-refresh`, `apt-upgrade security\|all` | package updates | list is simulated; `all` = `dist-upgrade --no-remove`; non-interactive, keeps changed config files |
 | `power reboot\|poweroff [HH:MM]`, `power-cancel`, `power-status` | restart / shut down now (after 5 s) or at a time (`shutdown`) | fixed verbs, time `HH:MM` |
 | `server-check` | `update-linux.sh --check` | changes nothing |
+| `net-root` | firewall state (ufw / nftables), listening ports (`ss -ltnup`), Wake-on-LAN and MAC of wired cards (`ethtool`) | read only |
+| `security-info` | effective SSH settings (`sshd -T`), recent and failed logins (`last`, `lastb`), SSH failures in 7 days with the top 5 addresses, whether `unattended-upgrades` is installed | read only |
+| `ssh-password on\|off` | password logins over SSH | writes only `/etc/ssh/sshd_config.d/01-lisek-panel.conf` (sorts first because sshd keeps the first value), checks with `sshd -t`, reloads ssh and checks the effective value; on any failure the file is removed again. Keys keep working |
+| `power-settings`, `power-set lid ignore\|suspend\|poweroff\|lock`, `power-set profile performance\|balanced\|power-saver` | lid switch (`/etc/systemd/logind.conf.d/90-lisek-panel.conf`) and power profile (`powerprofilesctl`) | fixed values; the page hides the lid on machines without one and the profile without power-profiles-daemon |
+| `docker-list`, `docker-logs NAME`, `docker-restart NAME` | containers | only when Docker is installed; the name must be an existing container |
 | `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
 
 **Server update without a password.** When `~/update.sh` runs its steps with `sudo` (for example
@@ -129,6 +134,21 @@ operations (backup, restore, `apt-refresh`, `apt-upgrade`) run in the background
 
 Package updates (security first; full upgrade needs 2FA), "restart required" notice, restart / shut down
 the machine now or at a time (2FA), cancel a scheduled one.
+
+## Network and security (Maszyna → Sieć i bezpieczeństwo)
+
+- **Do poprawy**: root login with a password, many failed SSH logins, password logins on, database or
+  Docker API reachable from the network, firewall off, no automatic security updates, pending security
+  updates. Most important first; nothing changes by itself.
+- **Połączenie**: host name, address per card, router, DNS, WireGuard / Tailscale (agent `net-info`), and
+  **Sprawdź internet i prędkość** (agent `net-test`: DNS, HTTPS to Cloudflare, about 25 MB download; operator).
+- **Otwarte porty**: what each listening port is and who can reach it; local-only ports in advanced mode.
+  Firewall state and Wake-on-LAN / MAC.
+- **SSH**: password logins, root login, failed attempts; switch password logins on/off (administrator + 2FA).
+  `npm run host-setup` needs the password, so switch it on before running it again.
+
+The System page also shows battery, charger and battery health, the lid action (laptops only) and the
+power profile (only with power-profiles-daemon).
 
 ## Roles
 

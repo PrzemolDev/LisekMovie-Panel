@@ -89,7 +89,17 @@
 		<ol>
 			<li>W <b>Maszyna → System</b> widać aktualizacje programów systemowych. Te oznaczone „bezpieczeństwo” instaluj szybko: <b>Zainstaluj aktualizacje bezpieczeństwa</b>.</li>
 			<li>Gdy panel napisze, że po aktualizacjach trzeba uruchomić maszynę ponownie, użyj <b>Zaplanuj o godzinie…</b> i wybierz noc, np. 04:00. Do tego czasu możesz to anulować.</li>
-			<li><b>Wyłącz maszynę</b> wyłącza laptopa na dobre: włączyć go można tylko przyciskiem na laptopie.</li>
+			<li><b>Wyłącz maszynę</b> wyłącza komputer na dobre: włączyć go można tylko przyciskiem na komputerze (albo przez Wake-on-LAN, jeśli jest włączony).</li>
+			<li>Niżej, w <b>Ustawienia zasilania</b>, są bateria i zasilacz oraz, jeśli maszyna to laptop, co ma się dziać po zamknięciu klapy. Dla serwera wybierz <b>Nic nie rób</b>. Komputer stacjonarny nie ma tych pól.</li>
+		</ol>
+	</details>
+	<details class="card">
+		<summary>Sieć i bezpieczeństwo maszyny</summary>
+		<ol>
+			<li><b>Maszyna → Sieć i bezpieczeństwo</b> zaczyna od listy <b>Do poprawy</b>: od najważniejszej rzeczy, prostymi słowami. Nic nie zmienia się samo.</li>
+			<li><b>Połączenie</b> pokazuje adres maszyny w sieci, router, DNS i VPN. <b>Sprawdź internet i prędkość</b> mówi, czy maszyna widzi internet i jak szybko pobiera.</li>
+			<li><b>Otwarte porty</b> to „drzwi” do programów na maszynie. „Tylko ta maszyna” znaczy, że nikt z zewnątrz się nie połączy.</li>
+			<li><b>Logowanie na maszynę (SSH)</b>: możesz wyłączyć logowanie hasłem (panel dalej działa, bo ma swój klucz). Przed ponownym <code>npm run host-setup</code> włącz je na chwilę z powrotem, bo instalacja pyta o hasło.</li>
 		</ol>
 	</details>
 	<details class="card">

@@ -3,6 +3,10 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { machineAct, machineRead } from '#lib/server/machine.js';
 
+/** Plain names, shared with the page. */
+const LID = /** @type {Record<string, string>} */ ({ ignore: 'nic nie rób (działa dalej)', suspend: 'uśpij', poweroff: 'wyłącz', lock: 'zablokuj ekran' });
+const PROFILE = /** @type {Record<string, string>} */ ({ performance: 'wydajność', balanced: 'zrównoważony', 'power-saver': 'oszczędzanie energii' });
+
 export function load({ depends }) {
 	depends('app:host');
 	const { host, actionsEnabled } = app();
@@ -11,6 +15,7 @@ export function load({ depends }) {
 	// Not awaited: the page shows at once and these arrive when the machine answers (SvelteKit streams them).
 	const apt = machineRead('apt-list', { timeoutMs: 90000, ttlMs: 10 * 60000 });
 	const power = machineRead('power-status', { ttlMs: 30000 });
+	const powerSet = h.status?.rootHelper ? machineRead('power-settings', { ttlMs: 60000 }) : null;
 	const job = machineRead('job-log').then((j) => (j.error ? null : { ...j.job, text: String(j.text ?? '') }));
 	return {
 		configured: true,
@@ -20,6 +25,8 @@ export function load({ depends }) {
 		update: h.status?.update ?? null,
 		apt,
 		power,
+		powerSet,
+		battery: h.status?.power?.batteries?.length ? { ...h.status.power, health: h.status.batteryHealth ?? null } : null,
 		job
 	};
 }
@@ -44,6 +51,15 @@ export const actions = {
 		const label = (what === 'reboot' ? 'Uruchom maszynę ponownie' : 'Wyłącz maszynę') + (at ? ` o ${at}` : '');
 		const ok = at ? `Zaplanowane na ${at}.` : what === 'reboot' ? 'Maszyna uruchamia się ponownie. Wróci za 1–3 minuty.' : 'Maszyna się wyłącza.';
 		return machineAct(locals, { cmd: at ? `power ${what} ${at}` : `power ${what}`, label, totp: f.get('totp'), ok });
+	},
+	powerSet: async ({ request, locals }) => {
+		const f = await request.formData();
+		const what = String(f.get('what') ?? '');
+		const value = String(f.get('value') ?? '');
+		const ok = (what === 'lid' && LID[value]) || (what === 'profile' && PROFILE[value]);
+		if (!ok) return fail(400, { actError: 'Zła wartość.' });
+		const label = what === 'lid' ? `Po zamknięciu klapy: ${LID[value]}` : `Tryb pracy: ${PROFILE[value]}`;
+		return machineAct(locals, { cmd: `power-set ${what} ${value}`, label, ok: 'Zapisane.' });
 	},
 	cancel: async ({ locals }) => machineAct(locals, { cmd: 'power-cancel', label: 'Anuluj zaplanowany restart/wyłączenie maszyny', ok: 'Anulowane.' })
 };

@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=5
+HELPER_VERSION=6
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -332,6 +332,99 @@ server_check() {
 	esac
 }
 
+# ---- stage 3: network, security, power settings, containers (read-only unless said otherwise) ----
+
+# JSON array from lines of text. @stdin lines
+jarr() { local first=1 l; printf '['; while IFS= read -r l; do [ $first = 1 ] || printf ','; first=0; js "$l"; done; printf ']'; }
+
+# Firewall, listening ports with their programs, Wake-on-LAN of wired cards.
+net_root() {
+	local fw="none" fwtext="" ifc wol
+	if command -v ufw >/dev/null; then fwtext=$(ufw status 2>&1 | head -n 30); case "$fwtext" in *"Status: active"*) fw=ufw-on ;; *) fw=ufw-off ;; esac
+	elif command -v nft >/dev/null; then fwtext=$(nft list ruleset 2>/dev/null | head -n 40); [ -n "$fwtext" ] && fw=nft || fw=none; fi
+	printf '{"ok":true,"firewall":%s,"firewallText":%s,"ports":' "$(js "$fw")" "$(js "$fwtext")"
+	ss -Hltnup 2>/dev/null | awk '{ p=$7; sub(/^users:\(\("/, "", p); sub(/".*/, "", p); print $1 "\t" $5 "\t" p }' | jarr
+	printf ',"wol":['
+	local first=1
+	for ifc in /sys/class/net/*; do
+		ifc=${ifc##*/}
+		[ -d "/sys/class/net/$ifc/device" ] && [ ! -d "/sys/class/net/$ifc/wireless" ] || continue
+		wol=$(ethtool "$ifc" 2>/dev/null | sed -n 's/^\s*Wake-on: //p' | tail -n1)
+		[ $first = 1 ] || printf ','; first=0
+		printf '{"iface":%s,"mac":%s,"wol":%s}' "$(js "$ifc")" "$(js "$(cat "/sys/class/net/$ifc/address" 2>/dev/null)")" "$(js "$wol")"
+	done
+	printf ']}\n'
+}
+
+# Logins, failed logins, SSH settings, automatic updates (read-only).
+security_info() {
+	local sshd fails top
+	sshd=$(sshd -T 2>/dev/null | grep -E '^(port|passwordauthentication|permitrootlogin|pubkeyauthentication|kbdinteractiveauthentication) ')
+	fails=$(journalctl -u ssh -u sshd --since "7 days ago" --no-pager -o cat 2>/dev/null | grep -E "Failed password|Invalid user|authentication failure")
+	top=$(printf '%s\n' "$fails" | grep -oE 'from [0-9a-fA-F.:]+' | awk '{print $2}' | sort | uniq -c | sort -rn | head -n 5 | awk '{print $2 " " $1}')
+	printf '{"ok":true,"sshd":'; printf '%s\n' "$sshd" | grep . | jarr
+	printf ',"logins":'; last -n 15 -F -w -i 2>/dev/null | grep -vE '^(wtmp|$)' | jarr
+	printf ',"failedLogins":'; lastb -n 10 -F -w -i 2>/dev/null | grep -vE '^(btmp|$)' | jarr
+	printf ',"sshFails7d":%s,"sshFailTop":' "$(printf '%s\n' "$fails" | grep -c .)"; printf '%s\n' "$top" | grep . | jarr
+	printf ',"autoUpdates":%s,"sshdPanelConf":%s}\n' "$(dpkg-query -W -f '${Status}' unattended-upgrades 2>/dev/null | grep -q 'install ok installed' && echo true || echo false)" \
+		"$(js "$(cat /etc/ssh/sshd_config.d/01-lisek-panel.conf 2>/dev/null)")"
+}
+
+# SSH password logins on/off through one drop-in file; checked with sshd -t before the reload.
+# sshd keeps the FIRST value it reads, so the file sorts first (01-) to win over e.g. 50-cloud-init.conf.
+ssh_password() {
+	case "$1" in on|off) ;; *) die "bad option" ;; esac
+	local f=/etc/ssh/sshd_config.d/01-lisek-panel.conf v=no
+	[ "$1" = on ] && v=yes
+	[ -d /etc/ssh/sshd_config.d ] || die "no sshd_config.d"
+	# The panel's own key keeps working; only passwords change.
+	printf '# Set by LisekMovie Panel (Maszyna → Bezpieczeństwo). Delete this file to undo.\nPasswordAuthentication %s\nKbdInteractiveAuthentication %s\n' "$v" "$v" > "$f.new"
+	mv -f "$f.new" "$f"
+	if ! sshd -t 2>/dev/null; then rm -f "$f"; die "sshd config check failed, nothing changed"; fi
+	systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null
+	if ! sshd -T 2>/dev/null | grep -qx "passwordauthentication $v"; then
+		rm -f "$f"; systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null
+		die "sshd_config does not read sshd_config.d or sets the value itself, nothing changed"
+	fi
+	reply true "PasswordAuthentication $v"
+}
+
+# Lid switch and power profile.
+power_settings() {
+	local lid prof="" profs=""
+	lid=$(systemd-analyze cat-config systemd/logind.conf 2>/dev/null | sed -n 's/^HandleLidSwitch=//p' | tail -n1)
+	if command -v powerprofilesctl >/dev/null; then prof=$(powerprofilesctl get 2>/dev/null); profs=$(powerprofilesctl list 2>/dev/null | sed -n 's/^[* ] *\([a-z-]*\):$/\1/p' | tr '\n' ' '); fi
+	# A desktop PC has no lid: then the page hides the switch.
+	local haslid=false; compgen -G '/proc/acpi/button/lid/*/state' >/dev/null && haslid=true
+	printf '{"ok":true,"hasLid":%s,"lid":%s,"profile":%s,"profiles":%s,"governor":%s}\n' "$haslid" "$(js "${lid:-suspend}")" "$(js "$prof")" "$(js "$profs")" "$(js "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)")"
+}
+power_set() {
+	case "$1" in
+		lid)
+			case "$2" in ignore|suspend|poweroff|lock) ;; *) die "bad option" ;; esac
+			install -d /etc/systemd/logind.conf.d
+			printf '# Set by LisekMovie Panel (Maszyna → Zasilanie). Delete this file to undo.\n[Login]\nHandleLidSwitch=%s\nHandleLidSwitchExternalPower=%s\nHandleLidSwitchDocked=ignore\n' "$2" "$2" > /etc/systemd/logind.conf.d/90-lisek-panel.conf
+			systemctl kill -s HUP systemd-logind 2>/dev/null
+			reply true "lid $2" ;;
+		profile)
+			command -v powerprofilesctl >/dev/null || die "no power profiles"
+			case "$2" in performance|balanced|power-saver) ;; *) die "bad option" ;; esac
+			out=$(powerprofilesctl set "$2" 2>&1) && reply true "profile $2" || reply false "$out" ;;
+		*) die "bad option" ;;
+	esac
+}
+
+# Containers: list with resource use, logs, restart. Nothing is removed here.
+docker_list() {
+	command -v docker >/dev/null && docker info >/dev/null 2>&1 || { printf '{"ok":true,"present":false}\n'; return; }
+	printf '{"ok":true,"present":true,"containers":'
+	docker ps -a --format '{{json .}}' 2>/dev/null | jarr
+	printf ',"stats":'
+	timeout 20 docker stats --no-stream --format '{{json .}}' 2>/dev/null | jarr
+	printf ',"df":%s}\n' "$(js "$(docker system df 2>/dev/null)")"
+}
+container_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] && docker inspect -- "$1" >/dev/null 2>&1 || die "no such container"; }
+
 read -r verb a1 a2 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
 case "$verb" in
@@ -379,5 +472,13 @@ case "$verb" in
 	power-cancel) out=$(shutdown -c 2>&1) && reply true "cancelled" || reply false "$out" ;;
 	power-status) power_status ;;
 	server-check) server_check ;;
+	net-root) net_root ;;
+	security-info) security_info ;;
+	ssh-password) ssh_password "$a1" ;;
+	power-settings) power_settings ;;
+	power-set) power_set "$a1" "${a2:-}" ;;
+	docker-list) docker_list ;;
+	docker-logs) container_ok "$a1"; printf '{"ok":true,"text":%s}\n' "$(js "$(docker logs --tail 200 --timestamps -- "$a1" 2>&1)")" ;;
+	docker-restart) container_ok "$a1"; out=$(docker restart -- "$a1" 2>&1) && reply true "restarted $a1" || reply false "$out" ;;
 	*) die "unknown command" ;;
 esac
