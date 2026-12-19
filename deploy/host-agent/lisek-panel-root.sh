@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=9
+HELPER_VERSION=10
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -917,6 +917,50 @@ docker_update() { # pull the image again and recreate the container (compose pro
 }
 container_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] && docker inspect -- "$1" >/dev/null 2>&1 || die "no such container"; }
 
+# ---- library refresh: queue a scan the way the server's own "Scan" button does ----
+# The server's worker picks up queued jobs within a minute (scan_jobs, the same table and
+# "one pending scan per library" rule as POST /api/admin/libraries/{id}/scan). No server change needed.
+pg_sql() { # SQL on stdin, psql variables as NAME=VALUE arguments; one line of output
+	local v=()
+	for a in "$@"; do v+=(-v "$a"); done
+	PGPASSWORD=$PG_PASS psql -X -q -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -At -v ON_ERROR_STOP=1 "${v[@]}" -f - 2>&1
+}
+lib_scan() {
+	local out
+	pdec "$1"; fs_inside "$PDEC"
+	[ "$FS_KIND" = media ] || die "not a library folder"
+	pg_from_env >/dev/null || die "no database settings"
+	out=$(pg_sql "dir=$PDEC" <<'SQL'
+WITH lib AS (
+  SELECT l.id, l.name FROM libraries l, unnest(l.root_paths) p
+  WHERE :'dir' = p OR starts_with(:'dir', rtrim(p, '/') || '/')
+  ORDER BY length(p) DESC LIMIT 1
+), ins AS (
+  INSERT INTO scan_jobs (library_id) SELECT id FROM lib
+  ON CONFLICT (library_id) WHERE status IN ('queued', 'running') DO NOTHING RETURNING id
+)
+SELECT jsonb_build_object('ok', EXISTS (SELECT 1 FROM lib), 'library', (SELECT name FROM lib), 'created', EXISTS (SELECT 1 FROM ins));
+SQL
+) || die "database: ${out:0:200}"
+	[[ "$out" == '{"ok": true'* ]] || die "no library for this folder"
+	printf '%s\n' "$out"
+}
+lib_scans() {
+	local out
+	pg_from_env >/dev/null || die "no database settings"
+	out=$(pg_sql <<'SQL'
+SELECT coalesce(jsonb_agg(x ORDER BY x.created DESC), '[]'::jsonb) FROM (
+  SELECT l.name AS library, j.status, j.phase, j.phase_done, j.phase_total, j.files_found, j.movies_found,
+         j.episodes_found, j.unrecognized, left(j.error, 300) AS error,
+         extract(epoch FROM j.created_at)::bigint AS created, extract(epoch FROM j.finished_at)::bigint AS finished
+  FROM scan_jobs j JOIN libraries l ON l.id = j.library_id
+  ORDER BY j.created_at DESC LIMIT 8
+) x;
+SQL
+) || die "database: ${out:0:200}"
+	printf '{"ok":true,"jobs":%s}\n' "$out"
+}
+
 read -r verb a1 a2 a3 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
 case "$verb" in fs-put|fs-put-done) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
@@ -968,6 +1012,8 @@ case "$verb" in
 	install-info) install_info ;;
 	sched-list) sched_list ;;
 	mb-list) mb_list ;;
+	lib-scan) lib_scan "$a1" ;;
+	lib-scans) lib_scans ;;
 	fs-roots) install -d -m 0755 "$UPLOAD_DIR" 2>/dev/null && { su=$(server_user); [ "$su" != root ] && chown "$su:" "$UPLOAD_DIR" 2>/dev/null; }; fs_roots ;;
 	fs-ls) fs_ls "$a1" ;;
 	fs-mkdir) fs_mkdir "$a1" ;;

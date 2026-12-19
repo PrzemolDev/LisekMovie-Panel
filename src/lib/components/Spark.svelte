@@ -1,7 +1,7 @@
-<!-- One series over time (last 24 h), with a hover line that shows the value and the time. -->
+<!-- One series over time (24 h up to a year), with a hover line that shows the value and the time. -->
 <script>
-	/** @type {{ points: {t: number, v: number|null}[], max?: number, unit?: string, label: string, fmt?: (v: number) => string, limit?: number, mini?: boolean }} */
-	let { points, max, unit = '', label, fmt = (v) => `${Math.round(v)}${unit}`, limit, mini = false } = $props();
+	/** @type {{ points: {t: number, v: number|null}[], max?: number, unit?: string, label: string, fmt?: (v: number) => string, limit?: number, mini?: boolean, gap?: number }} */
+	let { points, max, unit = '', label, fmt = (v) => `${Math.round(v)}${unit}`, limit, mini = false, gap = 5 * 60000 } = $props();
 	const W = 300;
 	const H = $derived(mini ? 26 : 64);
 	const vals = $derived(points.filter((p) => p.v != null));
@@ -16,7 +16,7 @@
 		let pen = false;
 		let prev = 0;
 		for (const p of points) {
-			if (p.v == null || (pen && p.t - prev > (mini ? 5000 : 5 * 60000))) pen = false;
+			if (p.v == null || (pen && p.t - prev > (mini ? 5000 : gap))) pen = false;
 			if (p.v == null) continue;
 			d += `${pen ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`;
 			pen = true;
@@ -33,7 +33,8 @@
 		for (const p of vals) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
 		hover = /** @type {any} */ (best);
 	}
-	const hm = (/** @type {number} */ t) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+	const long = $derived(t1 - t0 > 36 * 3600e3);
+	const hm = (/** @type {number} */ t) => (long ? new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }));
 </script>
 
 <div class="spark" class:mini>
@@ -42,7 +43,7 @@
 	{:else if vals.length < 2}
 		<p class="small mute empty">Wykres pojawi się po kilku minutach.</p>
 	{:else}
-		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: ostatnie 24 godziny" onpointermove={move} onpointerleave={() => (hover = null)}>
+		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: wykres w czasie" onpointermove={move} onpointerleave={() => (hover = null)}>
 			{#if limit != null && limit < top}<line class="lim" x1="0" x2={W} y1={y(limit)} y2={y(limit)} />{/if}
 			<path d={path} />
 			{#if hover}

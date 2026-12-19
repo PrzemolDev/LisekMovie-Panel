@@ -250,6 +250,21 @@ moves to the next one), arrows pick, → takes the grey hint, Enter sends, Ctrl+
 from `src/lib/terminal-hints.js` (common commands, the server's service name, the person's own history,
 kept in the browser). For full-screen programs (`nano`, `htop`) click the black screen and type directly.
 
+## Long history (Maszyna → Przegląd)
+
+The minute samples (24 h) are rolled up into 10-minute rows (kept 15 days) and hourly rows with
+averages and peaks (kept 400 days) in the panel database (`host_metrics`). The charts switch between
+24 h, 7 days, 30 days, 90 days and a year; long ranges add the fullest disk and the highest temperature.
+Gaps are times when the panel or the machine was off.
+
+## Library refresh (Maszyna → Pliki)
+
+In a library folder, **Odśwież bibliotekę** (operator) queues a scan of that library exactly like the
+server's own Scan button: the helper (`lib-scan`) inserts a row into the server's `scan_jobs` queue with
+the same one-pending-scan-per-library rule, and the server's worker picks it up within a minute.
+Uploading into a library queues it by itself. Progress (`lib-scans`) shows under the buttons.
+No change to the server was needed.
+
 ## Roles
 
 Every account has a role: **Podgląd** (viewer: reads only), **Operator** (safe actions: restart, start

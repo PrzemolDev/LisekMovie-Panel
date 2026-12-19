@@ -19,6 +19,24 @@
 	const L = later(() => data.list);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
 	const T = later(() => data.trash);
+	/** @type {{ readonly value: any, readonly ready: boolean }} */
+	const S = later(() => data.scans);
+	/** Library scans of the folder's library (or all, outside libraries). */
+	const scans = $derived((/** @type {any} */ (S.value)?.jobs ?? []).filter((/** @type {any} */ j) => cur?.kind !== 'media' || j.library === cur.label).slice(0, 3));
+	const scanning = $derived(scans.some((/** @type {any} */ j) => j.status === 'queued' || j.status === 'running'));
+	// While the server scans, look again every 3 seconds.
+	$effect(() => {
+		if (!scanning) return;
+		const t = setInterval(() => invalidateAll(), 3000);
+		return () => clearInterval(t);
+	});
+	const PHASE = /** @type {Record<string, string>} */ ({ queued: 'czeka w kolejce (do minuty)', walking: 'szuka plików', saving: 'zapisuje listę', probing: 'sprawdza pliki wideo', enriching: 'pobiera opisy i plakaty', done: 'gotowe' });
+	const scanLine = (/** @type {any} */ j) =>
+		j.status === 'completed'
+			? `gotowe: ${j.files_found} plików${j.movies_found ? `, filmów ${j.movies_found}` : ''}${j.episodes_found ? `, odcinków ${j.episodes_found}` : ''}${j.unrecognized ? `, nierozpoznanych ${j.unrecognized}` : ''}`
+			: j.status === 'failed'
+				? `nie udało się: ${j.error ?? 'nieznany błąd'}`
+				: `${PHASE[j.phase] ?? j.phase}${j.phase_total ? ` (${j.phase_done} z ${j.phase_total})` : ''}`;
 	/** @type {any} */
 	const list = $derived(/** @type {any} */ (L.value));
 	/** @type {any} */
@@ -81,10 +99,10 @@
 					q.sent = Math.min(f.size, off + CHUNK);
 					if (f.size === 0) break;
 				}
-				const d = await fetch(`${base}&done=${f.size}`, { method: 'POST' }).then((x) => x.json());
+				const d = await fetch(`${base}&done=${f.size}${cur?.kind === 'media' ? '&scan=1' : ''}`, { method: 'POST' }).then((x) => x.json());
 				if (!d.ok) throw new Error(d.message || 'nie udało się');
 				q.state = 'ok';
-				q.msg = d.message !== f.name ? `zapisany jako „${d.message}” (taka nazwa już była)` : undefined;
+				q.msg = [d.message !== f.name ? `zapisany jako „${d.message}” (taka nazwa już była)` : '', d.scan ? `serwer odświeży bibliotekę „${d.scan}”` : ''].filter(Boolean).join(', ') || undefined;
 			} catch (e) {
 				q.state = 'bad';
 				q.msg = /** @type {Error} */ (e).message;
@@ -148,8 +166,16 @@
 							{#snippet extra()}<label class="row">Nazwa<input name="name" bind:value={newName} required maxlength="200" /></label>{/snippet}
 						</Confirm>
 						<form method="POST" action="?/permCheck" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost"><Icon name="lock" size={16} />Sprawdź uprawnienia</button></form>
+						{#if cur?.kind === 'media'}<form method="POST" action="?/scan" use:enhance={() => async ({ update }) => update({ reset: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost" disabled={!!opWhy || scanning} title={opWhy ?? (scanning ? 'Serwer już przegląda tę bibliotekę.' : 'Serwer przejrzy bibliotekę i doda nowe pliki, tak jak przycisk „Skanuj” w panelu administratora serwera.')}><Icon name={scanning ? 'spinner' : 'refresh'} size={16} class={scanning ? 'spin' : ''} />Odśwież bibliotekę</button></form>{/if}
 					</div>
 					<p class="small mute">Możesz też przeciągnąć pliki z komputera tutaj. Limit jednego pliku: {bytes(data.uploadMax ?? 0)}.</p>
+				{/if}
+				{#if scans.length && cur?.kind === 'media'}
+					<ul class="scans small" aria-live="polite">
+						{#each scans as j, i}
+							<li class:mute={i > 0}><Icon name={j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : 'spinner'} size={14} class={j.status === 'queued' || j.status === 'running' ? 'spin' : ''} /> Odświeżanie „{j.library}”, {new Date(j.created * 1000).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: {scanLine(j)}{#if j.status === 'running' && j.phase_total}<progress max={j.phase_total} value={j.phase_done}></progress>{/if}</li>
+						{/each}
+					</ul>
 				{/if}
 				{#if form?.perm && form.perm.dir === data.dir}
 					{#if form.perm.unreadable}
@@ -253,6 +279,9 @@
 {/if}
 
 <style>
+	.scans { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; }
+	.scans li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+	.scans progress { width: 140px; height: 6px; }
 	.loading { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
 	.notice { display: flex; gap: 8px; align-items: center; }
 	.card { margin-top: 14px; }

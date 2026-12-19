@@ -1,28 +1,17 @@
 // The server machine: state from the host agent over SSH, history, and two actions (restart, update).
 import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
+import { RANGES, oldest, series } from '#lib/server/metrics.js';
 import { audit } from '#lib/server/db.js';
 import { HOST_ACTIONS, LIMITS, diagnoseUpdate, explainAgent, hostReport } from '#lib/server/host.js';
 
-/** Average the minute samples into 5-minute buckets for the charts. @param {any[]} h */
-function buckets(h, ms = 5 * 60000) {
-	/** @type {Map<number, any[]>} */
-	const m = new Map();
-	for (const p of h) {
-		const k = Math.floor(p.t / ms) * ms;
-		(m.get(k) ?? m.set(k, []).get(k))?.push(p);
-	}
-	const avg = (/** @type {any[]} */ a, /** @type {string} */ f) => {
-		const v = a.map((x) => x[f]).filter((x) => x != null);
-		return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
-	};
-	return [...m].map(([t, a]) => ({ t: t + ms / 2, cpu: avg(a, 'cpu'), mem: avg(a, 'mem'), temp: avg(a, 'temp'), rx: avg(a, 'rx'), tx: avg(a, 'tx'), gpu: avg(a, 'gpu') }));
-}
-
-export async function load({ depends }) {
+export async function load({ depends, url }) {
 	depends('app:host');
-	const { host, actionsEnabled } = app();
+	const { host, actionsEnabled, db } = app();
 	const h = host.get();
+	const oldestT = oldest(db);
+	const range = url.searchParams.get('zakres') ?? '24h';
+	const hist = series(db, range in RANGES ? range : '24h', host.history());
 	// Last update failed: read the end of its log and say why.
 	let diagnosis = null;
 	const u = h.status?.update;
@@ -34,7 +23,10 @@ export async function load({ depends }) {
 		diagnosis,
 		host: h,
 		report: h.configured ? hostReport(h.status, h) : null,
-		history: buckets(host.history()),
+		history: hist.points,
+		historyGap: hist.gap,
+		range: range in RANGES ? range : '24h',
+		ranges: Object.entries(RANGES).map(([key, r]) => ({ key, label: r.label, has: key === '24h' || (oldestT != null && oldestT <= Date.now() - r.ms / 3) })),
 		limits: LIMITS,
 		actionsEnabled,
 		actions: Object.entries(HOST_ACTIONS).map(([key, a]) => ({ key, ...a }))

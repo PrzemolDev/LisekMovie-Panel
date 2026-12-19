@@ -25,7 +25,14 @@ export async function POST({ url, request, locals }) {
 			const r = await host.call(`fs-put-done ${target} ${size}`, 60000);
 			audit(db, locals.user.name, 'Wgraj plik na maszynę', `${dir}/${name}`, r?.ok ? `ok (${size} B)` : 'odmowa: ' + r?.message);
 			forgetReads();
-			return json(r?.ok ? r : { ok: false, message: explainAgent(r?.message) });
+			if (!r?.ok) return json({ ok: false, message: explainAgent(r?.message) });
+			// Into a library: ask the server to look at it (same queue as its own "Scan" button; harmless when already queued).
+			if (url.searchParams.get('scan') === '1') {
+				const s = await host.call(`lib-scan ${pathArg(dir)}`, 30000).catch(() => null);
+				if (s?.ok) audit(db, locals.user.name, 'Odśwież bibliotekę', `${s.library} (po wgraniu)`, 'ok');
+				return json({ ...r, scan: s?.ok ? s.library : null });
+			}
+			return json(r);
 		}
 		const offset = Number(url.searchParams.get('offset'));
 		if (!Number.isSafeInteger(offset) || offset < 0) error(400, 'Zły offset.');

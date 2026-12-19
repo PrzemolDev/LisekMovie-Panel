@@ -12,6 +12,7 @@ import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
+import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 
 function init() {
@@ -36,6 +37,15 @@ function init() {
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev) });
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') host.start();
+	// One "is the server up?" sample a minute for the public status page.
+	if (process.env.PANEL_NO_COLLECTOR !== '1')
+		setInterval(() => {
+			const up = serverUp(lisek.get(), host.get());
+			if (up != null) {
+				recordUptime(db, up);
+				noteState(db, up);
+			}
+		}, 60e3).unref?.();
 	const updater = createUpdater();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 

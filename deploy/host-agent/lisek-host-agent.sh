@@ -23,6 +23,7 @@
 #   fs-roots, fs-ls P, fs-mkdir P, fs-rename P N, fs-move P D, fs-trash P WHO, fs-trash-list, fs-untrash R ID,
 #   fs-purge R ID, fs-perm check|fix P, fs-get P (stream), fs-put D N OFFSET (stdin), fs-put-done D N SIZE
 #                                            file manager in allowed folders (P = "p" + base64url path)
+#   lib-scan P, lib-scans                    queue a library scan for a folder (like the server's Scan button) / recent scans
 #   mb-list, mb-verify NAME, mb-backup [FOLDER], mb-restore NAME   machine settings backups (backup/restore are jobs)
 #   sched-list, sched-set NAME WHEN, sched-del NAME, watchdog on|off [N]   schedules and watchdog
 #   docker-list, docker-logs NAME, docker-restart NAME, docker-unused   containers
@@ -31,7 +32,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=9
+AGENT_VERSION=10
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -707,8 +708,8 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list) root "$VERB" ;;
-	fs-ls|fs-mkdir) root "$VERB" "$ARG1" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list|lib-scans) root "$VERB" ;;
+	fs-ls|fs-mkdir|lib-scan) root "$VERB" "$ARG1" ;;
 	fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put-abort) root "$VERB" "$ARG1" "$ARG2" ;;
 	fs-put) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-put "$ARG1" "$ARG2" "$ARG3" ;;
 	fs-put-done) root "$VERB" "$ARG1" "$ARG2" "$ARG3" ;;

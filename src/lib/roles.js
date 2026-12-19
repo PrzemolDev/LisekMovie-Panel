@@ -21,7 +21,7 @@ const ANYONE = new Set([
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */
 const OPERATOR = new Set([
 	'/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/maszyna/uslugi?/dockerRestart', '/maszyna/system?/mbBackup',
-	'/maszyna/pliki/wyslij?/default', '/maszyna/pliki?/mkdir', '/maszyna/pliki?/rename', '/maszyna/pliki?/move', '/maszyna/pliki?/untrash', '/maszyna/pliki?/permCheck', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
+	'/maszyna/pliki/wyslij?/default', '/maszyna/pliki?/mkdir', '/maszyna/pliki?/rename', '/maszyna/pliki?/move', '/maszyna/pliki?/untrash', '/maszyna/pliki?/permCheck', '/maszyna/pliki?/scan', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest',
 	'/app/[owner]/[repo]?/dispatch', '/run/[owner]/[repo]/[id]?/act'
 ]);
 

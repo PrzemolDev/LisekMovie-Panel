@@ -20,6 +20,7 @@
 	const adv = $derived(data.mode === 'advanced');
 	const last = $derived(data.history.at(-1));
 	const series = (/** @type {string} */ f) => data.history.map((/** @type {any} */ p) => ({ t: p.t, v: p[f] }));
+	const maxOf = (/** @type {string} */ f) => { const v = data.history.map((/** @type {any} */ p) => p[f]).filter((/** @type {any} */ x) => x != null); return v.length ? Math.max(...v) : null; };
 	let checking = $state(false);
 
 	// Live numbers once a second (one SSH connection, open only while this page is open).
@@ -249,13 +250,18 @@
 	</section>
 
 	<section class="section">
-		<header><h2>Ostatnie 24 godziny</h2><Help text="Średnie z 5 minut. Panel zbiera je tylko wtedy, gdy jest włączony, więc przerwy na wykresie to czas, gdy panel albo maszyna były wyłączone. Najedź na wykres, żeby zobaczyć wartość." /></header>
+		<header><h2>{data.range === '24h' ? 'Ostatnie 24 godziny' : `Ostatnie ${data.ranges.find((/** @type {any} */ r) => r.key === data.range)?.label}`}</h2><Help text="Średnie z 5 minut (24 h), z 30 minut (7 dni), z godziny (30 dni) albo dłuższych okresów. Panel zapisuje je tylko wtedy, gdy jest włączony, więc przerwy na wykresie to czas, gdy panel albo maszyna były wyłączone. Dane z 10 minut panel trzyma 15 dni, godzinne ponad rok. Najedź na wykres, żeby zobaczyć wartość." />
+			<nav class="ranges" aria-label="Zakres wykresów">
+				{#each data.ranges as r}<a href="?zakres={r.key}" data-sveltekit-noscroll data-sveltekit-replacestate class:on={data.range === r.key} aria-current={data.range === r.key ? 'true' : undefined} title={r.has ? '' : 'Jeszcze za mało danych: panel zbiera je od niedawna.'}>{r.label}</a>{/each}
+			</nav>
+		</header>
 		<div class="grid">
-			<div class="card"><h3>Procesor</h3><Spark points={series('cpu')} max={100} unit="%" label="Procesor" /></div>
-			<div class="card"><h3>Pamięć RAM</h3><Spark points={series('mem')} max={100} unit="%" label="Pamięć RAM" limit={data.limits.mem} /></div>
-			<div class="card"><h3>Temperatura</h3><Spark points={series('temp')} max={100} unit="°C" label="Temperatura" limit={data.limits.temp} /></div>
-			{#if s.gpus?.length}<div class="card"><h3>Grafika (GPU)</h3><Spark points={series('gpu')} max={100} unit="%" label="Grafika" /></div>{/if}
-			<div class="card"><h3>Wysyłanie (sieć)</h3><Spark points={series('tx')} label="Wysyłanie" fmt={(v) => `${bytes(v)}/s`} /></div>
+			<div class="card"><h3>Procesor</h3><Spark points={series('cpu')} max={100} unit="%" label="Procesor" gap={data.historyGap} /></div>
+			<div class="card"><h3>Pamięć RAM</h3><Spark points={series('mem')} max={100} unit="%" label="Pamięć RAM" limit={data.limits.mem} gap={data.historyGap} /></div>
+			<div class="card"><h3>Temperatura</h3><Spark points={series('temp')} max={100} unit="°C" label="Temperatura" limit={data.limits.temp} gap={data.historyGap} />{#if data.range !== '24h' && maxOf('tempMax') != null}<p class="small mute">Najwyżej w tym czasie: {Math.round(/** @type {number} */ (maxOf('tempMax')))}°C</p>{/if}</div>
+			{#if s.gpus?.length}<div class="card"><h3>Grafika (GPU)</h3><Spark points={series('gpu')} max={100} unit="%" label="Grafika" gap={data.historyGap} /></div>{/if}
+			{#if data.range !== '24h'}<div class="card"><h3>Najpełniejszy dysk</h3><Spark points={series('disk')} max={100} unit="%" label="Zajęcie dysku" limit={data.limits.disk} gap={data.historyGap} /></div>{/if}
+			<div class="card"><h3>Wysyłanie (sieć)</h3><Spark points={series('tx')} label="Wysyłanie" fmt={(v) => `${bytes(v)}/s`} gap={data.historyGap} /></div>
 		</div>
 	</section>
 
@@ -339,6 +345,10 @@
 {/if}
 
 <style>
+	.ranges { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); margin-left: auto; }
+	.ranges a { padding: 4px 10px; border-radius: 7px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: none; }
+	.ranges a.on { background: var(--gold); color: var(--on-gold); }
+	.ranges a:hover:not(.on) { color: var(--ink); }
 	.first { margin-top: var(--s4); }
 	.ph { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 	.ph .lede { margin-bottom: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

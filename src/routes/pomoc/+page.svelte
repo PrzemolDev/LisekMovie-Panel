@@ -130,6 +130,15 @@
 		</ol>
 	</details>
 	<details class="card">
+		<summary>Strona „czy serwer działa” dla znajomych</summary>
+		<ol>
+			<li>W pliku <code>.env</code> dopisz <code>PANEL_PUBLIC_STATUS=1</code> i uruchom panel ponownie.</li>
+			<li>Adres <b>/status</b> (np. <code>http://localhost:3000/status</code>) otwiera się bez logowania. Widać na nim, czy serwer działa, od kiedy, jak często działał i Twój komunikat. Nie ma tam adresów ani wersji.</li>
+			<li>Komunikat (np. „W sobotę o 22:00 aktualizacja”) wpisujesz na tej samej stronie, gdy jesteś zalogowany jako administrator.</li>
+			<li>Inni zobaczą stronę tylko tam, gdzie widzą panel: na VPS albo w sieci domowej. Panel na Twoim komputerze domyślnie słucha tylko na tym komputerze.</li>
+		</ol>
+	</details>
+	<details class="card">
 		<summary>Coś nie działa, ale nie wiem co</summary>
 		<ol>
 			<li>Wejdź w <b>Maszyna → Diagnostyka</b> i kliknij <b>Sprawdź wszystko</b>. Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.</li>

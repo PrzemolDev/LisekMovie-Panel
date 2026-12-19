@@ -74,6 +74,9 @@ The panel has no default password. A three-step wizard guides you:
 
 ## 6. Everyday use
 
+- **Dziennik zdarzeń** (audit log, `/dziennik`, also from Ustawienia): every sign-in and change, with filters by person, kind, result and date, and **Pobierz CSV** for Excel.
+- **Public status page** (`/status`, off until `PANEL_PUBLIC_STATUS=1` in `.env`): a plain page anyone can open without signing in: is the server up, since when, uptime for 24 h / 7 / 30 / 90 days, one bar per day, and a note you set (e.g. planned maintenance). `/status/json` gives the same for a widget or a bot. Other people can reach it only where they can reach the panel (on a VPS, or your home network with `PANEL_HOST`).
+
 - Start: double-click `start-panel.bat`. Stop: close the black window.
 - **Without a window, in the tray (Windows):** `npm run tray` starts the panel in the background with a fox icon next to the clock. Left click opens the panel; right click: **Otwórz panel**, **Uruchom ponownie**, **Pokaż dziennik (log)** (`data\panel.log`), **Uruchamiaj razem z Windows**, **Zakończ**. The icon turns grey and shows a notice when the panel stops.
 - **Start with Windows:** `npm run autostart -- on` (or the menu item above) puts a shortcut in the Startup folder: after you sign in, the panel starts quietly as the tray icon, without opening the browser. `npm run autostart -- off` undoes it.

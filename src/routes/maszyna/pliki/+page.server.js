@@ -18,7 +18,9 @@ export async function load({ depends, url }) {
 	const dir = root && want ? want : fr.roots.find((r) => r.exists)?.path ?? null;
 	const list = dir ? machineRead(`fs-ls ${pathArg(dir)}`, { ttlMs: 5000 }) : Promise.resolve(null);
 	const trash = machineRead('fs-trash-list', { ttlMs: 10000 });
-	return { configured: true, root: true, actionsEnabled, ...fr, dir, list, trash };
+	// The server's library scans (queued, running, last finished): only shown for library folders.
+	const scans = root?.kind === 'media' || (!want && fr.roots.some((r) => r.kind === 'media')) ? machineRead('lib-scans', { ttlMs: 4000 }) : Promise.resolve(null);
+	return { configured: true, root: true, actionsEnabled, ...fr, dir, list, trash, scans };
 }
 
 /** @param {FormData} f @param {string} k */
@@ -80,6 +82,11 @@ export const actions = {
 		const r = await machineRead(`fs-perm check ${pathArg(dir)}`, { timeoutMs: 120000 });
 		if (r.error) return fail(409, { actError: r.error });
 		return { perm: { dir, ...r } };
+	},
+	scan: async ({ request, locals }) => {
+		const dir = P(await request.formData(), 'dir');
+		if (!dir) return fail(400, { actError: 'Zła ścieżka.' });
+		return machineAct(locals, { cmd: `lib-scan ${pathArg(dir)}`, label: 'Odśwież bibliotekę', target: dir, ok: 'Serwer przejrzy bibliotekę w ciągu minuty. Postęp widać niżej.' });
 	},
 	permFix: async ({ request, locals }) => {
 		const dir = P(await request.formData(), 'dir');

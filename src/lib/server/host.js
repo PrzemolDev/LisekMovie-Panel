@@ -2,6 +2,7 @@
 // The panel connects with SSH and a key that may run only deploy/host-agent/lisek-host-agent.sh
 // (authorized_keys "command=...,restrict"), so the key can't open a shell on that machine.
 // Set up once with `npm run host-setup`. Nothing here stores or asks for a password.
+import { rollup } from './metrics.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,14 +11,14 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 9;
+export const AGENT_VERSION = 10;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
 	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore',
-	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort'];
+	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort', 'lib-scan', 'lib-scans'];
 /** Commands that take a second argument. */
 const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort'];
 /** Commands that take three (folder, name, byte count). */
@@ -192,7 +193,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const cfg = hostConfig(dataDir, env);
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
-	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null, diskUsed?: number|null, diskMount?: string|null}[]} */
+	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null, diskUsed?: number|null, diskMount?: string|null, disk?: number|null}[]} */
 	let history = getSetting(db, 'host_history', []);
 	/** @type {Set<(s: any) => void>} */
 	const subs = new Set();
@@ -261,8 +262,13 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			}
 			prevNet = s.net ? { ...s.net, time: s.time } : null;
 			const full = [...r.disks].sort((a, b) => b.pct - a.pct)[0];
-			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0, gpu: r.gpu?.busy ?? null, diskUsed: full?.used ?? null, diskMount: full?.mount ?? null });
+			history.push({ t: now, cpu: s.cpu, mem: r.mem, temp: r.temp, rx, tx, load: s.load?.[0] ?? 0, gpu: r.gpu?.busy ?? null, diskUsed: full?.used ?? null, diskMount: full?.mount ?? null, disk: full?.pct ?? null });
 			history = history.filter((h) => h.t > now - HISTORY * 60000).slice(-HISTORY);
+			try {
+				rollup(db, history, now);
+			} catch (e) {
+				log('host metrics: ' + /** @type {Error} */ (e).message);
+			}
 		} catch (e) {
 			st.ok = false;
 			st.failures++;

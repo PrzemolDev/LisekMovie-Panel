@@ -35,7 +35,10 @@
 		['/ustawienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
 		['/ustawienia#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
 		['/ustawienia#konto', 'Ustawienia: konto i hasło', 'user'],
-		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help']
+		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help'],
+		['/dziennik', 'Dziennik zdarzeń (kto, co, kiedy)', 'log'],
+		['/maszyna/pliki', 'Maszyna: pliki', 'disk'],
+		['/status', 'Publiczna strona statusu', 'external']
 	];
 
 	let live = $state(false);
@@ -141,7 +144,7 @@
 	</div>
 {/snippet}
 
-{#if data.user && !page.url.pathname.startsWith('/setup')}
+{#if data.user && !page.url.pathname.startsWith('/setup') && page.url.pathname !== '/status'}
 	<div class="shell" data-mode={data.mode}>
 		<aside class="side" aria-label="Pasek boczny">
 			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>LisekMovie <b>Panel</b></span></a>

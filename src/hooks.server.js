@@ -19,7 +19,8 @@ export async function handle({ event, resolve }) {
 	event.locals.theme = th === 'light' || th === 'dark' ? th : 'auto';
 	event.locals.density = event.cookies.get('lmp_density') === 'compact' ? 'compact' : 'comfortable';
 
-	const isOpen = OPEN.some((p) => path === p || path.startsWith(p + '/'));
+	// The public status page, only when switched on (PANEL_PUBLIC_STATUS=1).
+	const isOpen = OPEN.some((p) => path === p || path.startsWith(p + '/')) || (process.env.PANEL_PUBLIC_STATUS === '1' && (path === '/status' || path === '/status/json'));
 	if (!event.locals.user && !isOpen && !path.startsWith('/_app/')) {
 		if (path.startsWith('/api/')) error(401, 'Zaloguj się');
 		redirect(303, hasUsers(db) ? '/login' : '/setup');
