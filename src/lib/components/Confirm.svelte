@@ -5,6 +5,8 @@
 	import { enhance } from '$app/forms';
 	import Icon from './Icon.svelte';
 	import { toast } from '#lib/toast.svelte.js';
+	import { page } from '$app/state';
+	import { requiredRole, roleBlock } from '#lib/roles.js';
 	/**
 	 * @type {{ action: string, label: string, text: string, fields?: Record<string, string>, danger?: boolean, primary?: boolean,
 	 *   disabled?: boolean, blocked?: string|null, interrupts?: string|null, icon?: string, okText?: string,
@@ -17,13 +19,16 @@
 	/** The first text message in an action's answer whose key matches, e.g. repoOk or actError. @param {any} d @param {RegExp} re */
 	const pick = (d, re) => Object.entries(d ?? {}).find(([k, v]) => re.test(k) && typeof v === 'string')?.[1];
 	const id = 'c' + Math.random().toString(36).slice(2, 8);
+	// The same rule the server checks: a role that can't do this sees the button grey, with the reason.
+	const roleWhy = $derived(roleBlock(page.data.user?.role, requiredRole(page.route.id, action.replace(/^\?\//, ''), (n) => (fields[n] != null ? [String(fields[n])] : []))));
+	const why = $derived(roleWhy ?? blocked);
 </script>
 
 <span class="cf">
-	<button type="button" class:danger class:primary class:small disabled={disabled || !!blocked || busy} aria-describedby={blocked ? id + 'b' : undefined} onclick={() => dlg?.showModal()}>
+	<button type="button" class:danger class:primary class:small disabled={disabled || !!why || busy} aria-describedby={why ? id + 'b' : undefined} onclick={() => dlg?.showModal()}>
 		{#if busy}<Icon name="spinner" size={16} class="spin" />{:else if icon}<Icon name={icon} size={16} />{/if}{label}{#if interrupts}<span class="int" title="Przerywa oglądanie"><Icon name="pause" size={14} /></span>{/if}
 	</button>
-	{#if blocked}<span class="why" id="{id}b"><Icon name="lock" size={13} />{blocked}</span>{/if}
+	{#if why}<span class="why" id="{id}b"><Icon name="lock" size={13} />{why}</span>{/if}
 </span>
 
 <dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclick={(e) => e.target === dlg && !busy && dlg?.close()}>

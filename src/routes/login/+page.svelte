@@ -21,9 +21,11 @@
 		{#if form?.error}<p class="err small" role="alert"><Icon name="bad" size={14} />{form.error}</p>{/if}
 		<button class="primary" disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />Sprawdzam…{:else}Zaloguj<Icon name="chevron" size={16} />{/if}</button>
 	</form>
+	<p class="xs mute invite">Masz kod zaproszenia? <a href="/setup?zaproszenie">Dołącz do panelu</a></p>
 </AuthCard>
 
 <style>
+	.invite { margin-top: 14px; text-align: center; }
 	.gh { display: flex; width: 100%; min-height: 44px; margin: 16px 0 4px; }
 	.or { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; }
 	.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }

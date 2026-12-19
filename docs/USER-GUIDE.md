@@ -19,6 +19,7 @@ The panel itself is in Polish. Names of buttons and pages below are given in Pol
 - [Notifications](#notifications-optional)
 - [LisekMovie server](#lisekmovie-server-optional)
 - [Server machine](#server-machine-optional)
+- [People and roles](#people-and-roles)
 - [Sign in with GitHub](#sign-in-with-github-optional)
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
@@ -139,7 +140,16 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 
 ## Server machine (optional)
 
-The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, and free disk space with a cleanup wizard that never touches media. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
+The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
+
+## People and roles
+
+The first account is an administrator. To give someone else access: **Ustawienia → Osoby i role**,
+choose a role, **Utwórz zaproszenie**, and pass them the code (works once, for 48 hours). They open the
+panel, click **Dołącz do panelu** under the login form, type the code and set their own password and
+2FA. Roles: **Podgląd** (looks only), **Operator** (safe actions such as restarting or updating the
+server, a database backup, security updates), **Administrator** (everything; the most important actions
+ask for the 2FA code). Changing a role or removing a person also asks for your 2FA code.
 
 ## Sign in with GitHub (optional)
 

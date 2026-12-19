@@ -96,6 +96,12 @@ The helper has its own allowlist and checks every argument again:
 | `journal`, `journal-follow` | service logs | same unit checks |
 | `server-update [lowmem]` | `git pull --ff-only` and `bash update-linux.sh --force --yes` in the server checkout (`CARGO_BUILD_JOBS=1` for `lowmem`) | only `SRC_DIR` from `root.conf`, which host-setup takes from the first `cd /path` in `~/update.sh`; the folder and the script must belong to root and not be writable by others |
 | `disk-usage` | `du -x -d 3 /` (top 250 folders) | read only |
+| `db-backups`, `db-backup` | list / write a `pg_dump` (gzip) to `/var/backups/lisekmovie` | same file name pattern as `update-linux.sh`, so its rotation (newest 5) covers them; needs 500 MB free; database from `DATABASE_URL` in the server's `.env` (password never on a command line) |
+| `db-restore NAME` | backup of the current database, stop the server, replace the database in **one transaction**, start the server | `NAME` must match `lisekmovie-db-*.sql.gz` in the backup folder; local PostgreSQL only (runs `psql` as `postgres`, objects owned by the server's role); any error leaves the database as it was |
+| `env-get`, `env-set KEY vBASE64`, `env-undo` | read / change the server's `.env` | only `LISEK_LOG_LEVEL`, `LISEK_TRICKPLAY`, `LISEK_TRUST_PROXY`, `LISEK_BIND_ADDR`, `LISEK_CORS_ORIGINS`, `LISEK_FFMPEG`, `LISEK_FFPROBE`, `TZ`, each with its own pattern; secrets are never read out; a copy of `.env` goes to `/var/backups/lisekmovie/env/` before each change and `env-undo` puts the newest copy back |
+| `apt-list`, `apt-refresh`, `apt-upgrade security\|all` | package updates | list is simulated; `all` = `dist-upgrade --no-remove`; non-interactive, keeps changed config files |
+| `power reboot\|poweroff [HH:MM]`, `power-cancel`, `power-status` | restart / shut down now (after 5 s) or at a time (`shutdown`) | fixed verbs, time `HH:MM` |
+| `server-check` | `update-linux.sh --check` | changes nothing |
 | `clean-preview`, `clean` | `journal` (keep 200 MB), `apt` (`apt-get clean`), `autoremove`, `oldlogs` (`*.gz`, `*.1`, `*.old` in `/var/log`), `crash`, `snap` (disabled revisions), `docker` (`system prune`, no volumes) | fixed list; no paths from the panel |
 
 **Server update without a password.** When `~/update.sh` runs its steps with `sudo` (for example
@@ -106,6 +112,35 @@ After updating the panel run `npm run host-setup` (agent) and `npm run host-setu
 
 `--allow-restart` is an old name for `--root`. Without the helper the panel still works; service
 restart falls back to a systemd user unit or `RESTART_CMD`, and the disk view shows only the home folder.
+
+Nothing that touches the database or `.env` runs while `update-linux.sh` holds its lock. Long
+operations (backup, restore, `apt-refresh`, `apt-upgrade`) run in the background on the machine
+(`setsid`), one at a time, with their own log (`~/.lisek-panel/job.log`, shown live in the panel).
+
+## Server (Maszyna → Serwer)
+
+- **Version**: `server-check`. The update itself stays on the Maszyna page; `update-linux.sh` backs up
+  the database first and switches back to the previous build by itself when the new one does not start
+  (the diagnosis recognises both the rollback and a failed backup).
+- **Database backups**: list, **Zrób kopię teraz** (operator), **Przywróć** (administrator + 2FA).
+- **Settings**: form for the keys above, **Pokaż, co się zmieni** (diff), save + restart, **Cofnij ostatnią zmianę**.
+
+## System (Maszyna → System)
+
+Package updates (security first; full upgrade needs 2FA), "restart required" notice, restart / shut down
+the machine now or at a time (2FA), cancel a scheduled one.
+
+## Roles
+
+Every account has a role: **Podgląd** (viewer: reads only), **Operator** (safe actions: restart, start
+and update the server, database backup, `apt-refresh`, security updates, restart / reset a failed
+service, clean intermediate build files, re-run CI) and **Administrator** (everything; restore, full
+upgrade, power, unit disable, settings and people also ask for the 2FA code). The rule list is
+`src/lib/roles.js`; `hooks.server.js` checks it for every POST before the page code runs (anything not
+listed needs an administrator), and the buttons use the same list to grey out with the reason. Refusals
+go to the audit log. Administrators invite people in Settings → Osoby i role: a one-time code (48 h,
+only its hash is stored); the person opens **Dołącz do panelu** on the login page. Accounts made before
+roles existed are administrators.
 
 ## Services (Maszyna → Usługi)
 

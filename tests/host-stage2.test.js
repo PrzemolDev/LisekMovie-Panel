@@ -101,3 +101,25 @@ test('root helper: power, updates and restore refuse bad arguments', unix, () =>
 	const u = spawnSync('bash', ['deploy/host-agent/lisek-panel-root.sh', 'apt-upgrade', 'everything'], { env: { ...process.env, LISEK_ROOT_CONF: conf } });
 	assert.match(u.stdout.toString(), /bad option/);
 });
+
+test('roles: viewers change nothing, operators only safe things, the rest is for administrators', async () => {
+	const { requiredRole, canDo, roleBlock } = await import('../src/lib/roles.js');
+	const f = (/** @type {Record<string, string>} */ o) => (/** @type {string} */ n) => (o[n] != null ? [o[n]] : []);
+	assert.equal(requiredRole('/logout', 'default'), 'viewer');
+	assert.equal(requiredRole('/api/mode', ''), 'viewer');
+	assert.equal(requiredRole('/maszyna', 'act', f({ action: 'restart' })), 'operator');
+	assert.equal(requiredRole('/maszyna', 'act', f({ action: 'server-stop' })), 'admin');
+	assert.equal(requiredRole('/maszyna/serwer', 'backup'), 'operator');
+	assert.equal(requiredRole('/maszyna/serwer', 'restore'), 'admin');
+	assert.equal(requiredRole('/maszyna/serwer', 'save'), 'admin');
+	assert.equal(requiredRole('/maszyna/system', 'upgrade', f({ which: 'security' })), 'operator');
+	assert.equal(requiredRole('/maszyna/system', 'upgrade', f({ which: 'all' })), 'admin');
+	assert.equal(requiredRole('/maszyna/system', 'power', f({ what: 'reboot' })), 'admin');
+	assert.equal(requiredRole('/ustawienia', 'invite'), 'admin');
+	assert.equal(requiredRole('/ustawienia', 'password'), 'viewer');
+	assert.equal(requiredRole('/maszyna/dysk', 'clean', () => ['cargo-dev:lisek/target', 'journal']), 'admin');
+	assert.equal(requiredRole('/nowa-strona', 'cokolwiek'), 'admin', 'anything unknown needs an administrator');
+	assert.ok(canDo('admin', 'operator') && !canDo('operator', 'admin') && !canDo('viewer', 'operator'));
+	assert.ok(!canDo('nonsense', 'operator'));
+	assert.match(String(roleBlock('viewer', 'operator')), /Podgląd.*Operator/);
+});

@@ -10,6 +10,7 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { ago } from '#lib/format.js';
 	import { toast } from '#lib/toast.svelte.js';
+	import { ROLES } from '#lib/roles.js';
 
 	/** @type {{ data: any, children: import('svelte').Snippet }} */
 	let { data, children } = $props();
@@ -158,7 +159,7 @@
 				{#if data.mode === 'advanced'}{@render densitySwitch()}{/if}
 				<div class="me">
 					<span class="av" aria-hidden="true">{data.user.name.slice(0, 1).toUpperCase()}</span>
-					<span class="who"><b>{data.user.name}</b><span>Zalogowany</span></span>
+					<span class="who"><b>{data.user.name}</b><span>{ROLES[/** @type {keyof typeof ROLES} */ (data.user.role)]?.label ?? "Zalogowany"}</span></span>
 					<form method="POST" action="/logout"><button class="icon" aria-label="Wyloguj" title="Wyloguj"><Icon name="logout" size={16} /></button></form>
 				</div>
 				<div class="theme-row"><span class="xs mute">Motyw</span>{@render themeSwitch()}</div>

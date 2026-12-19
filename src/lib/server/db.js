@@ -42,6 +42,16 @@ CREATE TABLE IF NOT EXISTS repos (
   sort INTEGER NOT NULL DEFAULT 0,
   version_file TEXT
 );
+CREATE TABLE IF NOT EXISTS invites (
+  id INTEGER PRIMARY KEY,
+  code_hash TEXT NOT NULL UNIQUE, -- SHA-256 of the one-time code, never the code itself
+  role TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  used_by TEXT
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,
@@ -61,6 +71,8 @@ export function openDb(file) {
 	// Columns added after the first release: add them to older databases.
 	const cols = /** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
 	if (!cols.includes('github_id')) db.exec('ALTER TABLE users ADD COLUMN github_id INTEGER; ALTER TABLE users ADD COLUMN github_login TEXT;');
+	// Roles came later: accounts made before them were the owner's, so they stay administrators.
+	if (!cols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin';");
 	return db;
 }
 

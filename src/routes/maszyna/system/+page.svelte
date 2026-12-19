@@ -69,11 +69,11 @@
 			{/if}
 			{#if pk.length}
 				<div class="card flat tbl">
-					<table>
+					<table class="stack">
 						<thead><tr><th>Program</th><th>Rodzaj</th>{#if adv}<th>Teraz</th>{/if}<th>Nowa wersja</th></tr></thead>
 						<tbody>
 							{#each listed as p}
-								<tr><td class="mono">{p.name}</td><td>{#if p.security}<Status s="warn" text="bezpieczeństwo" />{:else if kernel(p.name)}<span class="small">jądro systemu</span>{:else}<span class="small mute">zwykła</span>{/if}</td>{#if adv}<td class="mono small">{p.from}</td>{/if}<td class="mono small">{p.to}</td></tr>
+								<tr><td data-l="Program" class="mono">{p.name}</td><td data-l="Rodzaj">{#if p.security}<Status s="warn" text="bezpieczeństwo" />{:else if kernel(p.name)}<span class="small">jądro systemu</span>{:else}<span class="small mute">zwykła</span>{/if}</td>{#if adv}<td data-l="Teraz" class="mono small">{p.from}</td>{/if}<td data-l="Nowa wersja" class="mono small">{p.to}</td></tr>
 							{/each}
 						</tbody>
 					</table>

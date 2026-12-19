@@ -2,6 +2,8 @@ import { redirect, error } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { app, hasUsers } from '#lib/server/app.js';
 import { SESSION_COOKIE, userForSession } from '#lib/server/auth.js';
+import { audit } from '#lib/server/db.js';
+import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
 
 const OPEN = ['/login', '/setup'];
 
@@ -21,6 +23,24 @@ export async function handle({ event, resolve }) {
 	if (!event.locals.user && !isOpen && !path.startsWith('/_app/')) {
 		if (path.startsWith('/api/')) error(401, 'Zaloguj się');
 		redirect(303, hasUsers(db) ? '/login' : '/setup');
+	}
+
+	// Roles: every change (form action or API write) is checked here, so no page can forget it.
+	const user = event.locals.user;
+	if (user && !isOpen && event.request.method !== 'GET' && event.request.method !== 'HEAD') {
+		const action = [...event.url.searchParams.keys()].find((k) => k.startsWith('/'))?.slice(1) ?? (path.startsWith('/api/') ? '' : 'default');
+		let form = /** @type {FormData|null} */ (null);
+		if (/form/.test(event.request.headers.get('content-type') ?? '')) form = await event.request.clone().formData().catch(() => null);
+		const need = requiredRole(event.route.id, action, (n) => (form?.getAll(n) ?? []).map(String));
+		const why = roleBlock(user.role, need);
+		if (why) {
+			audit(db, user.name, 'Odmowa: za niska rola', `${event.route.id ?? path}${action ? '?/' + action : ''}`, `${ROLES[user.role].label}, potrzeba: ${ROLES[need].label}`);
+			// An enhanced form gets an ordinary failed action, so the page shows the reason as a toast.
+			if (event.request.headers.get('x-sveltekit-action') === 'true') {
+				return new Response(JSON.stringify({ type: 'failure', status: 403, data: JSON.stringify([{ actError: 1, err: 1, error: 1 }, why]) }), { headers: { 'Content-Type': 'application/json' } });
+			}
+			error(403, why);
+		}
 	}
 
 	// Compact density is an advanced-mode setting.

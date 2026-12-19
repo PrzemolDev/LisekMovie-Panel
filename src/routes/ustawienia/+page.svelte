@@ -253,6 +253,60 @@
 	</div>
 </section>
 
+<section class="section" id="osoby">
+	<header><h2>Osoby i role</h2><Help text="Kto ma dostęp do panelu i co może zrobić. Każda osoba ma własne hasło i kod 2FA; nikt nie dzieli konta." /></header>
+	<p>Twoja rola: <b>{data.roles.find((/** @type {any} */ r) => r.k === data.user?.role)?.label}</b>.</p>
+	<ul class="roles">{#each data.roles as r}<li><b>{r.label}</b>: {r.text}</li>{/each}</ul>
+	{#if data.people}
+		{#if form?.peopleError}<p class="err" role="alert">{form.peopleError}</p>{/if}
+		<div class="card flat scroll tbl">
+			<table class="stack">
+				<thead><tr><th>Osoba</th><th>Rola</th><th>Od kiedy</th><th><span class="sr">Akcje</span></th></tr></thead>
+				<tbody>
+					{#each data.people.users as u}
+						<tr>
+							<td data-l="Osoba"><b>{u.name}</b>{#if u.id === data.user?.id}{' '}<span class="small mute">(ty)</span>{/if}{#if u.github_login}<div class="small mute">GitHub: {u.github_login}</div>{/if}</td>
+							<td data-l="Rola">{data.roles.find((/** @type {any} */ r) => r.k === u.role)?.label}</td>
+							<td data-l="Od kiedy">{ago(new Date(u.created_at).toISOString())}</td>
+							<td class="acts">
+								{#if u.id !== data.user?.id}
+									{#each data.roles.filter((/** @type {any} */ r) => r.k !== u.role) as r}
+										<Confirm action="?/setRole" small totp label="Zmień na: {r.label}" fields={{ id: String(u.id), role: r.k }} text="{u.name} dostanie rolę {r.label}. {r.text} Zmiana działa od razu." />
+									{/each}
+									<Confirm action="?/removeUser" small danger totp icon="trash" label="Usuń dostęp" fields={{ id: String(u.id) }} text="{u.name} zostanie wylogowany i nie zaloguje się już do panelu. Dziennik zdarzeń zostaje." />
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<form method="POST" action="?/invite" use:enhance={() => async ({ update }) => update({ reset: false })} class="invite">
+			<label for="inv-role">Zaproś osobę z rolą</label>
+			<select id="inv-role" name="role">{#each data.roles as r}<option value={r.k} selected={r.k === 'viewer'}>{r.label}</option>{/each}</select>
+			<button class="primary"><Icon name="plus" size={16} />Utwórz zaproszenie</button>
+		</form>
+		{#if form?.inviteCode}
+			<div class="card code">
+				<p>Zaproszenie dla roli <b>{form.inviteRole}</b>. Przekaż tej osobie kod (działa raz, przez 48 godzin):</p>
+				<p class="big mono">{form.inviteCode}</p>
+				<p class="small">Ta osoba otwiera panel, klika „Dołącz do panelu” pod logowaniem, wpisuje kod, ustawia swoje hasło i 2FA. Kod pokazujemy tylko teraz.</p>
+			</div>
+		{/if}
+		{#if data.people.invites.length}
+			<p class="small mute">Niewykorzystane zaproszenia:</p>
+			<ul class="inv">
+				{#each data.people.invites as i}
+					<li>{data.roles.find((/** @type {any} */ r) => r.k === i.role)?.label}, od {i.created_by}, wygasa {when(new Date(i.expires_at).toISOString())}
+						<form method="POST" action="?/revokeInvite" use:enhance><input type="hidden" name="id" value={i.id} /><button class="ghost small">Anuluj</button></form></li>
+				{/each}
+			</ul>
+		{/if}
+	{:else}
+		<p class="small mute">Osobami i rolami zarządza administrator panelu.</p>
+	{/if}
+</section>
+
 <section class="section">
 	<header><h2>Dziennik zdarzeń</h2><Help text="Kto i kiedy logował się do panelu albo coś w nim zmieniał. Służy do kontroli bezpieczeństwa." /></header>
 	<div class="card flat scroll tbl audit">
@@ -264,6 +318,17 @@
 </section>
 
 <style>
+	.roles { margin: 8px 0 14px; padding-left: 20px; color: var(--ink-2); }
+	.roles li { margin: 4px 0; }
+	.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+	.invite { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; }
+	.invite label { margin: 0; flex-basis: 100%; }
+	.invite select { width: auto; min-width: 180px; }
+	.code { margin-top: 12px; border-color: var(--gold); }
+	.code .big { font-size: 1.6rem; letter-spacing: 0.08em; margin: 8px 0; }
+	.inv { padding-left: 20px; }
+	.inv li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.nform { display: grid; gap: 6px; max-width: 640px; }
 	.nform fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; min-width: 0; }
 	.nform fieldset .chk { white-space: normal; align-items: flex-start; }

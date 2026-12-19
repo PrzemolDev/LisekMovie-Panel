@@ -3,6 +3,7 @@
 import { argon2id, argon2Verify } from 'hash-wasm';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as OTPAuth from 'otpauth';
+import { roleOf } from '../roles.js';
 
 export const SESSION_COOKIE = 'lmp_session';
 const SESSION_DAYS = 7;
@@ -71,6 +72,8 @@ export function newRecoveryCodes() {
 		return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
 	});
 }
+/** One-time invite codes are stored like recovery codes: only their hash. */
+export const hashInvite = (/** @type {string} */ code) => sha256('invite:' + code.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
 export const hashRecovery = (/** @type {string} */ code) => sha256(code.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
 
 // ---------- sessions ----------
@@ -88,10 +91,10 @@ export function createSession(db, userId) {
 export function userForSession(db, token) {
 	if (!token || token.length > 100) return null;
 	const row = /** @type {any} */ (
-		db.prepare('SELECT u.id, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?').get(sha256(token))
+		db.prepare('SELECT u.id, u.name, u.role, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?').get(sha256(token))
 	);
 	if (!row || row.expires_at < Date.now()) return null;
-	return { id: row.id, name: row.name };
+	return { id: row.id, name: row.name, role: roleOf(row.role) };
 }
 
 /** @param {import('node:sqlite').DatabaseSync} db @param {string|undefined} token */

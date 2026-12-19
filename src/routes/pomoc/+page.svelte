@@ -72,6 +72,31 @@
 		<p>Na dole strony „Maszyna” są zakładki z logiem serwera i logiem aktualizacji. Przewijają się na żywo. Możesz szukać słowa, pokazać tylko błędy albo pobrać log jako plik.</p>
 	</details>
 	<details class="card">
+		<summary>Kopia bazy danych i przywracanie</summary>
+		<ol>
+			<li>Wejdź w <b>Maszyna → Serwer</b>. W „Kopie bazy danych” widać, kiedy była ostatnia kopia. Aktualizacja serwera sama robi kopię przed każdą zmianą.</li>
+			<li><b>Zrób kopię teraz</b> zapisuje całą bazę (konta, biblioteki, postęp oglądania) w jednym pliku na maszynie. Serwer działa dalej.</li>
+			<li><b>Przywróć</b> cofa bazę do stanu z tej kopii. Wymaga kodu 2FA. Najpierw panel robi kopię obecnej bazy, więc da się to cofnąć. Na minutę lub dwie serwer jest wyłączony.</li>
+			<li>Jeśli przywracanie się nie uda, baza zostaje dokładnie taka, jak przed nim.</li>
+		</ol>
+	</details>
+	<details class="card">
+		<summary>Ustawienia serwera</summary>
+		<p>W <b>Maszyna → Serwer → Ustawienia serwera</b> zmienisz m.in. szczegółowość logów i strefę czasową. Kliknij <b>Pokaż, co się zmieni</b>, sprawdź listę zmian i zapisz. Serwer uruchomi się ponownie. <b>Cofnij ostatnią zmianę</b> przywraca poprzednie ustawienia. Hasła i klucze serwera nigdy nie trafiają do panelu.</p>
+	</details>
+	<details class="card">
+		<summary>Aktualizacje systemu i restart maszyny</summary>
+		<ol>
+			<li>W <b>Maszyna → System</b> widać aktualizacje programów systemowych. Te oznaczone „bezpieczeństwo” instaluj szybko: <b>Zainstaluj aktualizacje bezpieczeństwa</b>.</li>
+			<li>Gdy panel napisze, że po aktualizacjach trzeba uruchomić maszynę ponownie, użyj <b>Zaplanuj o godzinie…</b> i wybierz noc, np. 04:00. Do tego czasu możesz to anulować.</li>
+			<li><b>Wyłącz maszynę</b> wyłącza laptopa na dobre: włączyć go można tylko przyciskiem na laptopie.</li>
+		</ol>
+	</details>
+	<details class="card">
+		<summary>Osoby i role</summary>
+		<p>Każda osoba ma własne konto. Administrator zaprasza ją w <b>Ustawienia → Osoby i role</b>: wybiera rolę, a panel pokazuje jednorazowy kod. Ta osoba klika <b>Dołącz do panelu</b> pod logowaniem i wpisuje kod. <b>Podgląd</b> tylko patrzy, <b>Operator</b> może robić bezpieczne rzeczy (restart i aktualizacja serwera, kopia bazy, łatki bezpieczeństwa), <b>Administrator</b> może wszystko. Przyciski, których twoja rola nie może użyć, są szare z wyjaśnieniem.</p>
+	</details>
+	<details class="card">
 		<summary>Bezpieczeństwo: co panel może, a czego nie</summary>
 		<ul>
 			<li>Panel łączy się z maszyną kluczem, który pozwala uruchomić tylko agenta panelu. Nie da się nim wpisać dowolnej komendy.</li>

@@ -4,7 +4,20 @@ import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
 import { oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
-import { hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
+import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
+import { checkReauth } from '#lib/server/reauth.js';
+import { ROLES, roleOf } from '#lib/roles.js';
+import { randomInt } from 'node:crypto';
+
+/** A one-time invite code, easy to read aloud: 12 letters/digits without look-alikes, in groups of 4. */
+function inviteCode() {
+	const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+	const c = Array.from({ length: 12 }, () => A[randomInt(A.length)]).join('');
+	return c.replace(/(.{4})(?=.)/g, '$1-');
+}
+const INVITE_HOURS = 48;
+/** @param {any} db */
+const adminCount = (db) => /** @type {any} */ (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get()).n;
 
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
@@ -25,7 +38,14 @@ export function load({ locals, url }) {
 			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
 		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
-		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all()
+		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all(),
+		people: locals.user?.role === 'admin'
+			? {
+					users: db.prepare('SELECT id, name, role, created_at, github_login FROM users ORDER BY created_at').all(),
+					invites: db.prepare('SELECT id, role, created_by, created_at, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC').all(Date.now())
+				}
+			: null,
+		roles: Object.entries(ROLES).map(([k, v]) => ({ k, label: v.label, text: v.text }))
 	};
 }
 
@@ -33,6 +53,48 @@ export function load({ locals, url }) {
 const str = (f, k) => String(f.get(k) ?? '').trim();
 
 export const actions = {
+	invite: async ({ request, locals }) => {
+		const { db } = app();
+		const role = roleOf(str(await request.formData(), 'role'));
+		const code = inviteCode();
+		db.prepare('INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(hashInvite(code), role, locals.user?.name ?? '?', Date.now(), Date.now() + INVITE_HOURS * 3600e3);
+		audit(db, locals.user?.name ?? '?', 'Zaproszenie do panelu', ROLES[role].label, 'ok');
+		return { inviteCode: code, inviteRole: ROLES[role].label, inviteOk: 'Zaproszenie gotowe. Przekaż kod tej osobie.' };
+	},
+	revokeInvite: async ({ request, locals }) => {
+		const { db } = app();
+		const id = Number(str(await request.formData(), 'id'));
+		db.prepare('UPDATE invites SET expires_at = 0 WHERE id = ? AND used_at IS NULL').run(id);
+		audit(db, locals.user?.name ?? '?', 'Zaproszenie anulowane', String(id), 'ok');
+		return { peopleOk: 'Zaproszenie anulowane.' };
+	},
+	setRole: async ({ request, locals }) => {
+		const { db } = app();
+		const f = await request.formData();
+		const id = Number(str(f, 'id')), role = roleOf(str(f, 'role'));
+		const u = /** @type {any} */ (db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(id));
+		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
+		if (u.role === 'admin' && role !== 'admin' && adminCount(db) <= 1) return fail(409, { peopleError: 'To jedyny administrator. Najpierw nadaj tę rolę komuś innemu.' });
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { peopleError: bad });
+		db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
+		audit(db, locals.user?.name ?? '?', 'Zmiana roli', `${u.name}: ${ROLES[roleOf(u.role)].label} → ${ROLES[role].label}`, 'ok');
+		return { peopleOk: `${u.name}: teraz ${ROLES[role].label}.` };
+	},
+	removeUser: async ({ request, locals }) => {
+		const { db } = app();
+		const f = await request.formData();
+		const id = Number(str(f, 'id'));
+		const u = /** @type {any} */ (db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(id));
+		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
+		if (u.id === locals.user?.id) return fail(409, { peopleError: 'Nie możesz usunąć samego siebie.' });
+		if (u.role === 'admin' && adminCount(db) <= 1) return fail(409, { peopleError: 'To jedyny administrator.' });
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { peopleError: bad });
+		db.prepare('DELETE FROM users WHERE id = ?').run(id);
+		audit(db, locals.user?.name ?? '?', 'Usunięcie osoby z panelu', u.name, 'ok');
+		return { peopleOk: `${u.name} nie ma już dostępu do panelu.` };
+	},
 	addRepo: async ({ request, locals }) => {
 		const { db, collector } = app();
 		const f = await request.formData();

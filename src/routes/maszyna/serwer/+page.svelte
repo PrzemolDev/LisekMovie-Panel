@@ -81,15 +81,15 @@
 				{/if}
 				{#if data.backups.files.length}
 					<div class="card flat tbl">
-						<table>
+						<table class="stack">
 							<thead><tr><th>Kiedy</th><th>Rodzaj</th><th class="num">Rozmiar</th>{#if adv}<th>Wersja serwera</th>{/if}<th><span class="sr">Akcje</span></th></tr></thead>
 							<tbody>
 								{#each data.backups.files as b}
 									<tr>
-										<td>{fmt(b.at)}<div class="small mute">{ago(b.at)}</div></td>
-										<td>{KIND[b.kind]}</td>
-										<td class="num">{bytes(b.size)}</td>
-										{#if adv}<td class="mono small">{b.version}</td>{/if}
+										<td data-l="Kiedy">{fmt(b.at)}<div class="small mute">{ago(b.at)}</div></td>
+										<td data-l="Rodzaj">{KIND[b.kind]}</td>
+										<td data-l="Rozmiar" class="num">{bytes(b.size)}</td>
+										{#if adv}<td data-l="Wersja serwera" class="mono small">{b.version}</td>{/if}
 										<td class="r">
 											{#if data.actionsEnabled}
 												<Confirm action="?/restore" small icon="undo" danger totp label="Przywróć" fields={{ name: b.name }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
