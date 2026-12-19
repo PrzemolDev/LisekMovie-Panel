@@ -1,9 +1,11 @@
 <script>
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Spark from '#lib/components/Spark.svelte';
+	import LiveLog from '#lib/components/LiveLog.svelte';
 	import { ago, bytes, LEVEL_ICON } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
@@ -15,7 +17,49 @@
 	const last = $derived(data.history.at(-1));
 	const series = (/** @type {string} */ f) => data.history.map((/** @type {any} */ p) => ({ t: p.t, v: p[f] }));
 	let checking = $state(false);
-	let logBusy = $state(false);
+
+	// Live numbers once a second (one SSH connection, open only while this page is open).
+	/** @type {any} */
+	let lv = $state(null);
+	/** @type {string|null} */
+	let lvErr = $state(null);
+	/** @type {any[]} */
+	let minute = $state([]);
+	let tick = $state(Date.now());
+	const fresh = $derived(lv && tick - lv.at < 5000 ? lv : null);
+	onMount(() => {
+		if (!data.host.configured) return;
+		let es = /** @type {EventSource|null} */ (null);
+		const open = () => {
+			es = new EventSource('/api/host-live');
+			es.addEventListener('sample', (e) => {
+				// at = when it arrived here; the machine's own clock may differ from this computer's.
+				const j = { ...JSON.parse(/** @type {MessageEvent} */ (e).data), at: Date.now() };
+				lv = j;
+				lvErr = null;
+				minute = [...minute, j].filter((x) => x.at > j.at - 60000);
+			});
+			es.addEventListener('fail', (e) => {
+				const d = /** @type {MessageEvent} */ (e).data;
+				if (d) lvErr = JSON.parse(d);
+			});
+		};
+		open();
+		const t = setInterval(() => (tick = Date.now()), 1000);
+		return () => {
+			es?.close();
+			clearInterval(t);
+		};
+	});
+	const lvSeries = (/** @type {(x: any) => number|null} */ f) => minute.map((x) => ({ t: x.at, v: f(x) }));
+	const cpuNow = $derived(fresh?.cpu ?? s?.cpu);
+	const memNow = $derived(fresh?.mem?.total ? Math.round(((fresh.mem.total - fresh.mem.available) / fresh.mem.total) * 100) : r?.mem);
+	const memUsed = $derived(fresh?.mem ? fresh.mem.total - fresh.mem.available : s ? s.mem.total - s.mem.available : 0);
+	const tempNow = $derived(fresh?.temp ?? r?.temp);
+	const fanNow = $derived(fresh?.fan ?? s?.fans?.[0]);
+	const coresNow = $derived(fresh?.cores ?? s?.coreUse ?? []);
+	/** Which live log is open. @type {'server'|'update'|null} */
+	let logTab = $state(null);
 
 	/** @param {number|null|undefined} sec */
 	function uptime(sec) {
@@ -54,7 +98,7 @@
 			<p class="small mute">Szczegóły i jak to cofnąć: <code>docs/HOST-MONITOR.md</code>.</p>
 		</div>
 	{:else}
-		<Verdict v={{ level: r.level, title: r.items[0].title, text: r.items[0].text }} />
+		<Verdict v={{ level: r.level === 'ok' ? r.items[0].level : r.level, title: r.items[0].title, text: r.items[0].text }} />
 		{#if r.items.length > 1}
 			<ul class="items">
 				{#each r.items.slice(1) as it}<li class="lvl-{it.level}"><span aria-hidden="true">{LEVEL_ICON[it.level]}</span> <b>{it.title}.</b> <span class="small">{it.text}</span></li>{/each}
@@ -69,17 +113,20 @@
 
 {#if h.configured && s}
 	<section class="section">
-		<header><h2>Teraz</h2></header>
+		<header><h2>Teraz</h2>
+			{#if fresh}<span class="livebadge small"><span class="pulse"></span>na żywo, co sekundę</span>{:else if lvErr}<span class="small mute">{lvErr}</span>{:else}<span class="small mute">łączę na żywo…</span>{/if}
+		</header>
 		<div class="tiles">
-			<div class="card tile lvl-{lvl(s.cpu, data.limits.cpu, 101)}">
+			<div class="card tile lvl-{lvl(cpuNow, data.limits.cpu, 101)}">
 				<span class="k">Procesor <Help text="Jak bardzo procesor jest zajęty (średnio ze wszystkich rdzeni). Dużo przy transkodowaniu filmów i przy aktualizacji to normalne." /></span>
-				<b class="v">{Math.round(s.cpu)}%</b>
+				<b class="v">{Math.round(cpuNow)}%</b>
 				<span class="small mute">{s.cores} {s.cores === 1 ? 'rdzeń' : 'rdzenie'}{#if s.cpuMhz}{' '}· {mhz(s.cpuMhz)}{/if}{#if adv}{' '}· obciążenie {s.load.join(' / ')}{/if}</span>
+				<Spark mini points={lvSeries((x) => x.cpu)} max={100} label="Procesor" />
 			</div>
-			<div class="card tile lvl-{lvl(r.mem, data.limits.mem)}">
+			<div class="card tile lvl-{lvl(memNow, data.limits.mem)}">
 				<span class="k">Pamięć RAM <Help text="Ile pamięci zajmują programy. Gdy jest jej za mało, maszyna zaczyna używać dysku (plik wymiany) i bardzo zwalnia." /></span>
-				<b class="v">{r.mem}%</b>
-				<span class="small mute">{bytes(s.mem.total - s.mem.available)} z {bytes(s.mem.total)}{#if s.mem.swapTotal && (adv || r.swap > 10)}{' '}· wymiana {r.swap}%{/if}</span>
+				<b class="v">{memNow}%</b>
+				<span class="small mute">{bytes(memUsed)} z {bytes(s.mem.total)}{#if s.mem.swapTotal && (adv || r.swap > 10)}{' '}· wymiana {r.swap}%{/if}</span>
 			</div>
 			{#each r.disks as d}
 				<div class="card tile lvl-{lvl(d.pct, data.limits.disk)}">
@@ -89,21 +136,23 @@
 					<span class="bar" style="--p: {d.pct}%"></span>
 				</div>
 			{/each}
-			<div class="card tile lvl-{r.temp == null ? 'info' : lvl(r.temp, data.limits.temp, data.limits.tempBad)}">
+			<div class="card tile lvl-{tempNow == null ? 'info' : lvl(tempNow, data.limits.temp, data.limits.tempBad)}">
 				<span class="k">Temperatura <Help text="Temperatura procesora. Do ok. 80°C jest dobrze. Powyżej 90°C laptop zwalnia, żeby się nie przegrzać." /></span>
-				<b class="v">{r.temp == null ? '–' : `${Math.round(r.temp)}°C`}</b>
-				<span class="small mute">{r.temp == null ? 'maszyna nie podaje temperatury' : 'procesor'}{#if s.fans?.length}{' '}· wentylator {s.fans[0]} obr./min{/if}</span>
+				<b class="v">{tempNow == null ? '–' : `${Math.round(tempNow)}°C`}</b>
+				<span class="small mute">{tempNow == null ? 'maszyna nie podaje temperatury' : 'procesor'}{#if fanNow != null}{' '}· wentylator {fanNow} obr./min{/if}</span>
 			</div>
 			<div class="card tile lvl-ok">
 				<span class="k">Działa od <Help text="Ile czasu minęło od ostatniego włączenia maszyny." /></span>
 				<b class="v">{uptime(s.uptime)}</b>
 				<span class="small mute">{s.power?.batteries?.length ? (s.power.ac === false ? `na baterii ${s.power.batteries[0].percent}%` : `zasilacz, bateria ${s.power.batteries[0].percent}%`) : 'bez przerwy'}</span>
 			</div>
-			{#each s.gpus ?? [] as g}
+			{#each s.gpus ?? [] as g0, gi}
+				{@const g = gi === 0 && fresh && fresh.gpu != null ? { ...g0, busy: fresh.gpu, mhz: fresh.gpuMhz ?? g0.mhz } : g0}
 				<div class="card tile lvl-{g.busy == null ? 'info' : lvl(g.busy, 95, 101)}">
 					<span class="k">Grafika (GPU) <Help text="Karta graficzna. Serwer może jej używać do szybszego transkodowania filmów (sprzętowo, np. Intel Quick Sync). Procent to czas, przez który karta pracowała w ostatniej sekundzie." /></span>
 					<b class="v">{g.busy == null ? '–' : `${g.busy}%`}</b>
 					<span class="small mute">{gpuName(g)}{#if g.mhz}{' '}· {mhz(g.mhz)}{#if g.maxMhz}{' '}z {mhz(g.maxMhz)}{/if}{/if}{#if g.temp != null}{' '}· {g.temp}°C{/if}{#if g.vramTotal}{' '}· pamięć {bytes(g.vramUsed)} z {bytes(g.vramTotal)}{/if}</span>
+					{#if gi === 0}<Spark mini points={lvSeries((x) => x.gpu)} max={100} label="Grafika" />{/if}
 				</div>
 			{/each}
 			{#if s.system?.clients != null}
@@ -114,9 +163,10 @@
 				</div>
 			{/if}
 			<div class="card tile lvl-info">
-				<span class="k">Sieć <Help text="Ile danych maszyna teraz wysyła (np. filmy do aplikacji) i pobiera. Średnia z ostatniej minuty." /></span>
-				<b class="v">↑ {rate(last?.tx)}</b>
-				<span class="small mute">↓ {rate(last?.rx)}</span>
+				<span class="k">Sieć <Help text="Ile danych maszyna teraz wysyła (np. filmy do aplikacji) i pobiera. Na żywo: pomiar z ostatniej sekundy." /></span>
+				<b class="v">↑ {rate(fresh ? fresh.tx : last?.tx)}</b>
+				<span class="small mute">↓ {rate(fresh ? fresh.rx : last?.rx)}{#if fresh}{' '}· dysk: odczyt {rate(fresh.read)}, zapis {rate(fresh.write)}{/if}</span>
+				<Spark mini points={lvSeries((x) => x.tx)} label="Wysyłanie" />
 			</div>
 		</div>
 	</section>
@@ -139,22 +189,19 @@
 			{#if data.actionsEnabled}
 				<div class="acts">
 					{#each data.actions as a}
-						<Confirm action="?/act" label={a.label} text={a.confirm} fields={{ action: a.key }} danger disabled={(a.key === 'update' && s.update.state === 'running') || (a.key === 'restart' && !s.service.canRestart)} />
+						<Confirm action="?/act" label={a.label} text={a.confirm} fields={{ action: a.key }} onDone={(res) => res?.type === 'success' && (logTab = a.key === 'update' ? 'update' : 'server')} danger disabled={(a.key === 'update' && s.update.state === 'running') || (a.key === 'restart' && !s.service.canRestart)} />
 					{/each}
 				</div>
 				{#if !s.service.canRestart}<p class="small mute">Restart jest niedostępny: agent nie ma uprawnienia do restartu usługi. Jak to włączyć: docs/HOST-MONITOR.md, „Restart”.</p>{/if}
 			{:else}
 				<p class="small mute">Restart i aktualizacja są wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.</p>
 			{/if}
-			<div class="acts">
-				{#each [['logs', 'Dziennik serwera'], ['update-log', 'Dziennik aktualizacji']] as [which, label]}
-					<form method="POST" action="?/log" use:enhance={() => { logBusy = true; return async ({ update }) => { await update({ reset: false, invalidateAll: false }); logBusy = false; }; }}>
-						<input type="hidden" name="which" value={which} /><button disabled={logBusy}>{label}</button>
-					</form>
+			<div class="acts tabs" role="tablist">
+				{#each [['server', 'Dziennik serwera na żywo'], ['update', 'Dziennik aktualizacji na żywo']] as [k, label]}
+					<button role="tab" aria-selected={logTab === k} class:on={logTab === k} onclick={() => (logTab = logTab === k ? null : /** @type {any} */ (k))}>{label}</button>
 				{/each}
 			</div>
-			{#if form?.logError}<p class="err">{form.logError}</p>{/if}
-			{#if form?.log}<pre class="log">{form.log.text || '(pusto)'}</pre>{/if}
+			{#key logTab}{#if logTab}<LiveLog which={logTab} />{/if}{/key}
 		</div>
 	</section>
 
@@ -187,8 +234,8 @@
 				<p><b>{s.cpuModel}</b></p>
 				<p>{s.cores} rdzenie{#if s.cpuMhz}{' '}· teraz {mhz(s.cpuMhz)}{/if}{#if s.cpuMaxMhz}{' '}· maks. {mhz(s.cpuMaxMhz)}{/if}{#if s.governor && adv}{' '}· tryb {s.governor}{/if}</p>
 				<p>Obciążenie (1 / 5 / 15 min): {s.load.join(' / ')}</p>
-				{#if s.coreUse?.length}
-					<div class="cores">{#each s.coreUse as c, i}<div class="core" title="Rdzeń {i + 1}: {c}%"><span class="bar" style="--p: {c}%"></span><span class="mute">{i + 1}: {c}%</span></div>{/each}</div>
+				{#if coresNow.length}
+					<div class="cores">{#each coresNow as c, i}<div class="core" title="Rdzeń {i + 1}: {c}%"><span class="bar" style="--p: {c}%"></span><span class="mute">{i + 1}: {c}%</span></div>{/each}</div>
 				{/if}
 				{#if s.temps?.length}<p>Czujniki: {s.temps.map((/** @type {any} */ t) => `${t.label || t.chip} ${Math.round(t.c)}°C`).join(' · ')}</p>{/if}
 				{#if s.fans?.length}<p>Wentylator: {s.fans.join(', ')} obr./min</p>{/if}
@@ -262,9 +309,14 @@
 	.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
 	.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 10px; }
 	.okmsg { color: var(--ok); }
+	.tabs button.on { border-color: var(--gold); color: var(--gold2); }
 	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 	h3 { margin: 0; font-size: 15px; }
 	.info p { margin: 4px 0; }
+	.livebadge { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+	.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: 0.3; } }
+	@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 	.info h3 { margin-bottom: 6px; display: flex; gap: 4px; align-items: center; }
 	.cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin: 6px 0; }
 	.core .bar { margin: 0 0 2px; --c: var(--gold); }

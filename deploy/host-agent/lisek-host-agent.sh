@@ -9,12 +9,14 @@
 #   update-log  last lines of the last update run (read-only)
 #   restart     restart the LisekMovie service
 #   update      start the update script in the background (pulls and rebuilds the server)
+#   live        one line of JSON a second (CPU, RAM, GPU, network, disks), read-only
+#   follow-logs, follow-update   the same logs, live, line by line (read-only)
 #   version     agent version
 # Anything else is refused. Optional settings: ~/.lisek-panel/agent.conf (see below).
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=2
+AGENT_VERSION=3
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -390,12 +392,95 @@ logs() {
 	printf '{"ok":true,"text":%s}\n' "$(js "$out")"
 }
 
+# One SSH connection, one line of JSON a second, until the panel closes it (or 1 hour passes).
+live() {
+	local disks="" b g rc6f="" frq="" temps="" fan="" f
+	for b in "$SYS"/block/*; do b=${b##*/}; case "$b" in loop*|ram*|zram*|dm-*|sr*) continue ;; esac; disks="$disks $b"; done
+	for g in $(gpu_cards); do
+		[ -r "$g/power/rc6_residency_ms" ] && rc6f="$g/power/rc6_residency_ms"
+		[ -z "$rc6f" ] && [ -r "$g/gt/gt0/rc6_residency_ms" ] && rc6f="$g/gt/gt0/rc6_residency_ms"
+		[ -r "$g/device/gpu_busy_percent" ] && rc6f="busy:$g/device/gpu_busy_percent"
+		for f in "$g/gt_act_freq_mhz" "$g/gt_cur_freq_mhz"; do [ -r "$f" ] && { frq="$f"; break; }; done
+		break
+	done
+	for b in "$SYS"/class/hwmon/hwmon*; do
+		case "$(cat "$b/name" 2>/dev/null)" in coretemp|k10temp|zenpower|cpu_thermal) for f in "$b"/temp*_input; do [ -r "$f" ] && temps="$temps $f"; done ;; esac
+		for f in "$b"/fan*_input; do [ -r "$f" ] && [ -z "$fan" ] && fan="$f"; done
+	done
+	awk -v disks="$disks" -v rc6f="$rc6f" -v frq="$frq" -v temps="$temps" -v fan="$fan" -v max=3600 '
+	function rd(f,   v) { v = ""; if (f != "" && (getline v < f) > 0) {} close(f); return v }
+	function now(   c, t) { c = "date +%s%3N"; c | getline t; close(c); return t + 0 }
+	BEGIN {
+		nd = split(disks, D, " "); nt = split(temps, T, " ")
+		busyFile = (rc6f ~ /^busy:/) ? substr(rc6f, 6) : ""
+		for (it = 0; it <= max; it++) {
+			ms = now()
+			nc = 0
+			while ((getline l < "/proc/stat") > 0) {
+				split(l, a, " ")
+				if (a[1] ~ /^cpu[0-9]*$/) { tot = 0; for (i = 2; i <= 11 && (i in a); i++) tot += a[i]; ct[a[1]] = tot; ci[a[1]] = a[5] + a[6]; if (a[1] != "cpu") cn[++nc] = a[1] }
+			}
+			close("/proc/stat")
+			while ((getline l < "/proc/meminfo") > 0) { split(l, a, " "); if (a[1] == "MemTotal:") mt = a[2] * 1024; if (a[1] == "MemAvailable:") ma = a[2] * 1024 }
+			close("/proc/meminfo")
+			rx = 0; tx = 0
+			while ((getline l < "/proc/net/dev") > 0) { gsub(/:/, " ", l); split(l, a, " "); if (a[1] != "lo" && a[1] !~ /^wg/ && a[2] ~ /^[0-9]+$/) { rx += a[2]; tx += a[10] } }
+			close("/proc/net/dev")
+			dr = 0; dw = 0
+			while ((getline l < "/proc/diskstats") > 0) { split(l, a, " "); for (i = 1; i <= nd; i++) if (a[3] == D[i]) { dr += a[6]; dw += a[10] } }
+			close("/proc/diskstats")
+			rc = (rc6f != "" && busyFile == "") ? rd(rc6f) + 0 : -1
+			tmax = ""; for (i = 1; i <= nt; i++) { v = rd(T[i]); if (v != "" && (tmax == "" || v + 0 > tmax)) tmax = v + 0 }
+			if (it > 0) {
+				dt = (ms - pms) / 1000; if (dt <= 0) dt = 1
+				line = sprintf("{\"t\":%d,\"cpu\":%.1f,\"cores\":[", ms, pct("cpu"))
+				for (i = 1; i <= nc; i++) line = line (i > 1 ? "," : "") sprintf("%.0f", pct(cn[i]))
+				line = line sprintf("],\"mem\":{\"total\":%d,\"available\":%d}", mt, ma)
+				line = line sprintf(",\"rx\":%d,\"tx\":%d,\"read\":%d,\"write\":%d", (rx - prx) / dt, (tx - ptx) / dt, (dr - pdr) * 512 / dt, (dw - pdw) * 512 / dt)
+				g = "null"
+				if (busyFile != "") g = rd(busyFile) + 0
+				else if (rc >= 0) { g = 100 - (rc - prc) * 100 / (ms - pms); if (g < 0) g = 0; if (g > 100) g = 100; g = sprintf("%.0f", g) }
+				line = line ",\"gpu\":" g ",\"gpuMhz\":" (frq != "" ? rd(frq) + 0 : "null")
+				line = line ",\"temp\":" (tmax != "" ? sprintf("%.1f", tmax / 1000) : "null") ",\"fan\":" (fan != "" ? rd(fan) + 0 : "null") "}"
+				print line
+				fflush()
+			}
+			for (k in ct) { pt[k] = ct[k]; pi[k] = ci[k] }
+			prx = rx; ptx = tx; pdr = dr; pdw = dw; prc = rc; pms = ms
+			system("sleep 1")
+		}
+	}
+	function pct(k,   a, b) { a = ct[k] - pt[k]; b = ci[k] - pi[k]; return a > 0 ? (a - b) * 100 / a : 0 }
+	'
+}
+
+# Follow a log live until the panel disconnects (sshd, our parent, goes away) or 1 hour passes.
+follow() {
+	"$@" &
+	local f=$!
+	local n=0
+	while kill -0 "$PPID" 2>/dev/null && kill -0 "$f" 2>/dev/null && [ $n -lt 1800 ]; do sleep 2; n=$((n + 1)); done
+	kill "$f" 2>/dev/null
+}
+follow_logs() {
+	find_service
+	SCOPE=$(unit_scope)
+	if [ "$SCOPE" = user ]; then follow journalctl --user -u "$SERVICE" -f -n 60 --no-pager -o short-iso
+	elif [ "$SCOPE" = system ]; then follow journalctl -u "$SERVICE" -f -n 60 --no-pager -o short-iso
+	elif [ -n "${LOG_FILE:-}" ]; then follow tail -n 60 -F "$LOG_FILE"
+	else echo "No systemd unit for the server. Set LOG_FILE in $DIR/agent.conf to follow a log file."
+	fi
+}
+
 case "${SSH_ORIGINAL_COMMAND:-${1:-status}}" in
 	status) status ;;
 	restart) restart ;;
 	update) update ;;
 	logs) logs ;;
 	update-log) printf '{"ok":true,"text":%s}\n' "$(js "$(tail -n 80 "$UPDATE_LOG" 2>/dev/null)")" ;;
+	live) live ;;
+	follow-logs) follow_logs ;;
+	follow-update) touch "$UPDATE_LOG"; follow tail -n 200 -F "$UPDATE_LOG" ;;
 	version) printf '{"agent":%s}\n' "$AGENT_VERSION" ;;
 	*) reply false "unknown command"; exit 2 ;;
 esac

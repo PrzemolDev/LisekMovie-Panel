@@ -8,6 +8,18 @@ BIOS, top programs by CPU and RAM, clients connected to the server port, failed 
 system updates and "reboot required", whether the server process is running, its code version and the last update. It keeps 24 hours of history (5-minute averages) and can restart the
 server or run its update script, each with a confirmation and an audit-log entry.
 
+## Live view
+
+While the page is open, the tiles (CPU, cores, RAM, GPU, temperature, fan, network, disk activity) update
+every second, with a one-minute mini chart. The service log and the update log can be followed live; they
+open by themselves after "Zaktualizuj serwer" or "Uruchom serwer ponownie". Each live view is one SSH
+connection running the agent's `live`, `follow-logs` or `follow-update`. The panel opens it only while a page
+watches and closes it 15 seconds after the last one leaves; the agent stops when the connection ends (or
+after an hour). The 24 h charts still use one sample a minute.
+
+Reading the system service's log needs the machine user in the `adm` or `systemd-journal` group
+(Ubuntu's first user usually is). If the log stays empty: `sudo usermod -aG systemd-journal lemon`.
+
 ## How it connects
 
 - **SSH with a key that can run only one script.** `npm run host-setup` makes a key for the panel
@@ -16,7 +28,7 @@ server or run its update script, each with a confirmation and an audit-log entry
   no shell, no port forwarding, no other commands.
 - **The agent** (`deploy/host-agent/lisek-host-agent.sh`, copied to `~/.lisek-panel/agent.sh`) is a
   plain bash script. It reads `/proc`, `/sys`, `df`, `systemctl` and `git log`, and accepts only these
-  words: `status`, `logs`, `update-log`, `restart`, `update`, `version`.
+  words: `status`, `live`, `logs`, `follow-logs`, `update-log`, `follow-update`, `restart`, `update`, `version`.
 - **No new open port and no daemon** on the machine. The panel connects through the same SSH and
   WireGuard you already use, once a minute.
 - **No password is stored.** You type the machine's password only into ssh's own prompt during

@@ -110,3 +110,35 @@ test('agent script: Intel GPU busy from RC6, battery health, laptop model', { sk
 		rmSync(F, { recursive: true, force: true });
 	}
 });
+
+test('stream: one ssh while watched, lines to every viewer, stops after the last one leaves', async () => {
+	const { EventEmitter } = await import('node:events');
+	const { PassThrough } = await import('node:stream');
+	const { createStream } = await import('../src/lib/server/host.js');
+	/** @type {any[]} */
+	const spawned = [];
+	const spawnImpl = /** @type {any} */ ((/** @type {string} */ cmd, /** @type {string[]} */ args) => {
+		const p = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), killed: false, args, kill() { this.killed = true; this.emit('close', 0); } });
+		spawned.push(p);
+		return p;
+	});
+	const c = { ...hostConfig('/x', { LISEK_HOST_SSH: 'a@b' }), key: import.meta.filename };
+	const s = createStream(c, 'follow-update', { keep: 10, spawnImpl, graceMs: 20, log: () => {} });
+	/** @type {string[]} */
+	const a = [];
+	/** @type {string[]} */
+	const b = [];
+	const ua = s.subscribe((e) => e.type === 'line' && a.push(e.data));
+	spawned[0].stdout.write('one\r\ntwo\n');
+	const ub = s.subscribe((e) => e.type === 'line' && b.push(e.data));
+	spawned[0].stdout.write('three\n');
+	assert.equal(spawned.length, 1);
+	assert.equal(spawned[0].args.at(-1), 'follow-update');
+	assert.deepEqual(a, ['one', 'two', 'three']);
+	assert.deepEqual(b, ['one', 'two', 'three'], 'a late viewer gets the recent lines first');
+	ua();
+	ub();
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(spawned[0].killed, true);
+	assert.equal(s.running(), false);
+});

@@ -10,8 +10,8 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 2;
-export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version'];
+export const AGENT_VERSION = 3;
+export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update'];
 
 /** Limits for warnings. */
 export const LIMITS = { cpu: 90, mem: 90, disk: 90, temp: 85, tempBad: 95 };
@@ -232,11 +232,21 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		if (ev.length) notify(ev);
 		if (++saveCount % 5 === 0) setSetting(db, 'host_history', history);
 		for (const f of subs) f(st);
+		// While an update runs, look more often so the page shows its end soon after it happens.
+		if (st.ok && st.status?.update?.state === 'running') setTimeout(() => check().catch(() => {}), 10000).unref?.();
 		return st;
 	}
 
+	const live = createStream(cfg, 'live', { json: true, log });
+	const logs = {
+		server: createStream(cfg, 'follow-logs', { keep: 400, log }),
+		update: createStream(cfg, 'follow-update', { keep: 400, log })
+	};
+
 	return {
 		config: cfg,
+		live,
+		logs,
 		start() {
 			if (!cfg.configured) return;
 			check();
@@ -264,6 +274,108 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			setTimeout(() => check().catch(() => {}), action === 'restart' ? 3000 : 1500).unref?.();
 			return r;
 		}
+	};
+}
+
+/**
+ * A long SSH connection that streams lines (live numbers once a second, or a log being followed),
+ * open only while someone watches. It closes 15 s after the last viewer leaves and reconnects if it drops.
+ * @param {ReturnType<typeof hostConfig>} c
+ * @param {string} verb
+ * @param {{ json?: boolean, keep?: number, spawnImpl?: typeof spawn, log?: (m: string) => void, graceMs?: number, retryMs?: number }} [o]
+ */
+export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spawn, log = console.log, graceMs = 15000, retryMs = 5000 } = {}) {
+	/** @type {Set<(ev: {type: 'sample'|'line'|'error'|'reset', data: any}) => void>} */
+	const subs = new Set();
+	/** @type {import('node:child_process').ChildProcess|null} */
+	let child = null;
+	/** @type {NodeJS.Timeout|undefined} */
+	let stopTimer;
+	/** @type {NodeJS.Timeout|undefined} */
+	let retryTimer;
+	/** @type {any} */
+	let last = null;
+	let lastAt = 0;
+	/** Recent lines of a followed log, so a page that opens late sees them too. @type {string[]} */
+	let lines = [];
+	let error = /** @type {string|null} */ (null);
+
+	const emit = (/** @type {any} */ ev) => subs.forEach((f) => f(ev));
+
+	function start() {
+		if (child || !c.configured || !existsSync(c.key)) return;
+		let buf = '';
+		let err = '';
+		const p = spawnImpl('ssh', sshArgs(c, verb), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+		child = p;
+		lines = [];
+		emit({ type: 'reset', data: null });
+		p.stdout?.on('data', (d) => {
+			buf += d;
+			let i;
+			while ((i = buf.indexOf('\n')) >= 0) {
+				const line = buf.slice(0, i).replace(/\r$/, '');
+				buf = buf.slice(i + 1);
+				if (!json) {
+					lines.push(line);
+					if (lines.length > keep) lines = lines.slice(-keep);
+					emit({ type: 'line', data: line });
+					continue;
+				}
+				if (!line.trim()) continue;
+				try {
+					const j = JSON.parse(line);
+					if (j.ok === false) throw new Error(j.message);
+					last = j;
+					lastAt = Date.now();
+					error = null;
+					emit({ type: 'sample', data: j });
+				} catch (e) {
+					if (/unknown command/.test(/** @type {Error} */ (e).message)) err += 'unknown command';
+				}
+			}
+		});
+		p.stderr?.on('data', (d) => (err += d).length > 20000 && (err = err.slice(-20000)));
+		p.on('error', (e) => (err += /** @type {any} */ (e).code === 'ENOENT' ? 'ENOENT' : e.message));
+		p.on('close', (code) => {
+			if (child === p) child = null;
+			if (!subs.size) return;
+			error = /unknown command/.test(err) ? 'Agent na maszynie jest za stary na podgląd na żywo. Uruchom „npm run host-setup”.' : explainSsh(err, code);
+			emit({ type: 'error', data: error });
+			log(`host ${verb}: ${error}`);
+			clearTimeout(retryTimer);
+			retryTimer = setTimeout(start, retryMs);
+			retryTimer.unref?.();
+		});
+	}
+
+	function stop() {
+		clearTimeout(retryTimer);
+		const p = child;
+		child = null;
+		p?.kill();
+	}
+
+	return {
+		/** @param {(ev: {type: 'sample'|'line'|'error'|'reset', data: any}) => void} f */
+		subscribe(f) {
+			subs.add(f);
+			clearTimeout(stopTimer);
+			if (json && last && Date.now() - lastAt < 3000) f({ type: 'sample', data: last });
+			if (!json && child) for (const l of lines) f({ type: 'line', data: l });
+			if (error && !child) f({ type: 'error', data: error });
+			start();
+			return () => {
+				subs.delete(f);
+				if (!subs.size) {
+					clearTimeout(stopTimer);
+					stopTimer = setTimeout(stop, graceMs);
+					stopTimer.unref?.();
+				}
+			};
+		},
+		running: () => !!child,
+		viewers: () => subs.size
 	};
 }
 

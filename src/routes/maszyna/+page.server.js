@@ -53,20 +53,11 @@ export const actions = {
 				return fail(409, { actError: explainAgent(r.message) });
 			}
 			audit(db, who, HOST_ACTIONS[key].label, target, 'ok');
-			return { actOk: key === 'update' ? 'Aktualizacja ruszyła. Postęp widać w „Dzienniku aktualizacji”.' : 'Serwer uruchomiony ponownie.' };
+			return { actOk: key === 'update' ? 'Aktualizacja ruszyła. Postęp widać niżej, w dzienniku aktualizacji na żywo.' : 'Serwer uruchomiony ponownie.' };
 		} catch (e) {
 			const m = /** @type {Error} */ (e).message;
 			audit(db, who, HOST_ACTIONS[key].label, target, 'błąd: ' + m);
 			return fail(502, { actError: m });
-		}
-	},
-	log: async ({ request }) => {
-		const { host } = app();
-		const which = String((await request.formData()).get('which') ?? '') === 'update-log' ? 'update-log' : 'logs';
-		try {
-			return { log: { which, text: await host.text(which) } };
-		} catch (e) {
-			return fail(502, { logError: /** @type {Error} */ (e).message });
 		}
 	}
 };

@@ -1,9 +1,9 @@
 <!-- One series over time (last 24 h), with a hover line that shows the value and the time. -->
 <script>
-	/** @type {{ points: {t: number, v: number|null}[], max?: number, unit?: string, label: string, fmt?: (v: number) => string, limit?: number }} */
-	let { points, max, unit = '', label, fmt = (v) => `${Math.round(v)}${unit}`, limit } = $props();
+	/** @type {{ points: {t: number, v: number|null}[], max?: number, unit?: string, label: string, fmt?: (v: number) => string, limit?: number, mini?: boolean }} */
+	let { points, max, unit = '', label, fmt = (v) => `${Math.round(v)}${unit}`, limit, mini = false } = $props();
 	const W = 300;
-	const H = 64;
+	const H = $derived(mini ? 26 : 64);
 	const vals = $derived(points.filter((p) => p.v != null));
 	const top = $derived(max ?? Math.max(1, ...vals.map((p) => /** @type {number} */ (p.v))) * 1.1);
 	const t0 = $derived(points[0]?.t ?? 0);
@@ -16,7 +16,7 @@
 		let pen = false;
 		let prev = 0;
 		for (const p of points) {
-			if (p.v == null || (pen && p.t - prev > 5 * 60000)) pen = false;
+			if (p.v == null || (pen && p.t - prev > (mini ? 5000 : 5 * 60000))) pen = false;
 			if (p.v == null) continue;
 			d += `${pen ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`;
 			pen = true;
@@ -36,8 +36,10 @@
 	const hm = (/** @type {number} */ t) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
 </script>
 
-<div class="spark">
-	{#if vals.length < 2}
+<div class="spark" class:mini>
+	{#if mini}
+		{#if vals.length >= 2}<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: ostatnia minuta"><path d={path} /></svg>{/if}
+	{:else if vals.length < 2}
 		<p class="small mute empty">Wykres pojawi się po kilku minutach.</p>
 	{:else}
 		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: ostatnie 24 godziny" onpointermove={move} onpointerleave={() => (hover = null)}>
@@ -53,6 +55,8 @@
 
 <style>
 	.spark { margin-top: 6px; }
+	.mini { margin-top: 4px; height: 26px; }
+	.mini svg { height: 26px; cursor: default; }
 	svg { width: 100%; height: 64px; display: block; touch-action: none; cursor: crosshair; }
 	path { fill: none; stroke: var(--gold); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 	.lim { stroke: var(--line); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
