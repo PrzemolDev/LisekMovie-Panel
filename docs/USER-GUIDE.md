@@ -4,7 +4,7 @@ This guide is for someone who does not write code. The first setup takes about 1
 
 On your own computer the panel is **only for you**: it opens at `http://localhost:3000` and other devices on the network cannot reach it. To run it on a server, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
 
-The panel itself is in Polish. Names of buttons and pages below are given in Polish with the English meaning in brackets where it helps.
+The panel is in Polish or English: it follows your system language, and you can switch it in **Ustawienia → Wygląd → Język** (Settings → Appearance → Language). Names of buttons and pages below are given in Polish with the English name in brackets where it helps.
 
 ## Contents
 

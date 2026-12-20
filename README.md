@@ -15,7 +15,7 @@
   <img alt="SvelteKit" src="https://img.shields.io/badge/SvelteKit-Svelte%205-ff3e00?logo=svelte&logoColor=white" />
   <img alt="SQLite" src="https://img.shields.io/badge/storage-SQLite-555" />
   <img alt="Login" src="https://img.shields.io/badge/login-password%20%2B%202FA-bda24d" />
-  <img alt="UI language" src="https://img.shields.io/badge/UI-Polish-555" />
+  <img alt="UI language" src="https://img.shields.io/badge/UI-Polish%20%C2%B7%20English-555" />
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 ---
 
-One page that shows whether every LisekMovie app is OK, what every GitHub Actions run did, which version each app is on, and what needs attention. It is written for someone who does not code: the interface is in plain Polish, every status has a verdict (✅ / ⚠️ / ❌), a "what next" hint and a **?** tooltip, and a glossary with LisekMovie examples is built in.
+One page that shows whether every LisekMovie app is OK, what every GitHub Actions run did, which version each app is on, and what needs attention. It is written for someone who does not code: the interface is in plain Polish or English (it follows the system language), every status has a verdict (✅ / ⚠️ / ❌), a "what next" hint and a **?** tooltip, and a glossary with LisekMovie examples is built in.
 
 ## Features
 
