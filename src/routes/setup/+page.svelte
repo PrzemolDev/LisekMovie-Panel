@@ -50,7 +50,7 @@
 
 <style>
 	.sub { color: var(--ink-2); margin: 6px 0 0; }
-	.qr { background: #fff; padding: 10px; border-radius: 12px; width: 220px; margin: 10px auto; }
+	.qr { background: #fff; padding: 10px; border-radius: var(--radius); width: 220px; margin: 10px auto; }
 	.qr :global(svg) { display: block; width: 200px; height: 200px; }
 	ol { padding-left: 22px; }
 </style>

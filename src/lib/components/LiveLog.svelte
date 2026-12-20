@@ -107,7 +107,7 @@
 	.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1s ease-in-out infinite; }
 	@keyframes pulse { 50% { opacity: 0.3; } }
 	.box { position: relative; }
-	pre { height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 0; font: 12.5px/1.6 var(--mono); margin: 8px 0 0; }
+	pre { height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 0; font: 12.5px/1.6 var(--mono); margin: 8px 0 0; }
 	.ln { display: block; padding: 0 12px; white-space: pre-wrap; word-break: break-word; border-left: 3px solid transparent; }
 	.ln.bad { color: var(--bad-ink); border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, transparent); }
 	.ln.warn { color: var(--warn-ink); border-left-color: var(--warn); }

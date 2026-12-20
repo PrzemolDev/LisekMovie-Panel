@@ -91,7 +91,7 @@
 <style>
 	.status { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; display: grid; gap: 18px; }
 	.brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.25rem; }
-	.now { display: flex; gap: 18px; align-items: center; padding: 22px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+	.now { display: flex; gap: 18px; align-items: center; padding: 22px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); }
 	.now h1 { margin: 0 0 4px; font-size: 1.7rem; }
 	.now p { margin: 0; color: var(--ink-2); }
 	.dot { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; flex: none; }
@@ -99,10 +99,10 @@
 	.now.bad .dot { background: var(--bad-soft); color: var(--bad-ink); }
 	.now.none .dot { background: var(--surface-2); color: var(--ink-3); }
 	.now.bad { border-color: var(--bad); }
-	.note { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); }
+	.note { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 14px 16px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn-ink); }
 	h2 { margin: 0 0 12px; font-size: 1.05rem; }
 	.pcts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
-	.pcts div { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+	.pcts div { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
 	.pcts dt { font-size: var(--t-xs); color: var(--ink-3); }
 	.pcts dd { margin: 2px 0 0; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 	.bars { display: grid; grid-template-columns: repeat(90, minmax(0, 1fr)); gap: 2px; height: 38px; }

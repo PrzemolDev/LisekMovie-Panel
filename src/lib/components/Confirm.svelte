@@ -78,7 +78,7 @@
 	dialog[open] { animation: rise 0.2s var(--ease); }
 	h2 { font-size: var(--t-lg); margin-bottom: 8px; }
 	p { margin: 6px 0; color: var(--ink-2); }
-	.warnline { display: flex; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); }
+	.warnline { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
 	.warnline :global(.ico) { color: var(--warn-ink); margin-top: 2px; }
 	.audit { display: flex; gap: 6px; align-items: center; font-size: var(--t-xs); color: var(--ink-3); }
 	label { margin-top: 12px; max-width: 260px; }

@@ -206,7 +206,7 @@
 	.notice, .warnline { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 	.warnline { color: var(--warn-ink); }
 	.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
-	.btn { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); }
+	.btn { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 14px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink); border: 1px solid var(--line); }
 	.tbl { margin-top: 12px; overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; }
 	th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -219,7 +219,7 @@
 	.field { display: grid; gap: 4px; max-width: 560px; }
 	.field p { margin: 0; }
 	.field label { font-weight: 600; }
-	.diff { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--gold); border-radius: 12px; background: var(--gold-soft); }
+	.diff { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--gold); border-radius: var(--radius); background: var(--gold-soft); }
 	.diff ul { margin: 6px 0 12px; padding-left: 20px; }
-	.log { max-height: 240px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+	.log { max-height: 240px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; }
 </style>

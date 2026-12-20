@@ -118,7 +118,7 @@
 	.legend { display: flex; gap: 14px; font-size: var(--t-xs); color: var(--ink-2); }
 	.legend span, .tip span { display: inline-flex; align-items: center; gap: 6px; }
 	i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-	.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--bg-bar); border: 1px solid var(--line); }
+	.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-sm); background: var(--bg-bar); border: 1px solid var(--line); }
 	.seg button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font-size: var(--t-xs); }
 	.seg button.on { background: var(--gold); color: var(--on-gold); }
 	svg { width: 100%; height: auto; display: block; overflow: visible; }
@@ -127,7 +127,7 @@
 	.hit { cursor: pointer; outline: none; }
 	.hit:focus-visible, .hit.sel { fill: color-mix(in srgb, var(--gold) 8%, transparent); }
 	.hit:focus-visible { stroke: var(--gold); stroke-width: 1.5; }
-	.tip { position: absolute; top: 56px; transform: translateX(-50%); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px;
+	.tip { position: absolute; top: 56px; transform: translateX(-50%); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 8px 12px;
 		font-size: var(--t-xs); display: grid; gap: 3px; pointer-events: none; white-space: nowrap; z-index: 5; box-shadow: var(--shadow-pop); }
 	.axisnote { margin: 6px 0 0; font-size: var(--t-xs); color: var(--ink-3); }
 	details summary { cursor: pointer; color: var(--gold-ink); margin-top: 6px; }

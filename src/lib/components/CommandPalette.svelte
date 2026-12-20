@@ -63,7 +63,7 @@
 	kbd { font: 600 11px var(--font); border: 1px solid var(--line-strong); border-radius: 5px; padding: 2px 6px; color: var(--ink-3); }
 	ul { list-style: none; margin: 0; padding: 6px; max-height: 60vh; overflow: auto; }
 	.g { font-size: var(--t-xs); color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 10px 4px; }
-	li button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; cursor: pointer; color: var(--ink-2); }
+	li button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ink-2); }
 	li.on button { background: var(--gold-soft); color: var(--ink); }
 	.l { font-weight: 600; color: var(--ink); }
 	.h { margin-left: auto; font-size: var(--t-xs); color: var(--ink-3); }

@@ -147,7 +147,7 @@
 	.plat { margin: 18px 0 8px; font-size: 16px; }
 	.job { margin-bottom: 10px; border-left: 3px solid var(--c); }
 	.job summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; }
-	.why { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--bad) 8%, transparent); }
+	.why { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, transparent); }
 	.why p { margin: 2px 0; }
 	.notes { margin-top: 10px; display: grid; gap: 8px; }
 	.note { border-left: 3px solid var(--c); padding: 4px 10px; }

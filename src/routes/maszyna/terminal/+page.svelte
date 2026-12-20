@@ -49,7 +49,7 @@
 		(async () => {
 			const { Terminal } = await import('@xterm/xterm');
 			if (!alive) return;
-			term = new Terminal({ cols, rows, fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace', fontSize: 14, cursorBlink: true, scrollback: 5000, theme: { background: '#0d0b08', foreground: '#ece6da', cursor: '#f5b82e', selectionBackground: '#f5b82e55' } });
+			term = new Terminal({ cols, rows, fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace', fontSize: 14, cursorBlink: true, scrollback: 5000, theme: { background: '#0a0a0a', foreground: '#e5e5e5', cursor: '#bda24d', selectionBackground: '#bda24d55' } });
 			term.open(/** @type {HTMLElement} */ (screen));
 			term.onData((d) => send(d));
 			es = new EventSource(`/maszyna/terminal/io?id=${id}`);
@@ -316,7 +316,7 @@
 	.top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 	.top .grow { flex: 1; }
 	.top form { display: contents; }
-	.screen { background: #0d0b08; padding: 10px 12px; overflow-x: auto; min-height: 200px; }
+	.screen { background: var(--log-bg); padding: 10px 12px; overflow-x: auto; min-height: 200px; }
 	.cmd { position: relative; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
 	.line { display: flex; align-items: center; gap: 8px; }
 	.pr { color: var(--gold); font-weight: 700; }
@@ -324,7 +324,7 @@
 	.field input { width: 100%; background: transparent; position: relative; z-index: 1; }
 	.gh { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--pad-x, 12px); color: var(--ink-3); opacity: 0.7; pointer-events: none; white-space: pre; overflow: hidden; border: 1px solid transparent; }
 	.gh .hide { visibility: hidden; }
-	.hints { position: absolute; left: 14px; right: 14px; bottom: calc(100% - 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface-2, #1b1712); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #0008; z-index: 5; max-height: 300px; overflow: auto; }
+	.hints { position: absolute; left: 14px; right: 14px; bottom: calc(100% - 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface-2, #1b1712); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 30px #0008; z-index: 5; max-height: 300px; overflow: auto; }
 	.hints button { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; color: inherit; font-weight: 400; min-height: 0; }
 	.hints li.on button { background: color-mix(in srgb, var(--gold) 18%, transparent); }
 	.hints .w { color: var(--gold); font-weight: 700; }

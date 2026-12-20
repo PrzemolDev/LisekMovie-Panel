@@ -61,7 +61,7 @@
 	}
 	.tip {
 		position: fixed; left: 0; top: 0; z-index: 1000; visibility: hidden; pointer-events: none;
-		width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px; background: var(--surface-3); color: var(--ink);
+		width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink);
 		border: 1px solid var(--line-strong); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
 		box-shadow: var(--shadow-pop);
 	}

@@ -90,7 +90,7 @@
 	.notice { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 	.srv { display: flex; gap: 6px; align-items: center; color: var(--warn-ink); }
 	.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 10px; }
-	.log { max-height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
+	.log { max-height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
 	.log.short { max-height: 160px; }
 	.ln { display: block; color: var(--bad-ink); }
 </style>

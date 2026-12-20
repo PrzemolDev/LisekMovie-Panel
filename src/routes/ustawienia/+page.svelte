@@ -330,7 +330,7 @@
 	.inv li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.nform { display: grid; gap: 6px; max-width: 640px; }
-	.nform fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; min-width: 0; }
+	.nform fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; margin: 8px 0 0; display: grid; gap: 4px; min-width: 0; }
 	.nform fieldset .chk { white-space: normal; align-items: flex-start; }
 	.nform fieldset .chk input { margin-top: 3px; }
 	.nform legend { font-weight: 600; padding: 0 4px; }

@@ -20,14 +20,14 @@
 		display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; padding: 14px 16px; border-radius: var(--radius-lg);
 		border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line)); background: var(--surface); box-shadow: var(--shadow);
 	}
-	.tile { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--cs); color: var(--ci); }
+	.tile { flex: none; width: 40px; height: 40px; border-radius: var(--radius-sm); display: grid; place-items: center; background: var(--cs); color: var(--ci); }
 	.body { flex: 1 1 320px; }
 	strong { display: block; font-size: var(--t-md); font-weight: 700; }
 	p { margin: 3px 0 0; color: var(--ink-2); }
 	.next { color: var(--ink); font-weight: 600; }
 	.side { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.hero { padding: 20px 24px; gap: 16px 18px; }
-	.hero .tile { width: 48px; height: 48px; border-radius: 12px; }
+	.hero .tile { width: 48px; height: 48px; border-radius: var(--radius); }
 	.hero strong { font-size: var(--t-xl); letter-spacing: -0.01em; }
 	.compact { padding: 10px 12px; box-shadow: none; }
 	.compact .tile { width: 32px; height: 32px; border-radius: 8px; }

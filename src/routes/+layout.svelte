@@ -253,14 +253,14 @@
 	.logo b, .logo :global(b) { color: var(--gold); }
 	.logo img { filter: drop-shadow(0 0 8px rgba(189, 162, 77, 0.3)); }
 	.side nav { display: flex; flex-direction: column; gap: 2px; }
-	.side nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--t-sm); transition: background 0.15s; }
+	.side nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--t-sm); transition: background 0.15s; }
 	.side nav a:hover { background: var(--surface); color: var(--ink); }
 	.side nav a.on { background: var(--gold-soft); color: var(--gold-ink); font-weight: 600; }
 	.l { flex: 1; }
 	.foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
 	.side-lbl { margin: 0; display: flex; align-items: center; gap: 6px; }
 	.theme-row { display: flex; align-items: center; justify-content: space-between; }
-	.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+	.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; gap: 2px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
 	.seg.three { grid-template-columns: repeat(3, 36px); }
 	.seg button { min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: var(--t-xs); font-weight: 600; gap: 6px; }
 	.seg button.on { background: var(--gold); color: var(--on-gold); }
@@ -285,7 +285,7 @@
 	.icon { position: relative; }
 	.pop { position: absolute; right: 0; top: 50px; width: min(400px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 6px; z-index: 30; }
 	.pop header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 10px; }
-	.nt { display: flex; gap: 12px; padding: 10px; border-radius: 10px; text-decoration: none; color: var(--ink); }
+	.nt { display: flex; gap: 12px; padding: 10px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink); }
 	.nt:hover { background: var(--surface-2); }
 	.nt > span:last-child { display: flex; flex-direction: column; font-size: var(--t-sm); }
 	.nt > span:last-child span { color: var(--ink-2); }
@@ -300,7 +300,7 @@
 	.tabbar { display: none; }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 40; }
-	.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 85vh; overflow: auto; padding: 16px 16px 100px; background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; }
+	.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 85vh; overflow: auto; padding: 16px 16px 100px; background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: var(--radius-lg) 20px 0 0; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; }
 	.sheet nav { display: flex; flex-direction: column; }
 	.sheet nav a { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 0 8px; color: var(--ink); text-decoration: none; font-weight: 500; border-bottom: 1px solid var(--line); }
 	.sheet nav a.on { color: var(--gold-ink); }

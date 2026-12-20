@@ -3,48 +3,50 @@
  * components use the tokens, never their own colours. Dark with the golden LisekMovie accent is the
  * default look; light follows the system setting (data-theme="auto") or a choice in Settings.
  */
-@import '@fontsource-variable/inter/index.css';
 @import '@fontsource/jetbrains-mono/400.css';
 
 :root {
+	/* Same palette as the LisekMovie apps (LisekMovie-Desktop docs/DESIGN_TOKENS.md):
+	   black page, #1a1a1a cards, neutral text and the brand gold #bda24d of the fox logo. */
 	/* Surfaces, darkest to lightest. */
-	--bg: #0e0c09;
-	--bg-bar: #120f0b;
-	--surface: #1b1813;
-	--surface-2: #221e18;
-	--surface-3: #2a2419;
-	--line: #2e2920;
-	--line-strong: #3a3326;
+	--bg: #000000;
+	--bg-bar: #0a0a0a;
+	--surface: #1a1a1a;
+	--surface-2: #222222;
+	--surface-3: #2c2c2c;
+	--line: #2a2a2a;
+	--line-strong: #404040;
 	/* Text: main, secondary (descriptions), caption. All pass WCAG AA on --surface. */
-	--ink: #f4efe4;
-	--ink-2: #d2c8b4;
-	--ink-3: #b3a891;
-	/* Accent. */
-	--gold: #f2b33d;
-	--gold-ink: #ffd27a;
-	--on-gold: #1a1408;
-	--gold-soft: rgba(242, 179, 61, 0.14);
+	--ink: #f5f5f5;
+	--ink-2: #d4d4d4;
+	--ink-3: #a1a1a1;
+	/* Accent: brand gold (buttons, active state, focus) and its darker hover shade. */
+	--gold: #bda24d;
+	--gold-dim: #8a7638;
+	--gold-ink: #cdb465;
+	--on-gold: #000000;
+	--gold-soft: rgba(189, 162, 77, 0.15);
 	/* Status: base colour (marks, bars), text colour (readable on surfaces), soft background. */
-	--ok: #52d38f; --ok-ink: #7ee0a9; --ok-soft: rgba(82, 211, 143, 0.13);
-	--warn: #ff9f43; --warn-ink: #ffb26b; --warn-soft: rgba(255, 159, 67, 0.14);
-	--bad: #ff5f5f; --bad-ink: #ff8f8f; --bad-soft: rgba(255, 95, 95, 0.14);
-	--run: #62b3ff; --run-ink: #8cc6ff; --run-soft: rgba(98, 179, 255, 0.14);
-	--info: #a3abb8; --info-ink: #c3c9d3; --info-soft: rgba(163, 171, 184, 0.14);
-	--danger-bg: #3a1515; --danger-line: #6b2525; --danger-ink: #ffc2c2;
-	--log-bg: #0b0907;
-	/* Shape. */
-	--radius-sm: 8px;
-	--radius: 12px;
-	--radius-lg: 16px;
-	--shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.25);
-	--shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.5);
+	--ok: #00d492; --ok-ink: #5ee9b5; --ok-soft: rgba(0, 188, 125, 0.15);
+	--warn: #ff8904; --warn-ink: #ffb86a; --warn-soft: rgba(255, 137, 4, 0.14);
+	--bad: #fb2c36; --bad-ink: #ff6467; --bad-soft: rgba(251, 44, 54, 0.13);
+	--run: #00a6f4; --run-ink: #74d4ff; --run-soft: rgba(0, 166, 244, 0.15);
+	--info: #a1a1a1; --info-ink: #d4d4d4; --info-soft: rgba(255, 255, 255, 0.08);
+	--danger-bg: #2b1213; --danger-line: #82181a; --danger-ink: #ffc9c9;
+	--log-bg: #0a0a0a;
+	/* Shape: the apps use 6 px controls, 8 px panels, 12 px dialogs. */
+	--radius-sm: 6px;
+	--radius: 8px;
+	--radius-lg: 12px;
+	--shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
+	--shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.6);
 	/* Spacing scale (4 px base); density changes --gap and --pad. */
 	--s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
 	--gap: 16px;
 	--pad: 20px;
 	--row: 12px;
-	/* Type. */
-	--font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	/* Type: the system UI font, like the apps (Segoe UI, San Francisco, Roboto / Noto Sans). */
+	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
 	--mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 	--t-xs: 12.5px; --t-sm: 13.5px; --t-md: 15px; --t-lg: 17px; --t-xl: 21px; --t-2xl: 28px; --t-num: 30px;
 	--sidebar: 264px;
@@ -53,38 +55,38 @@
 }
 :root[data-density='compact'] { --gap: 10px; --pad: 14px; --row: 7px; }
 
-/* Light theme: same accent and status hues, darker shades so text keeps AA contrast. */
+/* Light theme: neutral greys, the same gold in a darker shade so text keeps AA contrast. */
 :root[data-theme='light'] {
-	--bg: #f6f2ea; --bg-bar: #fbf8f2; --surface: #ffffff; --surface-2: #f4efe6; --surface-3: #ece4d4;
-	--line: #e3dccd; --line-strong: #d3c9b5;
-	--ink: #1d1a14; --ink-2: #4a4336; --ink-3: #6a604e;
-	--gold: #c98a10; --gold-ink: #8a5c00; --on-gold: #1a1408; --gold-soft: rgba(201, 138, 16, 0.14);
-	--ok: #1f9d5c; --ok-ink: #13703f; --ok-soft: #e3f4ea;
-	--warn: #e07b12; --warn-ink: #9a4f00; --warn-soft: #fbeadb;
-	--bad: #d93636; --bad-ink: #b02424; --bad-soft: #f8e1e1;
-	--run: #2c7fd4; --run-ink: #1d5fa3; --run-soft: #e1eefb;
-	--info: #6b7482; --info-ink: #4b5360; --info-soft: #eceef1;
-	--danger-bg: #fbe5e5; --danger-line: #eab0b0; --danger-ink: #9d1c1c;
-	--log-bg: #1a1712;
-	--shadow: 0 1px 2px rgba(60, 45, 20, 0.06), 0 6px 20px rgba(60, 45, 20, 0.06);
-	--shadow-pop: 0 18px 48px rgba(60, 45, 20, 0.18);
+	--bg: #f5f5f5; --bg-bar: #fafafa; --surface: #ffffff; --surface-2: #f5f5f5; --surface-3: #e5e5e5;
+	--line: #e5e5e5; --line-strong: #d4d4d4;
+	--ink: #171717; --ink-2: #404040; --ink-3: #5c5c5c;
+	--gold: #bda24d; --gold-dim: #8a7638; --gold-ink: #6b5a24; --on-gold: #000000; --gold-soft: rgba(189, 162, 77, 0.18);
+	--ok: #009966; --ok-ink: #007a55; --ok-soft: #e3f6ee;
+	--warn: #e17100; --warn-ink: #973c00; --warn-soft: #fdf0dc;
+	--bad: #e7000b; --bad-ink: #c10007; --bad-soft: #fde4e4;
+	--run: #0084d1; --run-ink: #00598a; --run-soft: #e0f2fe;
+	--info: #737373; --info-ink: #404040; --info-soft: #ededed;
+	--danger-bg: #fde4e4; --danger-line: #f5a3a3; --danger-ink: #9f0712;
+	--log-bg: #171717;
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05);
+	--shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.16);
 	color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
 	:root[data-theme='auto'] {
-		--bg: #f6f2ea; --bg-bar: #fbf8f2; --surface: #ffffff; --surface-2: #f4efe6; --surface-3: #ece4d4;
-		--line: #e3dccd; --line-strong: #d3c9b5;
-		--ink: #1d1a14; --ink-2: #4a4336; --ink-3: #6a604e;
-		--gold: #c98a10; --gold-ink: #8a5c00; --on-gold: #1a1408; --gold-soft: rgba(201, 138, 16, 0.14);
-		--ok: #1f9d5c; --ok-ink: #13703f; --ok-soft: #e3f4ea;
-		--warn: #e07b12; --warn-ink: #9a4f00; --warn-soft: #fbeadb;
-		--bad: #d93636; --bad-ink: #b02424; --bad-soft: #f8e1e1;
-		--run: #2c7fd4; --run-ink: #1d5fa3; --run-soft: #e1eefb;
-		--info: #6b7482; --info-ink: #4b5360; --info-soft: #eceef1;
-		--danger-bg: #fbe5e5; --danger-line: #eab0b0; --danger-ink: #9d1c1c;
-		--log-bg: #1a1712;
-		--shadow: 0 1px 2px rgba(60, 45, 20, 0.06), 0 6px 20px rgba(60, 45, 20, 0.06);
-		--shadow-pop: 0 18px 48px rgba(60, 45, 20, 0.18);
+		--bg: #f5f5f5; --bg-bar: #fafafa; --surface: #ffffff; --surface-2: #f5f5f5; --surface-3: #e5e5e5;
+		--line: #e5e5e5; --line-strong: #d4d4d4;
+		--ink: #171717; --ink-2: #404040; --ink-3: #5c5c5c;
+		--gold: #bda24d; --gold-dim: #8a7638; --gold-ink: #6b5a24; --on-gold: #000000; --gold-soft: rgba(189, 162, 77, 0.18);
+		--ok: #009966; --ok-ink: #007a55; --ok-soft: #e3f6ee;
+		--warn: #e17100; --warn-ink: #973c00; --warn-soft: #fdf0dc;
+		--bad: #e7000b; --bad-ink: #c10007; --bad-soft: #fde4e4;
+		--run: #0084d1; --run-ink: #00598a; --run-soft: #e0f2fe;
+		--info: #737373; --info-ink: #404040; --info-soft: #ededed;
+		--danger-bg: #fde4e4; --danger-line: #f5a3a3; --danger-ink: #9f0712;
+		--log-bg: #171717;
+		--shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05);
+		--shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.16);
 		color-scheme: light;
 	}
 }
@@ -100,7 +102,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
 	margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
-	font: 400 var(--t-md) / 1.55 var(--font); font-feature-settings: 'cv11', 'ss01';
+	font: 400 var(--t-md) / 1.55 var(--font); 
 	-webkit-font-smoothing: antialiased;
 }
 a { color: var(--gold-ink); text-underline-offset: 2px; }
@@ -117,7 +119,7 @@ code, .mono { font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
 /* Buttons: primary (gold), secondary (default), danger, ghost. 44 px touch target on phones. */
 button, input, select, textarea { font: inherit; color: inherit; }
 button, .btn {
-	min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-strong);
+	min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
 	background: var(--surface-2); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 	gap: 8px; text-decoration: none; font-weight: 600; font-size: var(--t-sm); white-space: nowrap;
 	transition: background 0.15s, border-color 0.15s, transform 0.1s;
@@ -135,7 +137,7 @@ button:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed;
 @media (pointer: coarse) { button, .btn { min-height: 44px; } button.icon, .btn.icon { width: 44px; } }
 
 input, select, textarea {
-	min-height: 42px; width: 100%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line-strong);
+	min-height: 42px; width: 100%; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
 	background: var(--bg-bar); font-size: 16px; color: var(--ink);
 }
 input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px var(--gold-soft); }
@@ -173,7 +175,7 @@ label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: var(--t
 	font-size: var(--t-xs); font-weight: 600; white-space: nowrap; background: var(--cs, var(--surface-2)); color: var(--ci, var(--ink-2));
 }
 .badge {
-	min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--bad); color: #1a0606;
+	min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--bad); color: #000000;
 	font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums;
 }
 .badge.warn { background: var(--warn); }

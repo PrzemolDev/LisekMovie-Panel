@@ -109,5 +109,5 @@
 	.acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
 	.plain { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
 	.job { margin-top: 14px; }
-	.log { max-height: 300px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
+	.log { max-height: 300px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
 </style>

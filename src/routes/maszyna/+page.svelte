@@ -120,7 +120,7 @@
 			<h2>Maszyna nie jest jeszcze podłączona</h2>
 			<ol>
 				<li>Upewnij się, że na tym komputerze działa WireGuard (maszyna jest widoczna tylko przez niego).</li>
-				<li>W pliku <code>.env</code> panelu wpisz <code>LISEK_HOST_SSH=użytkownik@adres</code>, np. <code>LISEK_HOST_SSH=lemon@192.168.1.20</code>.</li>
+				<li>W pliku <code>.env</code> panelu wpisz <code>LISEK_HOST_SSH=użytkownik@adres</code>, np. <code>LISEK_HOST_SSH=lisek@192.168.1.20</code>.</li>
 				<li>W folderze panelu uruchom <code>npm run host-setup</code>. Raz zapyta o hasło do maszyny (wpisujesz je tylko tam, panel go nie zapisuje).</li>
 				<li>Uruchom panel ponownie.</li>
 			</ol>
@@ -345,7 +345,7 @@
 {/if}
 
 <style>
-	.ranges { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); margin-left: auto; }
+	.ranges { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); margin-left: auto; }
 	.ranges a { padding: 4px 10px; border-radius: 7px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: none; }
 	.ranges a.on { background: var(--gold); color: var(--on-gold); }
 	.ranges a:hover:not(.on) { color: var(--ink); }
@@ -356,7 +356,7 @@
 	.alerts { display: grid; gap: 8px; margin-top: 10px; }
 	.stale { display: flex; gap: 6px; align-items: center; color: var(--warn-ink); margin: 10px 0 0; }
 	.empty { text-align: left; max-width: 760px; }
-	.et { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--gold-soft); color: var(--gold-ink); margin-bottom: 8px; }
+	.et { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius); background: var(--gold-soft); color: var(--gold-ink); margin-bottom: 8px; }
 	.empty ol { padding-left: 20px; display: grid; gap: 6px; }
 	.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1s ease-in-out infinite; }
 	@keyframes pulse { 50% { opacity: 0.3; } }
@@ -373,10 +373,10 @@
 	.acts { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
 	.legend { display: flex; gap: 6px; align-items: center; margin: 0; }
 	.diag { display: grid; gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--surface-2); }
-	.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); justify-self: start; flex-wrap: wrap; }
+	.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); justify-self: start; flex-wrap: wrap; }
 	.seg button { background: transparent; border-color: transparent; min-height: 36px; color: var(--ink-2); }
 	.seg button.on { background: var(--surface); border-color: var(--line-strong); color: var(--gold-ink); }
-	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; margin: 0; }
+	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; margin: 0; }
 	.log.short { max-height: 200px; }
 	h3 { margin: 0 0 6px; font-size: var(--t-md); display: flex; align-items: center; gap: 6px; }
 	.info p { margin: 4px 0; }
