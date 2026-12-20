@@ -7,10 +7,49 @@
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { ago, when } from '#lib/format.js';
 	import { setPref, ADVANCED_ADDS } from '#lib/prefs.js';
+	import { invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { passkeyAdd, passkeyConfirm, passkeySupport } from '#lib/passkey-client.js';
+	import { toast } from '#lib/toast.svelte.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 	let updating = $state(false);
+	let pk = $state(/** @type {'ok' | 'insecure' | 'unsupported' | ''} */ (''));
+	let pkCode = $state('');
+	let pkBusy = $state(false);
+	let pkError = $state('');
+	let copied = $state(false);
+	onMount(() => (pk = passkeySupport()));
+	// Adding a passkey needs a 2FA code; an account without one confirms with a passkey it already has.
+	async function addPasskey() {
+		pkBusy = true;
+		pkError = '';
+		let code = pkCode;
+		if (!data.account.hasTotp) {
+			const c = await passkeyConfirm();
+			if (!c.ok) {
+				pkBusy = false;
+				pkError = c.error ?? '';
+				return;
+			}
+			code = c.token;
+		}
+		const r = await passkeyAdd(code);
+		pkBusy = false;
+		if (!r.ok) pkError = r.error ?? '';
+		else {
+			pkCode = '';
+			toast('ok', tr('Klucz dostępu dodany. Możesz nim logować się bez hasła.'));
+			await invalidateAll();
+		}
+	}
+	/** @param {string} text */
+	async function copy(text) {
+		await navigator.clipboard?.writeText(text).catch(() => {});
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
 	const adv = $derived(data.mode === 'advanced');
 	// After "update and restart" the panel is down for a while: wait until it answers again, then reload.
 	function waitForRestart() {
@@ -230,6 +269,49 @@
 <section class="section">
 	<header id="konto"><h2>{tr("Konto")}</h2></header>
 	<div class="grid">
+		<div class="card">
+			<h3><Icon name="key" size={17} />{tr("Klucze dostępu (passkey)")} <Help text="Logowanie jednym dotknięciem: Windows Hello, odcisk palca, telefon albo klucz USB. Bez hasła i bez kodu 2FA, a nie da się go wyłudzić. Działa tylko pod adresem, pod którym go dodasz (http://localhost albo HTTPS)." /></h3>
+			{#if data.account.passkeys.length}
+				<ul class="keys">
+					{#each data.account.passkeys as k (k.id)}
+						<li><span><b>{tr(k.name)}</b><span class="xs mute">{tr('dodany')} {tr(ago(new Date(k.created_at).toISOString()))}{#if k.last_used_at}{tr(', użyty')} {tr(ago(new Date(k.last_used_at).toISOString()))}{/if}</span></span>
+							<form method="POST" action="?/passkeyRemove" use:enhance><input type="hidden" name="id" value={k.id} /><button class="ghost small" aria-label={tr(`Usuń klucz ${k.name}`)}><Icon name="trash" size={14} />{tr("Usuń")}</button></form></li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="small mute">{tr("Nie masz jeszcze klucza. Dodaj go, a następnym razem zalogujesz się jednym dotknięciem.")}</p>
+			{/if}
+			{#if pk === 'ok'}
+				{#if data.account.hasTotp}
+					<label for="pkcode">{tr("Kod 2FA z telefonu (potwierdzenie)")}</label>
+					<input id="pkcode" bind:value={pkCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
+				{/if}
+				<button class="primary" onclick={addPasskey} disabled={pkBusy || (data.account.hasTotp && pkCode.replace(/\s/g, '').length < 6)}>{#if pkBusy}<Icon name="spinner" size={16} class="spin" />{tr("Czekam na klucz…")}{:else}<Icon name="plus" size={16} />{tr("Dodaj klucz dostępu")}{/if}</button>
+			{:else if pk === 'insecure'}
+				<p class="small mute">{tr("Pod tym adresem przeglądarka nie pozwala dodać klucza. Otwórz panel przez http://localhost (na komputerze z panelem) albo przez HTTPS.")}</p>
+			{:else if pk === 'unsupported'}
+				<p class="small mute">{tr("Ta przeglądarka nie obsługuje kluczy dostępu.")}</p>
+			{/if}
+			{#if pkError}<p class="err" role="alert">{tr(pkError)}</p>{/if}
+			{#if form?.pkError}<p class="err" role="alert">{tr(form.pkError)}</p>{/if}
+			{#if form?.pkOk}<p class="ok" role="status">{tr(form.pkOk)}</p>{/if}
+		</div>
+		<div class="card">
+			<h3><Icon name="desktop" size={17} />{tr("Zapamiętane komputery")} <Help text="Na zapamiętanym komputerze logujesz się samym hasłem, bez kodu 2FA, przez 30 dni. Zaznacz „Zapamiętaj ten komputer” przy logowaniu. Zmiana hasła zapomina wszystkie." /></h3>
+			{#if data.account.devices.length}
+				<ul class="keys">
+					{#each data.account.devices as d (d.id)}
+						<li><span><b>{tr(d.label)}</b><span class="xs mute">{tr('do')} {tr(when(new Date(d.expires_at).toISOString()))}{#if d.last_used_at}{tr(', użyty')} {tr(ago(new Date(d.last_used_at).toISOString()))}{/if}</span></span>
+							<form method="POST" action="?/forgetDevice" use:enhance><input type="hidden" name="id" value={d.id} /><button class="ghost small">{tr("Zapomnij")}</button></form></li>
+					{/each}
+				</ul>
+				<form method="POST" action="?/forgetDevice" use:enhance><input type="hidden" name="id" value="all" /><button>{tr("Zapomnij wszystkie")}</button></form>
+			{:else}
+				<p class="small mute">{tr("Żaden komputer nie jest zapamiętany.")}</p>
+			{/if}
+			{#if form?.devOk}<p class="ok" role="status">{tr(form.devOk)}</p>{/if}
+		</div>
+		{#if data.account.hasPassword}
 		<form method="POST" action="?/password" use:enhance class="card">
 			<h3>{tr("Zmień hasło")}</h3>
 			<label for="cur">{tr("Obecne hasło")}</label><input id="cur" name="current" type="password" autocomplete="current-password" required />
@@ -247,6 +329,12 @@
 			{#if form?.codes}<p class="ok">{tr("Nowe kody (zapisz je teraz, stare już nie działają):")}</p><ol class="codes">{#each form.codes as c}<li><code>{tr(c)}</code></li>{/each}</ol>{/if}
 			<button>{tr("Wygeneruj nowe kody")}</button>
 		</form>
+		{:else}
+			<div class="card">
+				<h3>{tr("Hasło")}</h3>
+				<p class="small mute">{tr("To konto loguje się tylko kluczami dostępu, bez hasła. Zgubisz wszystkie klucze? Administrator usunie konto i wyśle nowe zaproszenie. Dlatego warto mieć dwa klucze, np. komputer i telefon.")}</p>
+			</div>
+		{/if}
 		<div class="card">
 			<h3>{tr("Logowanie przez GitHub")} <Help text="Zamiast hasła i kodu z telefonu możesz logować się kontem GitHub (GitHub ma własne 2FA). Działa tylko konto, które tu połączysz. Wymaga aplikacji OAuth założonej na GitHubie (zobacz instrukcję)." /></h3>
 			{#if data.ghMessage}<p class="ok" role="status">{tr(data.ghMessage)}</p>{/if}
@@ -299,8 +387,17 @@
 		{#if form?.inviteCode}
 			<div class="card code">
 				<p>{tr("Zaproszenie dla roli")} <b>{tr(form.inviteRole)}</b>{tr(". Przekaż tej osobie kod (działa raz, przez 48 godzin):")}</p>
-				<p class="big mono">{tr(form.inviteCode)}</p>
-				<p class="small">{tr("Ta osoba otwiera panel, klika „Dołącz do panelu” pod logowaniem, wpisuje kod, ustawia swoje hasło i 2FA. Kod pokazujemy tylko teraz.")}</p>
+				<div class="invl">
+					<div class="qr" aria-label={tr("Kod QR z linkiem zaproszenia")}>{@html form.inviteQr}</div>
+					<div>
+						<p class="small">{tr("Najprościej: wyślij link albo pokaż kod QR do zeskanowania telefonem. Kod jest już w linku.")}</p>
+						<p class="lnk mono small">{form.inviteLink}</p>
+						<button onclick={() => copy(form.inviteLink)}><Icon name={copied ? 'check' : 'copy'} size={15} />{tr(copied ? 'Skopiowano' : 'Kopiuj link')}</button>
+						<p class="small mute">{tr("Albo sam kod:")} <b class="mono">{form.inviteCode}</b></p>
+					</div>
+				</div>
+				<p class="small">{tr("Ta osoba otwiera link, wpisuje nazwę i wybiera klucz dostępu albo hasło z 2FA. Link i kod pokazujemy tylko teraz.")}</p>
+				<p class="xs mute">{tr("Link prowadzi pod ten sam adres, pod którym masz otwarty panel. Jeśli wysyłasz go komuś spoza tego komputera, otwórz panel pod adresem, który ta osoba zna (np. adres w sieci domowej albo HTTPS).")}</p>
 			</div>
 		{/if}
 		{#if data.people.invites.length}
@@ -335,7 +432,15 @@
 	.invite label { margin: 0; flex-basis: 100%; }
 	.invite select { width: auto; min-width: 180px; }
 	.code { margin-top: 12px; border-color: var(--gold); }
-	.code .big { font-size: 1.6rem; letter-spacing: 0.08em; margin: 8px 0; }
+	.invl { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin: 10px 0; }
+	.invl > div:last-child { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+	.qr { background: #fff; padding: 8px; border-radius: var(--radius); width: 176px; flex: 0 0 auto; }
+	.qr :global(svg) { display: block; width: 160px; height: 160px; }
+	.lnk { word-break: break-all; background: var(--surface-2); padding: 8px 10px; border-radius: var(--radius-sm); margin: 0; width: 100%; }
+	.card h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+	.keys { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 6px; }
+	.keys li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+	.keys li > span { display: flex; flex-direction: column; min-width: 0; }
 	.inv { padding-left: 20px; }
 	.inv li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

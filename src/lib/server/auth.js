@@ -19,6 +19,7 @@ export async function hashPassword(password) {
 
 /** @param {string} password @param {string} hash */
 export async function verifyPassword(password, hash) {
+	if (!hash) return false; // an account that signs in only with passkeys
 	try {
 		return await argon2Verify({ password, hash });
 	} catch {
@@ -51,6 +52,7 @@ export function totpFor(secret, name) {
  * @param {string} secret @param {string} name @param {string} code @param {number} lastStep
  */
 export function checkTotp(secret, name, code, lastStep = 0) {
+	if (!secret) return null; // an account that signs in only with passkeys
 	const clean = String(code).replace(/\s/g, '');
 	if (!/^\d{6}$/.test(clean)) return null;
 	const delta = totpFor(secret, name).validate({ token: clean, window: 1 });

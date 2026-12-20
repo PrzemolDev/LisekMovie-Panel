@@ -1,8 +1,36 @@
 <script>
 	import { useTr } from '#lib/i18n.js';
 	import AuthCard from '#lib/components/AuthCard.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import { onMount } from 'svelte';
+	import { passkeySignup, passkeySupport } from '#lib/passkey-client.js';
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
+	let pk = $state(/** @type {'ok' | 'insecure' | 'unsupported' | ''} */ (''));
+	/** How the new account will sign in: a passkey (when the browser can) or a password + 2FA code. */
+	let how = $state(/** @type {'passkey' | 'password'} */ ('password'));
+	let code = $state('');
+	let name = $state('');
+	let pkBusy = $state(false);
+	let pkError = $state('');
+	onMount(() => {
+		pk = passkeySupport();
+		// After a failed password form, stay on the password way with what was typed.
+		if (pk === 'ok' && !form?.error) how = 'passkey';
+		code = form?.code ?? data.code ?? '';
+		name = form?.name ?? '';
+	});
+	/** @param {SubmitEvent} e */
+	async function createWithPasskey(e) {
+		if (how !== 'passkey') return;
+		e.preventDefault();
+		pkBusy = true;
+		pkError = '';
+		const r = await passkeySignup(code, name.trim());
+		pkBusy = false;
+		if (r.ok) location.assign(r.next ?? '/');
+		else pkError = r.error ?? '';
+	}
 	const tr = useTr();
 </script>
 
@@ -24,28 +52,47 @@
 		</form>
 	{:else}
 		{#if data.invited}
-			<p class="sub">{tr("Administrator panelu zaprosił cię. Wpisz kod z zaproszenia i ustaw swoje hasło.")}</p>
+			<p class="sub">{tr("Administrator panelu zaprosił cię. Wpisz kod z zaproszenia i wybierz, jak chcesz się logować.")}</p>
 		{:else}
 			<p class="sub">{tr("Panel nie ma jeszcze żadnego konta ani domyślnego hasła. Załóż swoje.")}</p>
 		{/if}
-		<form method="POST" action={data.invited ? "?zaproszenie&/start" : "?/start"}>
+		<form method="POST" action={data.invited ? "?zaproszenie&/start" : "?/start"} onsubmit={createWithPasskey}>
 			{#if data.invited}
 				<label for="code">{tr("Kod zaproszenia")}</label>
-				<input id="code" name="code" required autocomplete="off" value={data.code} placeholder={tr("np. K7PQ-2M9X-4TRA")} />
+				<input id="code" name="code" required autocomplete="off" bind:value={code} placeholder={tr("np. K7PQ-2M9X-4TRA")} />
 				<p class="small mute">{tr("Dostałeś go od administratora. Działa raz i tylko przez 48 godzin.")}</p>
 			{:else}
 				<label for="code">{tr("Kod pierwszego uruchomienia")}</label>
-				<input id="code" name="code" required autocomplete="off" placeholder={tr("np. 3F9A1C0B7E")} />
+				<input id="code" name="code" required autocomplete="off" bind:value={code} placeholder={tr("np. 3F9A1C0B7E")} />
 				<p class="small mute">{tr("Widać go w czarnym oknie, w którym uruchomiłeś panel, oraz w pliku")} <code>{tr("data/KOD-PIERWSZEGO-URUCHOMIENIA.txt")}</code>{tr(". Dzięki niemu nikt inny nie założy konta przed tobą.")}</p>
 			{/if}
 			<label for="name">{tr("Nazwa użytkownika")}</label>
-			<input id="name" name="name" required autocomplete="username" value={form?.name ?? ''} />
-			<label for="password">{tr("Hasło (min. 12 znaków)")}</label>
-			<input id="password" name="password" type="password" required minlength="12" autocomplete="new-password" />
-			<label for="password2">{tr("Powtórz hasło")}</label>
-			<input id="password2" name="password2" type="password" required minlength="12" autocomplete="new-password" />
+			<input id="name" name="name" required autocomplete="username" bind:value={name} />
+			<fieldset class="how">
+				<legend>{tr("Jak chcesz się logować?")}</legend>
+				<label class="opt" class:on={how === 'passkey'} class:off={pk !== 'ok'}>
+					<input type="radio" name="how" value="passkey" bind:group={how} disabled={pk !== 'ok'} />
+					<span><b><Icon name="key" size={15} />{tr("Klucz dostępu (passkey)")}</b>{#if pk === 'ok'}<span class="xs">{tr("Polecane. Windows Hello, odcisk palca albo telefon. Bez hasła i bez kodu z telefonu.")}</span>{:else if pk === 'insecure'}<span class="xs">{tr("Niedostępne pod tym adresem: działa tylko przez http://localhost albo HTTPS.")}</span>{:else}<span class="xs">{tr("Ta przeglądarka nie obsługuje kluczy dostępu.")}</span>{/if}</span>
+				</label>
+				<label class="opt" class:on={how === 'password'}>
+					<input type="radio" name="how" value="password" bind:group={how} />
+					<span><b><Icon name="lock" size={15} />{tr("Hasło + kod z telefonu")}</b><span class="xs">{tr("Działa wszędzie, także z telefonu w sieci domowej. Potrzebna aplikacja z kodami 2FA.")}</span></span>
+				</label>
+			</fieldset>
+			{#if how === 'password'}
+				<label for="password">{tr("Hasło (min. 12 znaków)")}</label>
+				<input id="password" name="password" type="password" required minlength="12" autocomplete="new-password" />
+				<label for="password2">{tr("Powtórz hasło")}</label>
+				<input id="password2" name="password2" type="password" required minlength="12" autocomplete="new-password" />
+			{/if}
 			{#if form?.error}<p class="err" role="alert">{tr(form.error)}</p>{/if}
-			<button class="primary">{tr("Dalej")}</button>
+			{#if pkError}<p class="err" role="alert">{tr(pkError)}</p>{/if}
+			{#if how === 'passkey'}
+				<button class="primary" disabled={pkBusy}>{#if pkBusy}<Icon name="spinner" size={16} class="spin" />{tr("Czekam na klucz…")}{:else}<Icon name="key" size={16} />{tr("Utwórz konto z kluczem")}{/if}</button>
+				<p class="xs mute">{tr("Przeglądarka zapyta o Windows Hello, odcisk palca albo telefon. Klucz dostępu działa tylko pod tym adresem panelu. Warto potem dodać drugi klucz, np. na telefonie (Ustawienia → Konto).")}</p>
+			{:else}
+				<button class="primary">{tr("Dalej")}</button>
+			{/if}
 		</form>
 	{/if}
 </AuthCard>
@@ -55,4 +102,13 @@
 	.qr { background: #fff; padding: 10px; border-radius: var(--radius); width: 220px; margin: 10px auto; }
 	.qr :global(svg) { display: block; width: 200px; height: 200px; }
 	ol { padding-left: 22px; }
+	.how { border: 0; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+	.how legend { font-weight: 600; font-size: var(--t-sm); margin-bottom: 6px; }
+	.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: 400; margin: 0; }
+	.opt.on { border-color: var(--gold); background: var(--gold-soft, rgba(189, 162, 77, 0.08)); }
+	.opt.off { opacity: 0.6; cursor: default; }
+	.opt input { width: auto; min-height: 0; margin-top: 3px; }
+	.opt > span { display: flex; flex-direction: column; gap: 2px; }
+	.opt b { display: inline-flex; gap: 6px; align-items: center; }
+	.opt .xs { color: var(--ink-2); }
 </style>

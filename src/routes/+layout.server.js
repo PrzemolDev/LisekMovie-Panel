@@ -44,8 +44,11 @@ export function load({ locals }) {
 	const s = collector.get();
 	const u = updater.get();
 	const al = alerts(s, host.get(), readAlertKeys(app().db, locals.user.id));
+	const acct = /** @type {any} */ (app().db.prepare('SELECT totp_secret, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS pk FROM users WHERE id = ?').get(locals.user.id));
 	return {
 		user: locals.user,
+		// How this person confirms dangerous actions: a 2FA code, a passkey, or either.
+		confirmWith: { totp: !!acct?.totp_secret, passkey: (acct?.pk ?? 0) > 0 },
 		...prefs,
 		status: { ready: s.ready, updatedAt: s.updatedAt, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
 		alerts: al,

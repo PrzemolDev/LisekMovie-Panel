@@ -55,6 +55,25 @@ CREATE TABLE IF NOT EXISTS invites (
   used_at INTEGER,
   used_by TEXT
 );
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY, -- credential ID (base64url)
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL, -- base64url COSE key
+  counter INTEGER NOT NULL DEFAULT 0,
+  transports TEXT,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS trusted_devices (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  hash TEXT NOT NULL UNIQUE, -- SHA-256 of the cookie value
+  label TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
 CREATE TABLE IF NOT EXISTS alert_reads (
   user_id INTEGER NOT NULL,
   key TEXT NOT NULL,

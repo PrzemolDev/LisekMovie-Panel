@@ -8,6 +8,9 @@ import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProbl
 import { checkReauth } from '#lib/server/reauth.js';
 import { ROLES, roleOf } from '#lib/roles.js';
 import { randomInt } from 'node:crypto';
+import QRCode from 'qrcode';
+import { passkeysOf } from '#lib/server/passkeys.js';
+import { forgetTrusted, trustedOf } from '#lib/server/trusted.js';
 
 /** A one-time invite code, easy to read aloud: 12 letters/digits without look-alikes, in groups of 4. */
 function inviteCode() {
@@ -37,6 +40,15 @@ export function load({ locals, url }) {
 			const n = notifySettings(db);
 			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
 		})(),
+		account: (() => {
+			const u = /** @type {any} */ (db.prepare('SELECT pw_hash, totp_secret FROM users WHERE id = ?').get(locals.user?.id ?? -1));
+			return {
+				hasPassword: !!u?.pw_hash,
+				hasTotp: !!u?.totp_secret,
+				passkeys: passkeysOf(db, locals.user?.id ?? -1).map((p) => ({ id: p.id, name: p.name, created_at: p.created_at, last_used_at: p.last_used_at })),
+				devices: trustedOf(db, locals.user?.id ?? -1)
+			};
+		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
 		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all(),
 		people: locals.user?.role === 'admin'
@@ -53,13 +65,19 @@ export function load({ locals, url }) {
 const str = (f, k) => String(f.get(k) ?? '').trim();
 
 export const actions = {
-	invite: async ({ request, locals }) => {
+	invite: async ({ request, locals, url }) => {
 		const { db } = app();
 		const role = roleOf(str(await request.formData(), 'role'));
 		const code = inviteCode();
 		db.prepare('INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(hashInvite(code), role, locals.user?.name ?? '?', Date.now(), Date.now() + INVITE_HOURS * 3600e3);
 		audit(db, locals.user?.name ?? '?', 'Zaproszenie do panelu', ROLES[role].label, 'ok');
-		return { inviteCode: code, inviteRole: ROLES[role].label, inviteOk: 'Zaproszenie gotowe. Przekaż kod tej osobie.' };
+		// A link with the code inside, and the same link as a QR code to scan with a phone.
+		// The address the admin has the panel open on (ORIGIN may say localhost while it was opened by its LAN address).
+		const host = request.headers.get('host');
+		const at = host && /^[\w.:[\]-]+$/.test(host) ? `${url.protocol}//${host}` : url.origin;
+		const inviteLink = `${at}/setup?zaproszenie=${encodeURIComponent(code)}`;
+		const inviteQr = await QRCode.toString(inviteLink, { type: 'svg', margin: 1 });
+		return { inviteCode: code, inviteLink, inviteQr, inviteRole: ROLES[role].label, inviteOk: 'Zaproszenie gotowe. Przekaż link albo kod tej osobie.' };
 	},
 	revokeInvite: async ({ request, locals }) => {
 		const { db } = app();
@@ -148,6 +166,29 @@ export const actions = {
 		collector.refresh();
 		return { setOk: 'Zapisano ustawienia.' };
 	},
+	passkeyRemove: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { pkError: 'Zaloguj się ponownie.' });
+		const id = str(await request.formData(), 'id');
+		const u = /** @type {any} */ (db.prepare('SELECT pw_hash FROM users WHERE id = ?').get(user.id));
+		const keys = passkeysOf(db, user.id);
+		const key = keys.find((k) => k.id === id);
+		if (!key) return fail(400, { pkError: 'Nie ma takiego klucza.' });
+		if (!u?.pw_hash && keys.length === 1) return fail(400, { pkError: 'To twój jedyny sposób logowania. Najpierw dodaj drugi klucz (np. na telefonie).' });
+		db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').run(id, user.id);
+		audit(db, user.name, 'usunięty klucz dostępu', key.name, 'ok');
+		return { pkOk: `Usunięto klucz „${key.name}”.` };
+	},
+	forgetDevice: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { devError: 'Zaloguj się ponownie.' });
+		const raw = str(await request.formData(), 'id');
+		const n = forgetTrusted(db, user.id, raw === 'all' ? null : Number(raw));
+		audit(db, user.name, 'zapomniane komputery', raw === 'all' ? 'wszystkie' : raw, `ok (${n})`);
+		return { devOk: raw === 'all' ? 'Panel zapomniał wszystkie komputery. Przy następnym logowaniu poprosi o kod 2FA.' : 'Panel zapomniał ten komputer.' };
+	},
 	password: async ({ request, locals }) => {
 		const { db } = app();
 		const f = await request.formData();
@@ -159,6 +200,7 @@ export const actions = {
 		if (pw !== String(f.get('password2') ?? '')) return fail(400, { pwError: 'Nowe hasła się różnią.' });
 		db.prepare('UPDATE users SET pw_hash = ? WHERE id = ?').run(await hashPassword(pw), user.id);
 		db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+		forgetTrusted(db, user.id);
 		audit(db, user.name, 'zmiana hasła', '', 'ok');
 		return { pwOk: 'Hasło zmienione. Wszystkie inne sesje zostały wylogowane; przy następnej wizycie zaloguj się nowym hasłem.' };
 	},

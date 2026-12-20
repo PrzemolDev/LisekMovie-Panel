@@ -1,6 +1,6 @@
 {
 	"name": "lisekmovie-panel",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
@@ -21,6 +21,7 @@
 		"test:smoke": "node tests/smoke.mjs",
 		"host-setup": "node scripts/host-setup.mjs",
 		"test:visual": "node tests/visual.mjs",
+		"test:passkey": "node tests/passkey.mjs",
 		"i18n": "node tools/i18n-check.mjs",
 		"tray": "node scripts/tray.mjs",
 		"autostart": "node scripts/tray.mjs autostart"
@@ -40,6 +41,8 @@
 	"dependencies": {
 		"@fontsource/jetbrains-mono": "^5.3.1",
 		"@lucide/svelte": "^1.94.0",
+		"@simplewebauthn/browser": "^14.2.0",
+		"@simplewebauthn/server": "^14.2.1",
 		"@xterm/addon-fit": "^0.11.0",
 		"@xterm/xterm": "^6.0.0",
 		"hash-wasm": "^4.13.0",

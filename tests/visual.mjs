@@ -54,6 +54,7 @@ try {
 		if (theme === 'dark') {
 			await page.fill('#code', 'VISUAL1234');
 			await page.fill('#name', 'tester');
+			await page.check('input[name=how][value=password]');
 			await page.fill('#password', 'visual-password-123');
 			await page.fill('#password2', 'visual-password-123');
 			await page.click('form[action="?/start"] button');

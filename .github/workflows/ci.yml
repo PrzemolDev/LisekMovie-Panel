@@ -60,6 +60,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:visual
+      - run: npm run test:passkey
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4

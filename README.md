@@ -48,7 +48,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Polish and English**: the interface follows the system (browser) language; change it in Settings → Wygląd / Appearance or in the phone's "More" menu.
 - **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
 - **Self-update**: a Git install updates itself on start or from Settings.
-- **Security**: login required (argon2id password, TOTP 2FA, one-time recovery codes, first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
+- **Security**: login required (passkeys / WebAuthn, or argon2id password + TOTP 2FA with one-time recovery codes and an optional 30-day remembered computer; invites as a link or QR code; first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
 
 The repository list (by default the server, Desktop, Android, iOS and the 10 metadata plugins of `LisekMovieApp`) is edited in Settings; nothing about the repositories is hard-coded.
 
