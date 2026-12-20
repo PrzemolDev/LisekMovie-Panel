@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -224,12 +225,13 @@
 		['↑', '\x1b[A', ''],
 		['↓', '\x1b[B', '']
 	];
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Terminal · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Terminal · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section" bind:this={box}>
-	<header><h1>Terminal</h1><Help text="Wiersz poleceń maszyny w przeglądarce. Działa jako zwykły użytkownik maszyny (nie root), z limitem czasu. Wszystko, co wpiszesz, zapisuje się w dzienniku panelu (oprócz haseł). To narzędzie dla kogoś, kto wie, co robi: zakładki panelu robią to samo bezpieczniej." /></header>
+	<header><h1>{tr("Terminal")}</h1><Help text="Wiersz poleceń maszyny w przeglądarce. Działa jako zwykły użytkownik maszyny (nie root), z limitem czasu. Wszystko, co wpiszesz, zapisuje się w dzienniku panelu (oprócz haseł). To narzędzie dla kogoś, kto wie, co robi: zakładki panelu robią to samo bezpieczniej." /></header>
 
 	{#if !data.admin}
 		<Verdict v={{ level: 'info', title: 'Terminal jest tylko dla administratora', text: 'Twoja rola go nie obejmuje. Wszystko, co potrzebne na co dzień, jest w pozostałych zakładkach Maszyny.' }} />
@@ -237,70 +239,70 @@
 		<Verdict v={{ level: 'info', title: 'Terminal działa tylko w trybie zaawansowanym', text: 'Przełącz „Tryb widoku” w lewym dolnym rogu na Zaawansowany.' }} />
 	{:else if !ready}
 		<article class="card">
-			<h2>Terminal jest wyłączony</h2>
-			<p class="small">Tak ma być, dopóki go nie potrzebujesz. Włączają go dwa niezależne zamki: jeden na maszynie, drugi w panelu.</p>
+			<h2>{tr("Terminal jest wyłączony")}</h2>
+			<p class="small">{tr("Tak ma być, dopóki go nie potrzebujesz. Włączają go dwa niezależne zamki: jeden na maszynie, drugi w panelu.")}</p>
 			<ol class="steps small">
-				<li class:ok={t.key}>Na komputerze z panelem, w folderze panelu: <code>npm run host-setup -- --terminal</code> (ssh zapyta o hasło do maszyny). {#if t.key}<b class="okc">zrobione</b>{/if}</li>
-				<li class:ok={t.enabled}>W pliku <code>.env</code> dopisz <code>PANEL_TERMINAL=1</code>{#if !data.actionsEnabled} (i <code>PANEL_ACTIONS=1</code>){/if}, potem uruchom panel ponownie. {#if t.enabled}<b class="okc">zrobione</b>{/if}</li>
+				<li class:ok={t.key}>{tr("Na komputerze z panelem, w folderze panelu:")} <code>{tr("npm run host-setup -- --terminal")}</code> {tr("(ssh zapyta o hasło do maszyny).")} {#if t.key}<b class="okc">{tr("zrobione")}</b>{/if}</li>
+				<li class:ok={t.enabled}>{tr("W pliku")} <code>{tr(".env")}</code> {tr("dopisz")} <code>{tr("PANEL_TERMINAL=1")}</code>{#if !data.actionsEnabled} {tr("(i")} <code>{tr("PANEL_ACTIONS=1")}</code>){/if}{tr(", potem uruchom panel ponownie.")} {#if t.enabled}<b class="okc">{tr("zrobione")}</b>{/if}</li>
 			</ol>
-			<p class="small mute">Wyłączenie: usuń <code>PANEL_TERMINAL=1</code> albo wpisz <code>npm run host-setup -- --terminal-off</code>. Limit sesji: {t.minutes} min (<code>PANEL_TERMINAL_MINUTES</code>), rozłączenie po {t.idleMinutes} min bez pisania.</p>
+			<p class="small mute">{tr("Wyłączenie: usuń")} <code>{tr("PANEL_TERMINAL=1")}</code> {tr("albo wpisz")} <code>{tr("npm run host-setup -- --terminal-off")}</code>{tr(". Limit sesji:")} {tr(t.minutes)} {tr("min (")}<code>{tr("PANEL_TERMINAL_MINUTES")}</code>{tr("), rozłączenie po")} {tr(t.idleMinutes)} {tr("min bez pisania.")}</p>
 		</article>
 	{:else if !sessionId}
 		<article class="card unlock">
-			<h2><Icon name="lock" size={18} /> Otwórz terminal</h2>
+			<h2><Icon name="lock" size={18} /> {tr("Otwórz terminal")}</h2>
 			<ul class="small">
-				<li>Działasz jako użytkownik maszyny, nie root. <code>sudo</code> zapyta o jego hasło, jak zawsze.</li>
-				<li>Sesja kończy się po {t.minutes} min albo po {t.idleMinutes} min bez pisania.</li>
-				<li>Każda wpisana linia trafia do dziennika zdarzeń, a cały przebieg do zapisu sesji. Hasła wpisywane po „password:” nie są zapisywane.</li>
+				<li>{tr("Działasz jako użytkownik maszyny, nie root.")} <code>{tr("sudo")}</code> {tr("zapyta o jego hasło, jak zawsze.")}</li>
+				<li>{tr("Sesja kończy się po")} {tr(t.minutes)} {tr("min albo po")} {tr(t.idleMinutes)} {tr("min bez pisania.")}</li>
+				<li>{tr("Każda wpisana linia trafia do dziennika zdarzeń, a cały przebieg do zapisu sesji. Hasła wpisywane po „password:” nie są zapisywane.")}</li>
 			</ul>
 			<form method="POST" action="?/unlock" use:enhance={() => async ({ update }) => update({ reset: true })}>
 				<input type="hidden" name="cols" value={cols} />
 				<input type="hidden" name="rows" value={rows} />
-				<label>Twoje hasło do panelu<input name="password" type="password" autocomplete="current-password" required /></label>
-				<label>Kod z aplikacji 2FA<input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{'{6,7}'}" placeholder="123456" required /></label>
-				<button class="primary"><Icon name="terminal" size={16} />Otwórz terminal</button>
+				<label>{tr("Twoje hasło do panelu")}<input name="password" type="password" autocomplete="current-password" required /></label>
+				<label>{tr("Kod z aplikacji 2FA")}<input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{'{6,7}'}" placeholder="123456" required /></label>
+				<button class="primary"><Icon name="terminal" size={16} />{tr("Otwórz terminal")}</button>
 			</form>
-			{#if form?.error}<p class="small badc" role="alert">{form.error}</p>{/if}
+			{#if form?.error}<p class="small badc" role="alert">{tr(form.error)}</p>{/if}
 		</article>
 	{:else}
 		<article class="card termcard">
 			<div class="top small">
-				<span><Icon name="terminal" size={15} /> {#if ended}<b>Zakończona:</b> {ended}{:else}Połączono · zostało <b class="mono" class:warnc={left < 120}>{mmss(left)}</b>{/if}</span>
+				<span><Icon name="terminal" size={15} /> {#if ended}<b>{tr("Zakończona:")}</b> {tr(ended)}{:else}{tr("Połączono · zostało")} <b class="mono" class:warnc={left < 120}>{tr(mmss(left))}</b>{/if}</span>
 				<span class="grow"></span>
-				{#each KEYS as [label, seq, tip]}<button class="ghost small" title={tip || label} disabled={!!ended} onclick={() => send(seq)}>{label}</button>{/each}
+				{#each KEYS as [label, seq, tip]}<button class="ghost small" title={tr(tip || label)} disabled={!!ended} onclick={() => send(seq)}>{tr(label)}</button>{/each}
 				{#if ended}
-					<button class="primary small" onclick={() => { form = null; invalidateAll(); }}><Icon name="restart" size={14} />Nowa sesja</button>
+					<button class="primary small" onclick={() => { form = null; invalidateAll(); }}><Icon name="restart" size={14} />{tr("Nowa sesja")}</button>
 				{:else}
-					<form method="POST" action="?/close" use:enhance><button class="danger small"><Icon name="x" size={14} />Zakończ</button></form>
+					<form method="POST" action="?/close" use:enhance><button class="danger small"><Icon name="x" size={14} />{tr("Zakończ")}</button></form>
 				{/if}
 			</div>
-			<div class="screen" bind:this={screen} aria-label="Ekran terminala (kliknij, żeby pisać bezpośrednio)"></div>
+			<div class="screen" bind:this={screen} aria-label={tr("Ekran terminala (kliknij, żeby pisać bezpośrednio)")}></div>
 			<div class="cmd">
 				{#if list.length && line && !ended}
-					<ul class="hints" role="listbox" aria-label="Podpowiedzi">
+					<ul class="hints" role="listbox" aria-label={tr("Podpowiedzi")}>
 						{#each list as h, i}
-							<li role="option" aria-selected={i === pick} class:on={i === pick}><button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => choose(i)}><span class="mono w">{h.word}</span>{#if h.rest}<span class="mono r">{h.rest}</span>{/if}<span class="d">{h.desc}</span></button></li>
+							<li role="option" aria-selected={i === pick} class:on={i === pick}><button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => choose(i)}><span class="mono w">{tr(h.word)}</span>{#if h.rest}<span class="mono r">{tr(h.rest)}</span>{/if}<span class="d">{tr(h.desc)}</span></button></li>
 						{/each}
 					</ul>
 				{/if}
 				<div class="line">
-					<span class="mono pr">{secret ? '🔒' : '›'}</span>
+					<span class="mono pr">{tr(secret ? '🔒' : '›')}</span>
 					<div class="field">
-						{#if ghost}<span class="mono gh" aria-hidden="true"><span class="hide">{line}</span>{ghost}</span>{/if}
-						<input bind:this={bar} bind:value={line} onkeydown={key} oninput={typed} class="mono" type={secret ? 'password' : 'text'} disabled={!!ended} spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Polecenie" placeholder={secret ? 'Hasło (nie zapisuje się)' : 'Wpisz polecenie… Tab podpowiada, Enter wysyła'} />
+						{#if ghost}<span class="mono gh" aria-hidden="true"><span class="hide">{tr(line)}</span>{tr(ghost)}</span>{/if}
+						<input bind:this={bar} bind:value={line} onkeydown={key} oninput={typed} class="mono" type={secret ? 'password' : 'text'} disabled={!!ended} spellcheck="false" autocomplete="off" autocapitalize="off" aria-label={tr("Polecenie")} placeholder={tr(secret ? 'Hasło (nie zapisuje się)' : 'Wpisz polecenie… Tab podpowiada, Enter wysyła')} />
 					</div>
 				</div>
-				<p class="small mute tip">Tab: weź podpowiedź (kolejny Tab: następna) · ↑↓: wybór albo historia · →: weź szarą podpowiedź · Ctrl+C: przerwij. Do programów takich jak <code>nano</code> albo <code>htop</code> kliknij w czarny ekran i pisz bezpośrednio.</p>
+				<p class="small mute tip">{tr("Tab: weź podpowiedź (kolejny Tab: następna) · ↑↓: wybór albo historia · →: weź szarą podpowiedź · Ctrl+C: przerwij. Do programów takich jak")} <code>{tr("nano")}</code> {tr("albo")} <code>{tr("htop")}</code> {tr("kliknij w czarny ekran i pisz bezpośrednio.")}</p>
 			</div>
 		</article>
 	{/if}
 
 	{#if data.admin && data.recordings.length}
 		<article class="card">
-			<h2>Zapisy sesji <Help text="Każda sesja terminala zapisuje się na komputerze z panelem (folder data/terminal). Pobranie zapisu też trafia do dziennika zdarzeń." /></h2>
+			<h2>{tr("Zapisy sesji")} <Help text="Każda sesja terminala zapisuje się na komputerze z panelem (folder data/terminal). Pobranie zapisu też trafia do dziennika zdarzeń." /></h2>
 			<ul class="recs small">
 				{#each data.recordings as r}
-					<li><a href={`/maszyna/terminal/zapis?f=${encodeURIComponent(r.file)}`} download><Icon name="download" size={14} />{r.file.replace(/\.jsonl$/, '').replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-/, '$3.$2.$1 $4:$5 · ')}</a> <span class="mute">{Math.max(1, Math.round(r.size / 1024))} KB</span></li>
+					<li><a href={`/maszyna/terminal/zapis?f=${encodeURIComponent(r.file)}`} download><Icon name="download" size={14} />{tr(r.file.replace(/\.jsonl$/, '').replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-/, '$3.$2.$1 $4:$5 · '))}</a> <span class="mute">{tr(Math.max(1, Math.round(r.size / 1024)))} {tr("KB")}</span></li>
 				{/each}
 			</ul>
 		</article>

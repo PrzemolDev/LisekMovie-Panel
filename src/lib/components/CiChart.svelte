@@ -1,6 +1,7 @@
 <!-- Daily CI results as stacked bars: passed / failed / cancelled. A day's numbers show on hover, tap or keyboard focus
      (arrow keys move between days), and the whole chart is also available as a table. -->
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { state as runState } from '#lib/format.js';
 	/** @type {{ runs: any[], days?: number }} */
 	let { runs, days: initial = 14 } = $props();
@@ -44,7 +45,7 @@
 	const ticks = $derived([0, Math.round(max / 2), max]);
 	/** @type {number|null} */
 	let hover = $state(null);
-	const fmt = (/** @type {Date} */ d) => d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+	const fmt = (/** @type {Date} */ d) => d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 	/** Rounded top only for the top segment of a stack. */
 	function seg(/** @type {number} */ x, /** @type {number} */ y0, /** @type {number} */ y1, /** @type {number} */ w, /** @type {boolean} */ top) {
 		const h = y0 - y1;
@@ -52,20 +53,21 @@
 		const r = top ? Math.min(4, h, w / 2) : 0;
 		return `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 + r} V${y0} Z`;
 	}
+	const tr = useTr();
 </script>
 
 <figure class="chart">
 	<figcaption>
-		<span class="ttl">Uruchomienia testów dzień po dniu</span>
-		<span class="legend">{#each SERIES as [, label, c]}<span><i style="background:{c}"></i>{label}</span>{/each}</span>
-		<span class="seg" role="group" aria-label="Okres">
-			{#each [7, 14, 30] as d}<button type="button" class:on={days === d} aria-pressed={days === d} onclick={() => { days = d; hover = null; }}>{d} dni</button>{/each}
+		<span class="ttl">{tr("Uruchomienia testów dzień po dniu")}</span>
+		<span class="legend">{#each SERIES as [, label, c]}<span><i style="background:{c}"></i>{tr(label)}</span>{/each}</span>
+		<span class="seg" role="group" aria-label={tr("Okres")}>
+			{#each [7, 14, 30] as d}<button type="button" class:on={days === d} aria-pressed={days === d} onclick={() => { days = d; hover = null; }}>{tr(d)} {tr("dni")}</button>{/each}
 		</span>
 	</figcaption>
-	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Wykres: liczba udanych, nieudanych i anulowanych uruchomień testów dziennie. Użyj strzałek, żeby przejść między dniami." onmouseleave={() => (hover = null)}>
+	<svg viewBox="0 0 {W} {H}" role="group" aria-label={tr("Wykres: liczba udanych, nieudanych i anulowanych uruchomień testów dziennie. Użyj strzałek, żeby przejść między dniami.")} onmouseleave={() => (hover = null)}>
 		{#each ticks as t}
 			<line x1={PL} x2={W} y1={y(t)} y2={y(t)} class="grid" />
-			<text x={PL - 6} y={y(t) + 4} class="axis" text-anchor="end">{t}</text>
+			<text x={PL - 6} y={y(t) + 4} class="axis" text-anchor="end">{tr(t)}</text>
 		{/each}
 		{#each buckets as b, i}
 			{@const x = PL + i * bw + bw * 0.18}
@@ -78,11 +80,11 @@
 				{@const y1 = y(below + parts[j]) + (j < topIdx ? 1 : 0)}
 				{#if parts[j]}<path d={seg(x, y0, y1, w, j === topIdx)} fill={c} opacity={hover === null || hover === i ? 1 : 0.45} />{/if}
 			{/each}
-			{#if days <= 14 || i % 3 === (days - 1) % 3}<text x={x + w / 2} y={H - 6} class="axis" text-anchor="middle">{i === days - 1 ? 'dziś' : `${b.date.getDate()}.${b.date.getMonth() + 1}`}</text>{/if}
+			{#if days <= 14 || i % 3 === (days - 1) % 3}<text x={x + w / 2} y={H - 6} class="axis" text-anchor="middle">{tr(i === days - 1 ? 'dziś' : `${b.date.getDate()}.${b.date.getMonth() + 1}`)}</text>{/if}
 			<rect
 				x={PL + i * bw} y={PT} width={bw} height={H - PT - PB} fill="transparent" class="hit" class:sel={hover === i}
 				tabindex={i === (hover ?? days - 1) ? 0 : -1} role="button"
-				aria-label="{fmt(b.date)}: udane {b.ok}, błędy {b.bad}, anulowane {b.cancelled}"
+				aria-label={tr(`${fmt(b.date)}: udane ${b.ok}, błędy ${b.bad}, anulowane ${b.cancelled}`)}
 				onmouseenter={() => (hover = i)} onfocus={() => (hover = i)} onclick={() => (hover = hover === i ? null : i)}
 				onkeydown={(e) => {
 					const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -97,16 +99,16 @@
 	{#if hover !== null}
 		{@const b = buckets[hover]}
 		<div class="tip" role="status" style="left:clamp(80px, {((PL + (hover + 0.5) * bw) / W) * 100}%, calc(100% - 80px))">
-			<b>{fmt(b.date)}</b>
-			{#each SERIES as [k, label, c]}<span><i style="background:{c}"></i>{label}: <b class="num">{b[k]}</b></span>{/each}
+			<b>{tr(fmt(b.date))}</b>
+			{#each SERIES as [k, label, c]}<span><i style="background:{c}"></i>{tr(label)}: <b class="num">{tr(b[k])}</b></span>{/each}
 		</div>
 	{/if}
-	<p class="axisnote">Oś pionowa: liczba uruchomień w danym dniu. Najedź, dotknij albo użyj strzałek, żeby zobaczyć liczby.</p>
+	<p class="axisnote">{tr("Oś pionowa: liczba uruchomień w danym dniu. Najedź, dotknij albo użyj strzałek, żeby zobaczyć liczby.")}</p>
 	<details class="small">
-		<summary>Pokaż jako tabelę</summary>
+		<summary>{tr("Pokaż jako tabelę")}</summary>
 		<table>
-			<thead><tr><th>Dzień</th>{#each SERIES as [, label]}<th>{label}</th>{/each}</tr></thead>
-			<tbody>{#each buckets as b}<tr><td>{fmt(b.date)}</td>{#each SERIES as [k]}<td>{b[k]}</td>{/each}</tr>{/each}</tbody>
+			<thead><tr><th>{tr("Dzień")}</th>{#each SERIES as [, label]}<th>{tr(label)}</th>{/each}</tr></thead>
+			<tbody>{#each buckets as b}<tr><td>{tr(fmt(b.date))}</td>{#each SERIES as [k]}<td>{tr(b[k])}</td>{/each}</tr>{/each}</tbody>
 		</table>
 	</details>
 </figure>

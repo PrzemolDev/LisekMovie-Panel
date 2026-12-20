@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -31,16 +32,17 @@
 		other: ['Inne', 'Pozostałe pliki, np. w folderach użytkowników.']
 	});
 	const days = (/** @type {number} */ d) => (d < 1 ? 'mniej niż dzień' : d < 2 ? 'ok. 1 dzień' : `ok. ${Math.round(d)} dni`);
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Dysk · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Dysk · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section">
-	<header><h1>Dysk i sprzątanie</h1><Help text="Ile miejsca zostało na dyskach maszyny, co je zajmuje i co można bezpiecznie usunąć. Panel usuwa tylko rzeczy, które da się odtworzyć (pliki kompilacji, pamięć podręczną, stare logi). Filmów, seriali i muzyki nigdy nie rusza." /></header>
+	<header><h1>{tr("Dysk i sprzątanie")}</h1><Help text="Ile miejsca zostało na dyskach maszyny, co je zajmuje i co można bezpiecznie usunąć. Panel usuwa tylko rzeczy, które da się odtworzyć (pliki kompilacji, pamięć podręczną, stare logi). Filmów, seriali i muzyki nigdy nie rusza." /></header>
 	{#if !data.configured}
-		<p class="mute">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+		<p class="mute">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 	{:else if !data.ok}
-		<p class="err">{data.error ?? 'Sprawdzam maszynę…'}</p>
+		<p class="err">{tr(data.error ?? 'Sprawdzam maszynę…')}</p>
 	{:else}
 		{#if fullest}
 			<Verdict hero v={fullest.pct >= 95 ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= 85 ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
@@ -51,9 +53,9 @@
 					meaning={{ ok: 'Miejsca wystarczy.', warn: 'Warto niedługo posprzątać.', bad: 'Zwolnij miejsce przed aktualizacją.' }}
 					note="wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}">
 					<p class="fc small"><Icon name="calendar" size={14} />
-						{#if d.forecast?.days != null}<span>Przy obecnym tempie (+{bytes(d.forecast.perDay)} dziennie) miejsce skończy się za <b>{days(d.forecast.days)}</b>.</span>
-						{:else if d.forecast}<span>Zajętość się nie zwiększa.</span>
-						{:else}<span>Prognoza pojawi się po kilku godzinach działania panelu.</span>{/if}
+						{#if d.forecast?.days != null}<span>{tr("Przy obecnym tempie (+")}{tr(bytes(d.forecast.perDay))} {tr("dziennie) miejsce skończy się za")} <b>{tr(days(d.forecast.days))}</b>.</span>
+						{:else if d.forecast}<span>{tr("Zajętość się nie zwiększa.")}</span>
+						{:else}<span>{tr("Prognoza pojawi się po kilku godzinach działania panelu.")}</span>{/if}
 					</p>
 				</Gauge>
 			{/each}
@@ -61,25 +63,25 @@
 
 		<div class="scanrow">
 			<form method="POST" action="?/scan" use:enhance={() => { scanning = true; return async ({ update }) => { await update({ reset: false }); scanning = false; }; }}>
-				<button class="primary" disabled={scanning || data.scanning}><Icon name={scanning || data.scanning ? 'spinner' : 'search'} size={16} class={scanning || data.scanning ? 'spin' : ''} />{scanning || data.scanning ? 'Sprawdzam… (na dużym dysku do kilku minut)' : data.scannedAt ? 'Sprawdź jeszcze raz' : 'Sprawdź, co zajmuje miejsce'}</button>
+				<button class="primary" disabled={scanning || data.scanning}><Icon name={scanning || data.scanning ? 'spinner' : 'search'} size={16} class={scanning || data.scanning ? 'spin' : ''} />{tr(scanning || data.scanning ? 'Sprawdzam… (na dużym dysku do kilku minut)' : data.scannedAt ? 'Sprawdź jeszcze raz' : 'Sprawdź, co zajmuje miejsce')}</button>
 			</form>
-			{#if data.scannedAt}<span class="small mute">Ostatnio sprawdzono {ago(data.scannedAt)}</span>{/if}
+			{#if data.scannedAt}<span class="small mute">{tr("Ostatnio sprawdzono")} {tr(ago(data.scannedAt))}</span>{/if}
 		</div>
-		{#if form?.err}<p class="err">{form.err}</p>{/if}
+		{#if form?.err}<p class="err">{tr(form.err)}</p>{/if}
 	{/if}
 </section>
 
 {#if data.cleanup}
 	<section class="section">
-		<header><h2>Co można bezpiecznie usunąć</h2><Help text="Propozycje sprzątania z rozmiarem. Zaznacz, co chcesz usunąć, i kliknij przycisk na dole. Pozycje oznaczone „bezpieczne” odtworzą się same albo nie są potrzebne. Przy pozostałych przeczytaj opis." /></header>
-		{#if !data.cleanup.root}<p class="small notice">Bez pomocnika root panel widzi tylko pliki użytkownika (kompilacja, cache). Logi systemowe, stare paczki i jądra pokaże po instalacji: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		<header><h2>{tr("Co można bezpiecznie usunąć")}</h2><Help text="Propozycje sprzątania z rozmiarem. Zaznacz, co chcesz usunąć, i kliknij przycisk na dole. Pozycje oznaczone „bezpieczne” odtworzą się same albo nie są potrzebne. Przy pozostałych przeczytaj opis." /></header>
+		{#if !data.cleanup.root}<p class="small notice">{tr("Bez pomocnika root panel widzi tylko pliki użytkownika (kompilacja, cache). Logi systemowe, stare paczki i jądra pokaże po instalacji: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 		{#if form?.results}
 			<div class="card">
-				{#each form.results as r}<p class="small res"><Status s={r.ok ? 'ok' : 'bad'} text={r.ok ? 'usunięto' : 'błąd'} /> {r.label}{#if !r.ok}: {r.msg}{/if}</p>{/each}
+				{#each form.results as r}<p class="small res"><Status s={r.ok ? 'ok' : 'bad'} text={r.ok ? 'usunięto' : 'błąd'} /> {tr(r.label)}{#if !r.ok}: {tr(r.msg)}{/if}</p>{/each}
 			</div>
 		{/if}
 		{#if !items.length}
-			<p class="mute">Nie ma nic do sprzątnięcia.</p>
+			<p class="mute">{tr("Nie ma nic do sprzątnięcia.")}</p>
 		{:else}
 			<form method="POST" action="?/clean" use:enhance={() => { cleaning = true; return async ({ update }) => { await update({ reset: false }); cleaning = false; confirmOpen = false; picked = []; }; }}>
 				<div class="items">
@@ -87,31 +89,31 @@
 						<label class="item card">
 							<input type="checkbox" name="id" value={i.id} bind:group={picked} />
 							<div>
-								<p><b>{i.label}</b> <span class="size">{bytes(i.bytes)}</span> {#if i.safe}<span class="chip lvl-ok"><Icon name="shield" size={13} />bezpieczne</span>{:else}<span class="chip lvl-warn"><Icon name="info" size={13} />przeczytaj opis</span>{/if}</p>
-								<p class="small">{i.text}</p>
-								{#if adv}<p class="small mute">{i.id}{i.root ? ' · jako root' : ''}</p>{/if}
+								<p><b>{tr(i.label)}</b> <span class="size">{tr(bytes(i.bytes))}</span> {#if i.safe}<span class="chip lvl-ok"><Icon name="shield" size={13} />{tr("bezpieczne")}</span>{:else}<span class="chip lvl-warn"><Icon name="info" size={13} />{tr("przeczytaj opis")}</span>{/if}</p>
+								<p class="small">{tr(i.text)}</p>
+								{#if adv}<p class="small mute">{tr(i.id)}{tr(i.root ? ' · jako root' : '')}</p>{/if}
 							</div>
 						</label>
 					{/each}
 				</div>
-				<p class="small mute">Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście.</p>
+				<p class="small mute">{tr("Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście.")}</p>
 				{#if data.actionsEnabled}
 					{#if !confirmOpen}
-						<button type="button" class="danger" disabled={!picked.length} onclick={() => (confirmOpen = true)}><Icon name="trash" size={16} />{picked.length ? `Usuń zaznaczone (${bytes(total)})` : 'Zaznacz, co usunąć'}</button>
+						<button type="button" class="danger" disabled={!picked.length} onclick={() => (confirmOpen = true)}><Icon name="trash" size={16} />{tr(picked.length ? `Usuń zaznaczone (${bytes(total)})` : 'Zaznacz, co usunąć')}</button>
 					{:else}
 						<div class="confirm card">
-							<p><b>Usunąć {picked.length} {picked.length === 1 ? 'pozycję' : 'pozycji'} i zwolnić ok. {bytes(total)}?</b></p>
-							<p class="small">Serwer LisekMovie działa dalej, nikt nie zauważy przerwy. Usuniętych rzeczy nie da się przywrócić, ale wszystkie odtworzą się same albo nie są potrzebne.</p>
-							{#if needsCode}<label class="small code">Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)<input name="totp" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456" /></label>{/if}
-							<p class="small mute">Ta czynność zostanie zapisana w dzienniku zdarzeń.</p>
+							<p><b>{tr("Usunąć")} {tr(picked.length)} {tr(picked.length === 1 ? 'pozycję' : 'pozycji')} {tr("i zwolnić ok.")} {tr(bytes(total))}?</b></p>
+							<p class="small">{tr("Serwer LisekMovie działa dalej, nikt nie zauważy przerwy. Usuniętych rzeczy nie da się przywrócić, ale wszystkie odtworzą się same albo nie są potrzebne.")}</p>
+							{#if needsCode}<label class="small code">{tr("Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)")}<input name="totp" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456" /></label>{/if}
+							<p class="small mute">{tr("Ta czynność zostanie zapisana w dzienniku zdarzeń.")}</p>
 							<div class="row">
-								<button class="danger" disabled={cleaning}><Icon name={cleaning ? 'spinner' : 'trash'} size={16} class={cleaning ? 'spin' : ''} />{cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń'}</button>
-								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>Anuluj</button>
+								<button class="danger" disabled={cleaning}><Icon name={cleaning ? 'spinner' : 'trash'} size={16} class={cleaning ? 'spin' : ''} />{tr(cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń')}</button>
+								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>{tr("Anuluj")}</button>
 							</div>
 						</div>
 					{/if}
 				{:else}
-					<p class="small mute">Sprzątanie jest wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.</p>
+					<p class="small mute">{tr("Sprzątanie jest wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.")}</p>
 				{/if}
 			</form>
 		{/if}
@@ -120,20 +122,20 @@
 
 {#if data.usage}
 	<section class="section">
-		<header><h2>Co zajmuje miejsce</h2><Help text="Podsumowanie największych folderów na dysku, pogrupowanych w proste kategorie, i lista największych folderów." /></header>
-		{#if data.usage.partial}<p class="small mute">Bez pomocnika root widać tylko folder domowy użytkownika, nie cały dysk.</p>{/if}
+		<header><h2>{tr("Co zajmuje miejsce")}</h2><Help text="Podsumowanie największych folderów na dysku, pogrupowanych w proste kategorie, i lista największych folderów." /></header>
+		{#if data.usage.partial}<p class="small mute">{tr("Bez pomocnika root widać tylko folder domowy użytkownika, nie cały dysk.")}</p>{/if}
 		<div class="usage">
 			<div class="card kinds">
-				<h3>Według rodzaju</h3>
+				<h3>{tr("Według rodzaju")}</h3>
 				{#each data.usage.kinds as [k, n]}
-					<p class="small"><b>{KIND[k]?.[0] ?? k}</b>: {bytes(n)} <Help text={KIND[k]?.[1] ?? ''} /></p>
+					<p class="small"><b>{tr(KIND[k]?.[0] ?? k)}</b>: {tr(bytes(n))} <Help text={KIND[k]?.[1] ?? ''} /></p>
 				{/each}
 			</div>
 			<div class="card">
-				<h3>Największe foldery</h3>
+				<h3>{tr("Największe foldery")}</h3>
 				<table class="small">
 					<tbody>
-						{#each data.usage.big as e}<tr><td class="path">{e.path}</td><td>{KIND[e.kind]?.[0] ?? ''}</td><td class="num">{bytes(e.size)}</td></tr>{/each}
+						{#each data.usage.big as e}<tr><td class="path">{tr(e.path)}</td><td>{tr(KIND[e.kind]?.[0] ?? '')}</td><td class="num">{tr(bytes(e.size))}</td></tr>{/each}
 					</tbody>
 				</table>
 			</div>

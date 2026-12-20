@@ -25,10 +25,16 @@ try {
 	let r = await get('/');
 	assert.equal(r.status, 303, 'not logged in: redirect');
 	assert.match(r.headers.get('location') ?? '', /\/setup$/, 'no account yet: go to the setup wizard');
-	r = await get('/setup');
+	r = await get('/setup', { headers: { 'Accept-Language': 'pl-PL,pl;q=0.9,en;q=0.8' } });
 	assert.equal(r.status, 200);
 	const html = await r.text();
-	assert.match(html, /Kod pierwszego uruchomienia/);
+	assert.match(html, /Kod pierwszego uruchomienia/, 'Polish system: Polish page');
+	assert.match(html, /<html lang="pl"/);
+	const en = await (await get('/setup', { headers: { 'Accept-Language': 'en-GB,en;q=0.9' } })).text();
+	assert.match(en, /First-run code/, 'English system: English page');
+	assert.match(en, /<html lang="en"/);
+	const chosen = await (await get('/setup', { headers: { 'Accept-Language': 'en-GB', Cookie: 'lmp_lang=pl' } })).text();
+	assert.match(chosen, /Kod pierwszego uruchomienia/, 'language picked in Settings wins over the system');
 	assert.match(r.headers.get('content-security-policy') ?? '', /default-src 'self'/);
 	assert.equal(r.headers.get('x-frame-options'), 'DENY');
 	r = await get('/api/events');

@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -22,39 +23,40 @@
 	const J = later(() => data.job);
 	const when = (/** @type {string} */ t) => {
 		const d = new Date(String(t).replace(/^[A-Za-z]{3} /, '').replace(/ [A-Z]{2,5}$/, ''));
-		return t && !isNaN(+d) ? d.toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : t || '';
+		return t && !isNaN(+d) ? d.toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' }) : t || '';
 	};
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Usługi · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Usługi · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section">
-	<header><h1>Usługi systemowe</h1><Help text="Usługi to programy, które system uruchamia sam w tle: serwer LisekMovie, połączenie sieciowe, sprawdzanie aktualizacji i wiele innych. Ta strona pokazuje te, które się wyłączyły z błędem, dlaczego, i co można z nimi zrobić." /></header>
+	<header><h1>{tr("Usługi systemowe")}</h1><Help text="Usługi to programy, które system uruchamia sam w tle: serwer LisekMovie, połączenie sieciowe, sprawdzanie aktualizacji i wiele innych. Ta strona pokazuje te, które się wyłączyły z błędem, dlaczego, i co można z nimi zrobić." /></header>
 	{#if !data.configured}
-		<p class="mute">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+		<p class="mute">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 	{:else if !U.ready}
-		<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o usługi…</p>
+		<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Pytam maszynę o usługi…")}</p>
 	{:else if un.error}
-		<p class="err">{un.error}</p>
+		<p class="err">{tr(un.error)}</p>
 	{:else if !un.failed.length}
 		<Verdict hero v={{ level: 'ok', title: 'Wszystkie usługi działają', text: 'Żadna usługa nie wyłączyła się z błędem. Nic nie musisz robić.' }} />
 	{:else}
 		<Verdict hero v={{ level: un.failed.some((/** @type {any} */ u) => u.isServer) ? 'bad' : 'warn', title: `Usługi z błędem: ${un.failed.length}`, text: 'Niżej każda z nich: do czego służy, dlaczego się wyłączyła i co możesz zrobić.', next: 'Najpierw spróbuj „Uruchom ponownie”. Jeśli usługa jest niepotrzebna (np. drukarki na serwerze), możesz ją wyłączyć.' }} />
-		{#if !un.root}<p class="small notice"><Icon name="lock" size={14} /> Na maszynie nie ma jeszcze pomocnika administratora, więc przyciski niżej są wyłączone. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		{#if !un.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma jeszcze pomocnika administratora, więc przyciski niżej są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 		<div class="list">
 			{#each un.failed as u}
 				<article class="card">
-					<div class="hd"><h2>{u.info ? u.info[0].toUpperCase() + u.info.slice(1) : u.description || u.unit}</h2><Status s={u.isServer ? 'bad' : 'warn'} text="wyłączona z błędem" /></div>
-					<p class="small mute mono">{u.unit}{#if u.info && u.description}{' '}· {u.description}{/if}</p>
-					<p>Wyłączyła się {when(u.since)}: <b>{u.why}</b>{#if u.exitCode && u.result === 'exit-code'}{' '}(kod {u.exitCode}){/if}.</p>
+					<div class="hd"><h2>{tr(u.info ? u.info[0].toUpperCase() + u.info.slice(1) : u.description || u.unit)}</h2><Status s={u.isServer ? 'bad' : 'warn'} text="wyłączona z błędem" /></div>
+					<p class="small mute mono">{tr(u.unit)}{#if u.info && u.description}{tr(' ')}· {tr(u.description)}{/if}</p>
+					<p>{tr("Wyłączyła się")} {tr(when(u.since))}: <b>{tr(u.why)}</b>{#if u.exitCode && u.result === 'exit-code'}{tr(' ')}{tr("(kod")} {tr(u.exitCode)}){/if}.</p>
 					{#if u.reason.length}
-						<p class="small">Z logu tej usługi:</p>
-						<pre class="log short">{#each u.reason as l}<span class="ln">{l}</span>{/each}</pre>
+						<p class="small">{tr("Z logu tej usługi:")}</p>
+						<pre class="log short">{#each u.reason as l}<span class="ln">{tr(l)}</span>{/each}</pre>
 					{:else if !u.log}
-						<p class="small mute">Log tej usługi jest niedostępny bez pomocnika root.</p>
+						<p class="small mute">{tr("Log tej usługi jest niedostępny bez pomocnika root.")}</p>
 					{/if}
-					{#if u.isServer}<p class="small srv"><Icon name="pause" size={14} /><span><b>To serwer LisekMovie.</b> Dopóki nie działa, aplikacje nic nie odtworzą.</span></p>{/if}
-					{#if form?.unit === u.unit && form?.err}<p class="err small">{form.err}</p>{/if}
+					{#if u.isServer}<p class="small srv"><Icon name="pause" size={14} /><span><b>{tr("To serwer LisekMovie.")}</b> {tr("Dopóki nie działa, aplikacje nic nie odtworzą.")}</span></p>{/if}
+					{#if form?.unit === u.unit && form?.err}<p class="err small">{tr(form.err)}</p>{/if}
 					{#if data.actionsEnabled}
 						<div class="acts">
 							<Confirm action="?/act" icon="restart" primary label="Uruchom ponownie" blocked={un.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root'} okText="Usługa uruchomiona ponownie" fields={{ a: 'unit-restart', unit: u.unit }} text="System spróbuje uruchomić tę usługę jeszcze raz. Jeśli przyczyna błędu dalej istnieje, usługa znowu się wyłączy, ale nic się nie zepsuje." />
@@ -64,12 +66,12 @@
 					{/if}
 					<div class="acts">
 						<form method="POST" action="?/logs" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}>
-							<input type="hidden" name="unit" value={u.unit} /><button class="ghost"><Icon name="log" size={16} />Pokaż pełny log</button>
+							<input type="hidden" name="unit" value={u.unit} /><button class="ghost"><Icon name="log" size={16} />{tr("Pokaż pełny log")}</button>
 						</form>
 						<CopyText text={`Usługa ${u.unit} na maszynie z serwerem LisekMovie wyłączyła się z błędem (${u.why}). Log:\n\n${u.log}`} label="Skopiuj dla Claude’a" />
 					</div>
-					{#if form?.log != null && form?.unit === u.unit}<pre class="log">{form.log || '(pusto)'}</pre>{/if}
-					{#if adv}<details><summary class="small">Szczegóły</summary><pre class="log">{u.log}</pre><p class="small mute">Wynik: {u.result} · autostart: {u.enabled}</p></details>{/if}
+					{#if form?.log != null && form?.unit === u.unit}<pre class="log">{tr(form.log || '(pusto)')}</pre>{/if}
+					{#if adv}<details><summary class="small">{tr("Szczegóły")}</summary><pre class="log">{tr(u.log)}</pre><p class="small mute">{tr("Wynik:")} {tr(u.result)} {tr("· autostart:")} {tr(u.enabled)}</p></details>{/if}
 				</article>
 			{/each}
 		</div>
@@ -77,7 +79,7 @@
 	{#if data.configured && D.value?.present}
 		<Containers d={D.value} job={J.value} {form} {adv} actionsEnabled={data.actionsEnabled} root={un.root} />
 	{:else if data.configured && D.value?.error}
-		<p class="small err">Kontenery Docker: {D.value.error}</p>
+		<p class="small err">{tr("Kontenery Docker:")} {tr(D.value.error)}</p>
 	{/if}
 </section>
 

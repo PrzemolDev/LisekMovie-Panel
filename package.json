@@ -1,6 +1,6 @@
 {
 	"name": "lisekmovie-panel",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
@@ -21,6 +21,7 @@
 		"test:smoke": "node tests/smoke.mjs",
 		"host-setup": "node scripts/host-setup.mjs",
 		"test:visual": "node tests/visual.mjs",
+		"i18n": "node tools/i18n-check.mjs",
 		"tray": "node scripts/tray.mjs",
 		"autostart": "node scripts/tray.mjs autostart"
 	},

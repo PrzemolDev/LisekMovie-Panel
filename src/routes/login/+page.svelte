@@ -1,27 +1,29 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import AuthCard from '#lib/components/AuthCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	/** @type {{ form: any, data: any }} */
 	let { form, data } = $props();
 	let busy = $state(false);
+	const tr = useTr();
 </script>
 
 <AuthCard title="Zaloguj się" sub="Wewnętrzny panel projektu LisekMovie: stan aplikacji, testów i serwera.">
-	{#if data.ghMessage}<p class="err" role="alert">{data.ghMessage}</p>{/if}
-	{#if data.github}<a class="btn gh" href="/login/github" data-sveltekit-reload><Icon name="user" size={16} />Zaloguj przez GitHub</a><p class="or xs mute"><span>albo nazwą i hasłem</span></p>{/if}
+	{#if data.ghMessage}<p class="err" role="alert">{tr(data.ghMessage)}</p>{/if}
+	{#if data.github}<a class="btn gh" href="/login/github" data-sveltekit-reload><Icon name="user" size={16} />{tr("Zaloguj przez GitHub")}</a><p class="or xs mute"><span>{tr("albo nazwą i hasłem")}</span></p>{/if}
 	<form method="POST" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }}>
-		<label for="name">Nazwa użytkownika</label>
+		<label for="name">{tr("Nazwa użytkownika")}</label>
 		<input id="name" name="name" autocomplete="username" required value={form?.name ?? ''} />
-		<label for="password">Hasło</label>
+		<label for="password">{tr("Hasło")}</label>
 		<input id="password" name="password" type="password" autocomplete="current-password" required />
-		<label for="code">Kod 2FA z telefonu</label>
-		<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="6 cyfr" />
-		<p class="xs mute hint">Kod z aplikacji (Google Authenticator, Microsoft Authenticator, Aegis…). Zgubiony telefon? Wpisz tu jeden z kodów odzyskiwania, np. <code>k3mf-9qtx-a7pe</code>.</p>
-		{#if form?.error}<p class="err small" role="alert"><Icon name="bad" size={14} />{form.error}</p>{/if}
-		<button class="primary" disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />Sprawdzam…{:else}Zaloguj<Icon name="chevron" size={16} />{/if}</button>
+		<label for="code">{tr("Kod 2FA z telefonu")}</label>
+		<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder={tr("6 cyfr")} />
+		<p class="xs mute hint">{tr("Kod z aplikacji (Google Authenticator, Microsoft Authenticator, Aegis…). Zgubiony telefon? Wpisz tu jeden z kodów odzyskiwania, np.")} <code>{tr("k3mf-9qtx-a7pe")}</code>.</p>
+		{#if form?.error}<p class="err small" role="alert"><Icon name="bad" size={14} />{tr(form.error)}</p>{/if}
+		<button class="primary" disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />{tr("Sprawdzam…")}{:else}{tr("Zaloguj")}<Icon name="chevron" size={16} />{/if}</button>
 	</form>
-	<p class="xs mute invite">Masz kod zaproszenia? <a href="/setup?zaproszenie">Dołącz do panelu</a></p>
+	<p class="xs mute invite">{tr("Masz kod zaproszenia?")} <a href="/setup?zaproszenie">{tr("Dołącz do panelu")}</a></p>
 </AuthCard>
 
 <style>

@@ -45,6 +45,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
+- **Polish and English**: the interface follows the system (browser) language; change it in Settings → Wygląd / Appearance or in the phone's "More" menu.
 - **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
 - **Self-update**: a Git install updates itself on start or from Settings.
 - **Security**: login required (argon2id password, TOTP 2FA, one-time recovery codes, first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
@@ -95,13 +96,14 @@ npm run check                                    # svelte-check (types)
 npm run build && npm run test:smoke              # starts the built panel against the mock
 npx playwright install chromium && npm run test:visual   # every page in a browser: phone + desktop, both modes and themes
 npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
+npm run i18n                                     # interface texts that have no English yet
 ```
 
 Look: one design system in `src/app.css` (tokens, dark and light theme, density) with the same palette as the LisekMovie apps (black, `#1a1a1a` cards, brand gold `#bda24d`; see [LisekMovie-Desktop `docs/DESIGN_TOKENS.md`](https://github.com/LisekMovieApp/LisekMovie-Desktop/blob/main/docs/DESIGN_TOKENS.md)), the system UI font with tabular numbers, Lucide icons, components in `src/lib/components/`.
 
 Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build and the visual check (no console errors, nothing wider than a phone screen, touch targets, readable names for every control; screenshots kept as a CI artifact).
 
-How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, comments and docs are in English; the interface text is Polish.
+How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, comments and docs are in English. The interface is written in Polish and translated to English through a dictionary (`src/lib/i18n/en.js`).
 
 ## Security
 

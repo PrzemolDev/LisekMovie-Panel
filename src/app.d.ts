@@ -5,6 +5,8 @@ declare global {
 			mode: 'simple' | 'advanced';
 			theme: 'auto' | 'dark' | 'light';
 			density: 'comfortable' | 'compact';
+			lang: 'pl' | 'en';
+			langPref: 'auto' | 'pl' | 'en';
 		}
 	}
 }

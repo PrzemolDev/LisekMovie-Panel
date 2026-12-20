@@ -1,6 +1,7 @@
 <!-- Docker containers on the machine (only when Docker is installed): state, resource use, logs, restart,
      a new image for compose containers, and removing unused images after showing what goes. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Help from '#lib/components/Help.svelte';
@@ -33,28 +34,29 @@
 		notroot: 'Pliki tego kontenera nie należą do administratora, więc panel ich nie uruchamia. Zaktualizuj go ręcznie.',
 		none: 'Kontener nie pochodzi z docker compose, więc panel nie wie, jak go odtworzyć. Zaktualizuj go ręcznie.'
 	};
+	const tr = useTr();
 </script>
 
 <article class="card">
-	<div class="hd"><h2><Icon name="box" size={18} />Kontenery Docker</h2><Help text="Kontener to program zamknięty w osobnym „pudełku” (Docker), np. dodatek do serwera. Panel niczego tu nie usuwa bez pytania; dane kontenerów (wolumeny) zostają zawsze." /></div>
+	<div class="hd"><h2><Icon name="box" size={18} />{tr("Kontenery Docker")}</h2><Help text="Kontener to program zamknięty w osobnym „pudełku” (Docker), np. dodatek do serwera. Panel niczego tu nie usuwa bez pytania; dane kontenerów (wolumeny) zostają zawsze." /></div>
 	{#if !d.list.length}
-		<p class="mute">Docker jest zainstalowany, ale nie ma żadnych kontenerów.</p>
+		<p class="mute">{tr("Docker jest zainstalowany, ale nie ma żadnych kontenerów.")}</p>
 	{:else}
 		<div class="card flat tbl">
 			<table class="stack">
-				<thead><tr><th>Kontener</th><th>Stan</th><th>Procesor / pamięć</th>{#if adv}<th>Obraz</th><th>Porty</th>{/if}<th></th></tr></thead>
+				<thead><tr><th>{tr("Kontener")}</th><th>{tr("Stan")}</th><th>{tr("Procesor / pamięć")}</th>{#if adv}<th>{tr("Obraz")}</th><th>{tr("Porty")}</th>{/if}<th></th></tr></thead>
 				<tbody>
 					{#each d.list as c}
 						{@const st = STATE[c.state] ?? ['info', c.state]}
 						<tr>
-							<td data-l="Kontener"><b>{c.name}</b></td>
-							<td data-l="Stan"><Status s={st[0]} text={st[1]} />{#if adv}<br /><span class="small mute">{c.status}</span>{/if}</td>
-							<td data-l="Zużycie" class="small">{#if c.cpu}{c.cpu} · {String(c.mem ?? '').split(' / ')[0]}{:else}<span class="mute">—</span>{/if}</td>
-							{#if adv}<td data-l="Obraz" class="mono small">{c.image}</td><td data-l="Porty" class="mono small">{c.ports || '—'}</td>{/if}
+							<td data-l="Kontener"><b>{tr(c.name)}</b></td>
+							<td data-l="Stan"><Status s={st[0]} text={st[1]} />{#if adv}<br /><span class="small mute">{tr(c.status)}</span>{/if}</td>
+							<td data-l="Zużycie" class="small">{#if c.cpu}{tr(c.cpu)} · {tr(String(c.mem ?? '').split(' / ')[0])}{:else}<span class="mute">—</span>{/if}</td>
+							{#if adv}<td data-l="Obraz" class="mono small">{tr(c.image)}</td><td data-l="Porty" class="mono small">{tr(c.ports || '—')}</td>{/if}
 							<td data-l="Akcje">
 								<div class="acts">
 									<form method="POST" action="?/dockerLogs" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}>
-										<input type="hidden" name="name" value={c.name} /><button class="ghost small"><Icon name="log" size={14} />Log</button>
+										<input type="hidden" name="name" value={c.name} /><button class="ghost small"><Icon name="log" size={14} />{tr("Log")}</button>
 									</form>
 									{#if actionsEnabled}
 										<Confirm small action="?/dockerRestart" icon={c.state === 'running' ? 'restart' : 'play'} label={c.state === 'running' ? 'Uruchom ponownie' : 'Uruchom'} fields={{ name: c.name }} blocked={noRoot} text={c.state === 'running' ? `Kontener ${c.name} zatrzyma się i uruchomi od nowa. Trwa kilka sekund. Dane kontenera zostają.` : `Kontener ${c.name} się uruchomi. Jeśli od razu znów się zatrzyma, zobacz jego log.`} />
@@ -65,21 +67,21 @@
 								</div>
 							</td>
 						</tr>
-						{#if form?.container === c.name && form?.dockerLog != null}<tr class="logrow"><td colspan={adv ? 6 : 4}><pre class="log">{form.dockerLog || '(pusto)'}</pre></td></tr>{/if}
-						{#if form?.container === c.name && form?.err}<tr><td colspan={adv ? 6 : 4}><p class="err small">{form.err}</p></td></tr>{/if}
+						{#if form?.container === c.name && form?.dockerLog != null}<tr class="logrow"><td colspan={adv ? 6 : 4}><pre class="log">{tr(form.dockerLog || '(pusto)')}</pre></td></tr>{/if}
+						{#if form?.container === c.name && form?.err}<tr><td colspan={adv ? 6 : 4}><p class="err small">{tr(form.err)}</p></td></tr>{/if}
 					{/each}
 				</tbody>
 			</table>
 		</div>
 	{/if}
 
-	<h3 class="sub3"><Icon name="trash" size={16} />Nieużywane obrazy</h3>
+	<h3 class="sub3"><Icon name="trash" size={16} />{tr("Nieużywane obrazy")}</h3>
 	{#if !unusedTotal}
-		<p class="small mute">Brak: każdy obraz jest używany przez jakiś kontener.</p>
+		<p class="small mute">{tr("Brak: każdy obraz jest używany przez jakiś kontener.")}</p>
 	{:else}
-		<p class="small">Tych obrazów nie używa żaden kontener (ani działający, ani zatrzymany). Można je usunąć, żeby zwolnić miejsce:</p>
+		<p class="small">{tr("Tych obrazów nie używa żaden kontener (ani działający, ani zatrzymany). Można je usunąć, żeby zwolnić miejsce:")}</p>
 		<ul class="plain small">
-			{#each d.unused as i}<li><span class="mono">{i.name}</span> · {i.size} · <span class="mute">{i.since}</span></li>{/each}
+			{#each d.unused as i}<li><span class="mono">{tr(i.name)}</span> · {tr(i.size)} · <span class="mute">{tr(i.since)}</span></li>{/each}
 		</ul>
 		{#if actionsEnabled}
 			<div class="acts">
@@ -88,16 +90,16 @@
 			</div>
 		{/if}
 	{/if}
-	{#if adv && d.df}<details><summary class="small">Miejsce zajęte przez Docker</summary><pre class="log">{d.df}</pre></details>{/if}
+	{#if adv && d.df}<details><summary class="small">{tr("Miejsce zajęte przez Docker")}</summary><pre class="log">{tr(d.df)}</pre></details>{/if}
 
 	{#if dockerJob || showLog}
 		<div class="job">
-			<div class="hd"><h3>{job?.name === 'docker-prune' ? 'Usuwanie obrazów' : 'Aktualizacja kontenera'}</h3>
+			<div class="hd"><h3>{tr(job?.name === 'docker-prune' ? 'Usuwanie obrazów' : 'Aktualizacja kontenera')}</h3>
 				{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
 			<LiveLog which="job" onLine={onJobLine} />
 		</div>
 	{/if}
-	{#if form?.actError}<p class="err small">{form.actError}</p>{/if}
+	{#if form?.actError}<p class="err small">{tr(form.actError)}</p>{/if}
 </article>
 
 <style>

@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { invalidateAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -65,7 +66,7 @@
 		return out;
 	});
 	const href = (/** @type {string} */ p) => `/maszyna/pliki?p=${encodeURIComponent(p)}`;
-	const when = (/** @type {number} */ t) => new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+	const when = (/** @type {number} */ t) => new Date(t).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 	const guarded = $derived(cur?.kind !== 'upload');
 	const trashWhy = $derived(guarded ? roleBlock(role, 'admin') : opWhy);
 	const canWriteHere = $derived(cur && cur.kind !== 'backup');
@@ -122,58 +123,59 @@
 	/** @type {Record<string, string>} */
 	const moves = $state({});
 	const days = (/** @type {number} */ t) => Math.floor((Date.now() / 1000 - t) / 86400);
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Pliki · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Pliki · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 {#if !data.configured}
-	<p class="mute section">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else if !data.root}
-	<section class="section"><p class="small notice"><Icon name="lock" size={14} /> Pliki wymagają pomocnika administratora na maszynie. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p></section>
+	<section class="section"><p class="small notice"><Icon name="lock" size={14} /> {tr("Pliki wymagają pomocnika administratora na maszynie. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p></section>
 {:else}
 	<section class="section">
-		<header><h1>Pliki</h1><Help text="Przeglądanie i porządkowanie plików na maszynie, tylko w dozwolonych folderach: foldery bibliotek (z ustawień serwera), folder na wgrane pliki i kopie bazy. „Usuń” przenosi do kosza w tym samym folderze; panel sam nigdy nic nie kasuje." /></header>
+		<header><h1>{tr("Pliki")}</h1><Help text="Przeglądanie i porządkowanie plików na maszynie, tylko w dozwolonych folderach: foldery bibliotek (z ustawień serwera), folder na wgrane pliki i kopie bazy. „Usuń” przenosi do kosza w tym samym folderze; panel sam nigdy nic nie kasuje." /></header>
 		{#if data.error}<Verdict compact v={{ level: 'bad', title: 'Nie udało się odczytać folderów', text: data.error }} />{/if}
 
 		<div class="roots">
 			{#each roots as r}
 				<a class="rootc" class:on={cur?.path === r.path} href={href(r.path)}>
-					<span class="rl"><Icon name={KIND[r.kind]?.[1] ?? 'box'} size={16} /><b>{r.label}</b><span class="small mute">{KIND[r.kind]?.[0]}</span></span>
-					{#if !r.exists}<span class="small badc">folder nie istnieje</span>
+					<span class="rl"><Icon name={KIND[r.kind]?.[1] ?? 'box'} size={16} /><b>{tr(r.label)}</b><span class="small mute">{tr(KIND[r.kind]?.[0])}</span></span>
+					{#if !r.exists}<span class="small badc">{tr("folder nie istnieje")}</span>
 					{:else}
-						<span class="small">Serwer czyta: {#if r.serverRead}<span class="okc">tak</span>{:else}<span class={r.kind === 'backup' ? '' : 'badc'}>nie</span>{/if}{#if r.kind === 'upload'}{' · zapisuje: '}{#if r.serverWrite}<span class="okc">tak</span>{:else}<span class="badc">nie</span>{/if}{/if}</span>
-						{#if r.free != null}<span class="small mute">wolne {bytes(r.free)}</span>{/if}
+						<span class="small">{tr("Serwer czyta:")} {#if r.serverRead}<span class="okc">{tr("tak")}</span>{:else}<span class={r.kind === 'backup' ? '' : 'badc'}>{tr("nie")}</span>{/if}{#if r.kind === 'upload'}{tr(' · zapisuje: ')}{#if r.serverWrite}<span class="okc">{tr("tak")}</span>{:else}<span class="badc">{tr("nie")}</span>{/if}{/if}</span>
+						{#if r.free != null}<span class="small mute">{tr("wolne")} {tr(bytes(r.free))}</span>{/if}
 					{/if}
-					{#if adv}<span class="mono small mute">{r.path}</span>{/if}
+					{#if adv}<span class="mono small mute">{tr(r.path)}</span>{/if}
 				</a>
 			{/each}
 		</div>
 
 		{#if data.dir}
 			<article class="card" ondragover={(e) => { if (canWriteHere && !opWhy) { e.preventDefault(); dragging = true; } }} ondragleave={() => (dragging = false)} ondrop={(e) => { e.preventDefault(); dragging = false; if (e.dataTransfer?.files?.length) upload(e.dataTransfer.files); }} class:drop={dragging}>
-				<nav class="crumbs small" aria-label="Ścieżka">
-					{#each crumbs as c, i}{#if i}<Icon name="chevron" size={14} />{/if}<a href={href(c.path)} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</a>{/each}
+				<nav class="crumbs small" aria-label={tr("Ścieżka")}>
+					{#each crumbs as c, i}{#if i}<Icon name="chevron" size={14} />{/if}<a href={href(c.path)} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{tr(c.label)}</a>{/each}
 				</nav>
 				{#if L.ready && list && !list.error}
-					<p class="small">Serwer może tu czytać: {#if list.serverRead}<b class="okc">tak</b>{:else}<b class="badc">nie</b>{/if} · zapisywać: {#if list.serverWrite}<b class="okc">tak</b>{:else}<b>nie</b>{/if}
+					<p class="small">{tr("Serwer może tu czytać:")} {#if list.serverRead}<b class="okc">{tr("tak")}</b>{:else}<b class="badc">{tr("nie")}</b>{/if} {tr("· zapisywać:")} {#if list.serverWrite}<b class="okc">{tr("tak")}</b>{:else}<b>{tr("nie")}</b>{/if}
 						<Help text={cur?.kind === 'media' ? 'Serwerowi wystarczy czytanie: wtedy widzi filmy. „Nie” znaczy, że serwer nie zobaczy plików z tego folderu; napraw to przyciskiem „Sprawdź uprawnienia”.' : 'W folderze na wgrane pliki serwer powinien móc czytać i zapisywać.'} /></p>
 				{/if}
 				{#if data.actionsEnabled && canWriteHere}
 					<div class="acts">
 						<input bind:this={picker} type="file" multiple hidden onchange={(e) => { const f = /** @type {HTMLInputElement} */ (e.currentTarget).files; if (f?.length) upload(f); }} />
-						<button class="primary" disabled={!!opWhy || busy} onclick={() => picker?.click()}><Icon name={busy ? 'spinner' : 'upload'} size={16} class={busy ? 'spin' : ''} />Wgraj pliki</button>
+						<button class="primary" disabled={!!opWhy || busy} onclick={() => picker?.click()}><Icon name={busy ? 'spinner' : 'upload'} size={16} class={busy ? 'spin' : ''} />{tr("Wgraj pliki")}</button>
 						<Confirm action="?/mkdir" icon="plus" label="Nowy folder" fields={{ dir: data.dir }} text="Utworzy pusty folder w tym miejscu.">
-							{#snippet extra()}<label class="row">Nazwa<input name="name" bind:value={newName} required maxlength="200" /></label>{/snippet}
+							{#snippet extra()}<label class="row">{tr("Nazwa")}<input name="name" bind:value={newName} required maxlength="200" /></label>{/snippet}
 						</Confirm>
-						<form method="POST" action="?/permCheck" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost"><Icon name="lock" size={16} />Sprawdź uprawnienia</button></form>
-						{#if cur?.kind === 'media'}<form method="POST" action="?/scan" use:enhance={() => async ({ update }) => update({ reset: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost" disabled={!!opWhy || scanning} title={opWhy ?? (scanning ? 'Serwer już przegląda tę bibliotekę.' : 'Serwer przejrzy bibliotekę i doda nowe pliki, tak jak przycisk „Skanuj” w panelu administratora serwera.')}><Icon name={scanning ? 'spinner' : 'refresh'} size={16} class={scanning ? 'spin' : ''} />Odśwież bibliotekę</button></form>{/if}
+						<form method="POST" action="?/permCheck" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost"><Icon name="lock" size={16} />{tr("Sprawdź uprawnienia")}</button></form>
+						{#if cur?.kind === 'media'}<form method="POST" action="?/scan" use:enhance={() => async ({ update }) => update({ reset: false })}><input type="hidden" name="dir" value={data.dir} /><button class="ghost" disabled={!!opWhy || scanning} title={tr(opWhy ?? (scanning ? 'Serwer już przegląda tę bibliotekę.' : 'Serwer przejrzy bibliotekę i doda nowe pliki, tak jak przycisk „Skanuj” w panelu administratora serwera.'))}><Icon name={scanning ? 'spinner' : 'refresh'} size={16} class={scanning ? 'spin' : ''} />{tr("Odśwież bibliotekę")}</button></form>{/if}
 					</div>
-					<p class="small mute">Możesz też przeciągnąć pliki z komputera tutaj. Limit jednego pliku: {bytes(data.uploadMax ?? 0)}.</p>
+					<p class="small mute">{tr("Możesz też przeciągnąć pliki z komputera tutaj. Limit jednego pliku:")} {tr(bytes(data.uploadMax ?? 0))}.</p>
 				{/if}
 				{#if scans.length && cur?.kind === 'media'}
 					<ul class="scans small" aria-live="polite">
 						{#each scans as j, i}
-							<li class:mute={i > 0}><Icon name={j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : 'spinner'} size={14} class={j.status === 'queued' || j.status === 'running' ? 'spin' : ''} /> Odświeżanie „{j.library}”, {new Date(j.created * 1000).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: {scanLine(j)}{#if j.status === 'running' && j.phase_total}<progress max={j.phase_total} value={j.phase_done}></progress>{/if}</li>
+							<li class:mute={i > 0}><Icon name={j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : 'spinner'} size={14} class={j.status === 'queued' || j.status === 'running' ? 'spin' : ''} /> {tr("Odświeżanie „")}{tr(j.library)}”, {tr(new Date(j.created * 1000).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: {tr(scanLine(j))}{#if j.status === 'running' && j.phase_total}<progress max={j.phase_total} value={j.phase_done}></progress>{/if}</li>
 						{/each}
 					</ul>
 				{/if}
@@ -189,47 +191,47 @@
 				{#if queue.length}
 					<ul class="queue">
 						{#each queue as q}
-							<li><span class="nm">{q.name}</span><span class="small mute">{bytes(q.size)}</span>
-								{#if q.state === 'send'}<progress max={q.size || 1} value={q.sent}></progress><span class="small">{Math.round((q.sent / (q.size || 1)) * 100)}%</span>
-								{:else if q.state === 'ok'}<Status s="ok" text="wgrany" />{#if q.msg}<span class="small mute">{q.msg}</span>{/if}
+							<li><span class="nm">{tr(q.name)}</span><span class="small mute">{tr(bytes(q.size))}</span>
+								{#if q.state === 'send'}<progress max={q.size || 1} value={q.sent}></progress><span class="small">{tr(Math.round((q.sent / (q.size || 1)) * 100))}%</span>
+								{:else if q.state === 'ok'}<Status s="ok" text="wgrany" />{#if q.msg}<span class="small mute">{tr(q.msg)}</span>{/if}
 								{:else if q.state === 'bad'}<Status s="bad" text={q.msg ?? 'nie udało się'} />
-								{:else}<span class="small mute">czeka</span>{/if}
+								{:else}<span class="small mute">{tr("czeka")}</span>{/if}
 							</li>
 						{/each}
 					</ul>
 				{/if}
 
 				{#if !L.ready}
-					<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Czytam folder…</p>
+					<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Czytam folder…")}</p>
 				{:else if list?.error}
 					<Verdict compact v={{ level: 'bad', title: 'Nie udało się otworzyć folderu', text: list.error }} />
 				{:else if !entries.length}
-					<p class="mute">Folder jest pusty.</p>
+					<p class="mute">{tr("Folder jest pusty.")}</p>
 				{:else}
 					<div class="card flat tbl">
 						<table class="stack">
-							<thead><tr><th>Nazwa</th><th class="num">Rozmiar</th><th>Zmieniony</th>{#if adv}<th>Właściciel</th>{/if}<th><span class="sr">Akcje</span></th></tr></thead>
+							<thead><tr><th>{tr("Nazwa")}</th><th class="num">{tr("Rozmiar")}</th><th>{tr("Zmieniony")}</th>{#if adv}<th>{tr("Właściciel")}</th>{/if}<th><span class="sr">{tr("Akcje")}</span></th></tr></thead>
 							<tbody>
 								{#each entries as e (e.name)}
 									{@const p = `${data.dir}/${e.name}`}
 									<tr>
-										<td data-l="Nazwa">{#if e.dir}<a class="nm" href={href(p)}><Icon name="folder" size={15} />{e.name}</a>{:else}<span class="nm"><Icon name={e.link ? 'link' : /\.(mkv|mp4|avi|m4v|webm|mov|ts)$/i.test(e.name) ? 'film' : 'file'} size={15} />{e.name}</span>{/if}</td>
-										<td data-l="Rozmiar" class="num small">{e.dir ? '' : bytes(e.size)}</td>
-										<td data-l="Zmieniony" class="small">{when(e.mtime)}</td>
-										{#if adv}<td data-l="Właściciel" class="mono small mute">{e.owner} {e.mode}</td>{/if}
+										<td data-l="Nazwa">{#if e.dir}<a class="nm" href={href(p)}><Icon name="folder" size={15} />{tr(e.name)}</a>{:else}<span class="nm"><Icon name={e.link ? 'link' : /\.(mkv|mp4|avi|m4v|webm|mov|ts)$/i.test(e.name) ? 'film' : 'file'} size={15} />{tr(e.name)}</span>{/if}</td>
+										<td data-l="Rozmiar" class="num small">{tr(e.dir ? '' : bytes(e.size))}</td>
+										<td data-l="Zmieniony" class="small">{tr(when(e.mtime))}</td>
+										{#if adv}<td data-l="Właściciel" class="mono small mute">{tr(e.owner)} {tr(e.mode)}</td>{/if}
 										<td data-l="Akcje"><div class="acts tight">
-											{#if !e.dir}{#if opWhy || (cur?.kind === 'backup' && !canDo(role, 'admin'))}<button class="ghost small" disabled title={opWhy ?? 'Kopie bazy pobiera tylko administrator.'}><Icon name="download" size={14} />Pobierz</button>{:else}<a class="btn ghost small" href={`/maszyna/pliki/pobierz?p=${encodeURIComponent(p)}`} download><Icon name="download" size={14} />Pobierz</a>{/if}{/if}
+											{#if !e.dir}{#if opWhy || (cur?.kind === 'backup' && !canDo(role, 'admin'))}<button class="ghost small" disabled title={tr(opWhy ?? 'Kopie bazy pobiera tylko administrator.')}><Icon name="download" size={14} />{tr("Pobierz")}</button>{:else}<a class="btn ghost small" href={`/maszyna/pliki/pobierz?p=${encodeURIComponent(p)}`} download><Icon name="download" size={14} />{tr("Pobierz")}</a>{/if}{/if}
 											{#if data.actionsEnabled && canWriteHere}
 												<Confirm small action="?/rename" icon="wrench" label="Zmień nazwę" fields={{ path: p }} text={`Nowa nazwa dla „${e.name}”.${cur?.kind === 'media' ? ' Serwer zobaczy to przy następnym skanowaniu biblioteki jako nowy plik (postęp oglądania może się zgubić).' : ''}`}>
-													{#snippet extra()}<label class="row">Nowa nazwa<input name="name" value={renames[p] ?? e.name} oninput={(ev) => (renames[p] = /** @type {HTMLInputElement} */ (ev.currentTarget).value)} required maxlength="250" /></label>{/snippet}
+													{#snippet extra()}<label class="row">{tr("Nowa nazwa")}<input name="name" value={renames[p] ?? e.name} oninput={(ev) => (renames[p] = /** @type {HTMLInputElement} */ (ev.currentTarget).value)} required maxlength="250" /></label>{/snippet}
 												</Confirm>
 												<Confirm small action="?/move" icon="chevron" label="Przenieś" fields={{ path: p }} text={`Przeniesie „${e.name}” do innego folderu (tylko w dozwolonych folderach).`}>
-													{#snippet extra()}<label class="row">Do folderu<input name="to" list="dirs" value={moves[p] ?? data.dir} oninput={(ev) => (moves[p] = /** @type {HTMLInputElement} */ (ev.currentTarget).value)} required class="mono" /></label>
-														<datalist id="dirs">{#each roots as r}<option value={r.path}>{r.label}</option>{/each}{#each entries.filter((/** @type {any} */ x) => x.dir && x.name !== e.name) as d}<option value={`${data.dir}/${d.name}`}>{d.name}</option>{/each}</datalist>{/snippet}
+													{#snippet extra()}<label class="row">{tr("Do folderu")}<input name="to" list="dirs" value={moves[p] ?? data.dir} oninput={(ev) => (moves[p] = /** @type {HTMLInputElement} */ (ev.currentTarget).value)} required class="mono" /></label>
+														<datalist id="dirs">{#each roots as r}<option value={r.path}>{tr(r.label)}</option>{/each}{#each entries.filter((/** @type {any} */ x) => x.dir && x.name !== e.name) as d}<option value={`${data.dir}/${d.name}`}>{tr(d.name)}</option>{/each}</datalist>{/snippet}
 												</Confirm>
 												<Confirm small action="?/trash" icon="trash" label="Do kosza" danger={guarded} totp={guarded} fields={{ path: p, kind: cur?.kind ?? '' }} blocked={trashWhy}
 													text={guarded ? `„${e.name}” trafi do kosza w tym folderze. Serwer przestanie to widzieć. Możesz to przywrócić niżej; panel nigdy sam nie opróżnia kosza biblioteki.` : `„${e.name}” trafi do kosza. Możesz to przywrócić niżej.`}>
-													{#snippet extra()}{#if guarded}<label class="chk"><input type="checkbox" name="confirm" value="tak" required />Tak, chcę przenieść {cur?.kind === 'media' ? 'plik z biblioteki' : 'tę kopię'} do kosza.</label>{/if}{/snippet}
+													{#snippet extra()}{#if guarded}<label class="chk"><input type="checkbox" name="confirm" value="tak" required />{tr("Tak, chcę przenieść")} {tr(cur?.kind === 'media' ? 'plik z biblioteki' : 'tę kopię')} {tr("do kosza.")}</label>{/if}{/snippet}
 												</Confirm>
 											{/if}
 										</div></td>
@@ -238,33 +240,33 @@
 							</tbody>
 						</table>
 					</div>
-					{#if list.truncated}<p class="small mute">Pokazano pierwsze 3000 pozycji.</p>{/if}
+					{#if list.truncated}<p class="small mute">{tr("Pokazano pierwsze 3000 pozycji.")}</p>{/if}
 				{/if}
-				{#if form?.actError}<p class="err small">{form.actError}</p>{/if}
+				{#if form?.actError}<p class="err small">{tr(form.actError)}</p>{/if}
 			</article>
 		{/if}
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="trash" size={18} />Kosz</h2><Help text="Pliki „usunięte” w panelu leżą w ukrytym folderze .lisek-trash obok, dopóki ktoś nie usunie ich na zawsze. Serwer ich nie widzi. Panel nigdy sam nie opróżnia kosza." /></div>
+			<div class="hd"><h2><Icon name="trash" size={18} />{tr("Kosz")}</h2><Help text="Pliki „usunięte” w panelu leżą w ukrytym folderze .lisek-trash obok, dopóki ktoś nie usunie ich na zawsze. Serwer ich nie widzi. Panel nigdy sam nie opróżnia kosza." /></div>
 			{#if !T.ready}
-				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Czytam kosz…</p>
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Czytam kosz…")}</p>
 			{:else if !trash?.items?.length}
-				<p class="small mute">Kosz jest pusty.</p>
+				<p class="small mute">{tr("Kosz jest pusty.")}</p>
 			{:else}
 				<div class="card flat tbl">
 					<table class="stack">
-						<thead><tr><th>Co</th><th>Kiedy</th><th class="num">Rozmiar</th><th><span class="sr">Akcje</span></th></tr></thead>
+						<thead><tr><th>{tr("Co")}</th><th>{tr("Kiedy")}</th><th class="num">{tr("Rozmiar")}</th><th><span class="sr">{tr("Akcje")}</span></th></tr></thead>
 						<tbody>
 							{#each trash.items as t}
 								<tr>
-									<td data-l="Co" class="mono small">{t.path}</td>
-									<td data-l="Kiedy" class="small">{days(t.when) === 0 ? 'dziś' : `${days(t.when)} dni temu`}{#if t.by} · {t.by}{/if}</td>
-									<td data-l="Rozmiar" class="num small">{bytes(t.size ?? 0)}</td>
+									<td data-l="Co" class="mono small">{tr(t.path)}</td>
+									<td data-l="Kiedy" class="small">{tr(days(t.when) === 0 ? 'dziś' : `${days(t.when)} dni temu`)}{#if t.by} · {tr(t.by)}{/if}</td>
+									<td data-l="Rozmiar" class="num small">{tr(bytes(t.size ?? 0))}</td>
 									<td data-l="Akcje"><div class="acts tight">
 										{#if data.actionsEnabled}
 											<Confirm small action="?/untrash" icon="undo" label="Przywróć" fields={{ root: t.root, id: t.id }} text={`Wróci na stare miejsce: ${t.path}`} />
 											<Confirm small action="?/purge" icon="trash" label="Usuń na zawsze" danger totp fields={{ root: t.root, id: t.id }} text={`${t.path} zostanie usunięty na zawsze. Tego nie da się cofnąć.`}>
-												{#snippet extra()}<label class="chk"><input type="checkbox" name="confirm" value="tak" required />Rozumiem, że tego nie da się cofnąć.</label>{/snippet}
+												{#snippet extra()}<label class="chk"><input type="checkbox" name="confirm" value="tak" required />{tr("Rozumiem, że tego nie da się cofnąć.")}</label>{/snippet}
 											</Confirm>
 										{/if}
 									</div></td>

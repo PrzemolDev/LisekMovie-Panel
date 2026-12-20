@@ -1,5 +1,6 @@
 <!-- A log from the server machine, live: new lines appear as they are written. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { onMount, tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { toast } from '#lib/toast.svelte.js';
@@ -78,20 +79,21 @@
 	function onScroll() {
 		if (box) follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
 	}
+	const tr = useTr();
 </script>
 
 <div class="ll">
 	<div class="tools small">
-		{#if connected}<span class="on"><span class="pulse"></span>na żywo</span>{:else if err}<span class="err"><Icon name="bad" size={14} />{err}</span>{:else}<span class="mute"><Icon name="spinner" size={14} class="spin" />łączę…</span>{/if}
-		<span class="q"><Icon name="search" size={15} /><input type="search" bind:value={q} placeholder="Szukaj w logu…" aria-label="Szukaj w logu" /></span>
-		<label class="chk"><input type="checkbox" bind:checked={errorsOnly} /> tylko błędy i ostrzeżenia</label>
+		{#if connected}<span class="on"><span class="pulse"></span>{tr("na żywo")}</span>{:else if err}<span class="err"><Icon name="bad" size={14} />{tr(err)}</span>{:else}<span class="mute"><Icon name="spinner" size={14} class="spin" />{tr("łączę…")}</span>{/if}
+		<span class="q"><Icon name="search" size={15} /><input type="search" bind:value={q} placeholder={tr("Szukaj w logu…")} aria-label={tr("Szukaj w logu")} /></span>
+		<label class="chk"><input type="checkbox" bind:checked={errorsOnly} /> {tr("tylko błędy i ostrzeżenia")}</label>
 		<span class="grow"></span>
-		<button class="ghost" onclick={copy} disabled={!shown.length} title="Skopiuj widoczne linie"><Icon name="copy" size={15} />Kopiuj</button>
-		<button class="ghost" onclick={download} disabled={!lines.length} title="Zapisz cały log jako plik .txt"><Icon name="download" size={15} />Pobierz plik</button>
+		<button class="ghost" onclick={copy} disabled={!shown.length} title={tr("Skopiuj widoczne linie")}><Icon name="copy" size={15} />{tr("Kopiuj")}</button>
+		<button class="ghost" onclick={download} disabled={!lines.length} title={tr("Zapisz cały log jako plik .txt")}><Icon name="download" size={15} />{tr("Pobierz plik")}</button>
 	</div>
 	<div class="box">
-		<pre bind:this={box} onscroll={onScroll} aria-live="off">{#each shown as l}<span class="ln {lvl(l)}">{#each parts(l) as [t, hit]}{#if hit}<mark>{t}</mark>{:else}{t}{/if}{/each}</span>{:else}<span class="empty">{connected ? (lines.length ? '(nic nie pasuje do filtra)' : '(pusto)') : ''}</span>{/each}</pre>
-		{#if !follow}<button class="down small" onclick={() => { follow = true; box?.scrollTo({ top: box.scrollHeight }); }}><Icon name="down" size={14} />Na dół</button>{/if}
+		<pre bind:this={box} onscroll={onScroll} aria-live="off">{#each shown as l}<span class="ln {lvl(l)}">{#each parts(l) as [t, hit]}{#if hit}<mark>{tr(t)}</mark>{:else}{tr(t)}{/if}{/each}</span>{:else}<span class="empty">{tr(connected ? (lines.length ? '(nic nie pasuje do filtra)' : '(pusto)') : '')}</span>{/each}</pre>
+		{#if !follow}<button class="down small" onclick={() => { follow = true; box?.scrollTo({ top: box.scrollHeight }); }}><Icon name="down" size={14} />{tr("Na dół")}</button>{/if}
 	</div>
 </div>
 

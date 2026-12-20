@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import AppCard from '#lib/components/AppCard.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Help from '#lib/components/Help.svelte';
@@ -17,28 +18,29 @@
 	/** Where the button on an alert leads. @param {any} a */
 	const action = (a) =>
 		a.kind === 'access' ? ['/ustawienia', 'Otwórz ustawienia'] : a.kind === 'ci' ? [`/app/${a.repo}`, 'Zobacz przyczynę'] : a.kind === 'health' ? ['/zdrowie', 'Otwórz Zdrowie'] : a.kind === 'version' || a.kind === 'release' ? ['/wydania', 'Otwórz Wydania'] : a.repo ? [`/app/${a.repo}`, 'Szczegóły'] : null;
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Przegląd · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Przegląd · LisekMovie Panel")}</title></svelte:head>
 
 {#if !data.ready}
 	<Verdict hero v={{ level: 'info', title: 'Pobieram dane z GitHuba…', text: 'Pierwsze sprawdzenie wszystkich repozytoriów trwa kilkanaście sekund. Strona odświeży się sama.' }} />
 	<div class="grid-4 gap">{#each Array(4) as _}<div class="card sk"><span class="skeleton" style="width: 50%; height: 14px"></span><span class="skeleton" style="width: 40%; height: 30px"></span><span class="skeleton" style="width: 100%; height: 28px"></span></div>{/each}</div>
 {:else}
 	<Verdict hero v={{ level: data.summary.level, title: data.summary.title.replace(/^Stan projektu: /, ''), text: data.summary.text }}>
-		<span class="chip lvl-{okApps === data.repos.length ? 'ok' : 'info'}"><Icon name="check" size={14} stroke={2.4} />{okApps} z {data.repos.length} aplikacji bez problemów</span>
+		<span class="chip lvl-{okApps === data.repos.length ? 'ok' : 'info'}"><Icon name="check" size={14} stroke={2.4} />{tr(okApps)} {tr("z")} {tr(data.repos.length)} {tr("aplikacji bez problemów")}</span>
 	</Verdict>
 
 	{#if urgent.length}
-		<section class="alerts" aria-label="Wymaga uwagi">
+		<section class="alerts" aria-label={tr("Wymaga uwagi")}>
 			{#each urgent as a}
 				<article class="card alert lvl-{a.level}">
 					<span class="ai"><Icon name={a.level} size={20} /></span>
 					<div class="ab">
-						<p class="at"><span class="chip lvl-{a.level}">{a.level === 'bad' ? 'Błąd' : 'Uwaga'}</span>{a.title}</p>
-						<p class="ad">{#if a.repo}<a href="/app/{a.repo}">{a.label}</a>:{' '}{:else if a.label}{a.label}:{' '}{/if}{a.text}</p>
-						{#if a.next}<p class="an">{a.next}</p>{/if}
-						{#if action(a)}<a class="btn {a.level === 'bad' ? 'primary' : ''}" href={action(a)?.[0]}>{action(a)?.[1]}</a>{/if}
+						<p class="at"><span class="chip lvl-{a.level}">{tr(a.level === 'bad' ? 'Błąd' : 'Uwaga')}</span>{tr(a.title)}</p>
+						<p class="ad">{#if a.repo}<a href="/app/{a.repo}">{tr(a.label)}</a>:{tr(' ')}{:else if a.label}{tr(a.label)}:{tr(' ')}{/if}{tr(a.text)}</p>
+						{#if a.next}<p class="an">{tr(a.next)}</p>{/if}
+						{#if action(a)}<a class="btn {a.level === 'bad' ? 'primary' : ''}" href={action(a)?.[0]}>{tr(action(a)?.[1])}</a>{/if}
 					</div>
 				</article>
 			{/each}
@@ -46,29 +48,29 @@
 	{/if}
 
 	{#if data.cards.length}
-		<section class="grid-4 gap" aria-label="Najważniejsze liczby">{#each data.cards as c}<StatCard {c} />{/each}</section>
+		<section class="grid-4 gap" aria-label={tr("Najważniejsze liczby")}>{#each data.cards as c}<StatCard {c} />{/each}</section>
 	{/if}
 
 	<section class="section">
-		<header><h2>Aplikacje</h2><Help text="Każda karta to jeden program: aktualna wersja, ile zmian czeka na wydanie i wynik ostatnich testów." /></header>
+		<header><h2>{tr("Aplikacje")}</h2><Help text="Każda karta to jeden program: aktualna wersja, ile zmian czeka na wydanie i wynik ostatnich testów." /></header>
 		<div class="grid">{#each main as r (r.full_name)}<AppCard {r} mode={data.mode} />{/each}</div>
 	</section>
 
 	<div class="two">
 		<section class="card">
-			<header class="ch"><h2>Ostatnie zdarzenia</h2><Help text="Wszystko, co się działo we wszystkich repozytoriach: nowe wersje, zmiany w kodzie i wyniki testów, od najnowszych." /><a class="more" href="/aktywnosc">Wszystkie</a></header>
+			<header class="ch"><h2>{tr("Ostatnie zdarzenia")}</h2><Help text="Wszystko, co się działo we wszystkich repozytoriach: nowe wersje, zmiany w kodzie i wyniki testów, od najnowszych." /><a class="more" href="/aktywnosc">{tr("Wszystkie")}</a></header>
 			<Timeline events={data.events} repos={data.repos} limit={8} filters={false} />
 		</section>
 		{#if plugins.length}
 			<section class="card">
 				<header class="ch">
-					<h2>Pluginy metadanych</h2>
+					<h2>{tr("Pluginy metadanych")}</h2>
 					<Help text="Pluginy to dodatki do serwera. Każdy pobiera opisy, plakaty i oceny z jednego serwisu (np. TMDB, AniList). Rzadko się zmieniają, więc „uśpione” to tu normalna rzecz." />
-					<span class="mute small more">{pluginsOk} z {plugins.length} bez problemów</span>
+					<span class="mute small more">{tr(pluginsOk)} {tr("z")} {tr(plugins.length)} {tr("bez problemów")}</span>
 				</header>
 				<ul class="plist">
 					{#each plugins as r (r.full_name)}
-						<li><a href="/app/{r.full_name}">{r.label}</a><span class="mute small num">{r.release?.tag ?? (r.versions?.code ? 'v' + r.versions.code : '')}</span>{#if r.error}<span class="chip lvl-warn"><Icon name="warn" size={13} />brak dostępu</span>{:else}<span class="chip lvl-{r.ci?.level ?? 'info'}"><Icon name={r.ci?.level ?? 'info'} size={13} />{r.ci?.level === 'ok' ? 'OK' : r.ci?.level === 'bad' ? 'błąd' : r.ci?.level === 'run' ? 'w trakcie' : 'bez testów'}</span>{/if}</li>
+						<li><a href="/app/{r.full_name}">{tr(r.label)}</a><span class="mute small num">{tr(r.release?.tag ?? (r.versions?.code ? 'v' + r.versions.code : ''))}</span>{#if r.error}<span class="chip lvl-warn"><Icon name="warn" size={13} />{tr("brak dostępu")}</span>{:else}<span class="chip lvl-{r.ci?.level ?? 'info'}"><Icon name={r.ci?.level ?? 'info'} size={13} />{tr(r.ci?.level === 'ok' ? 'OK' : r.ci?.level === 'bad' ? 'błąd' : r.ci?.level === 'run' ? 'w trakcie' : 'bez testów')}</span>{/if}</li>
 					{/each}
 				</ul>
 			</section>
@@ -78,8 +80,8 @@
 	{#if fyi.length}
 		<section class="section">
 			<details class="card">
-				<summary><Icon name="chevron" size={16} class="chev" /><h2 class="inline">Warto wiedzieć ({fyi.length})</h2> <span class="mute small">przypomnienia, nic pilnego</span></summary>
-				<div class="grid fyi">{#each fyi as a}<div><p class="small mute">{#if a.repo}<a href="/app/{a.repo}">{a.label}</a>{:else}{a.label}{/if}</p><Verdict v={a} compact /></div>{/each}</div>
+				<summary><Icon name="chevron" size={16} class="chev" /><h2 class="inline">{tr("Warto wiedzieć (")}{tr(fyi.length)})</h2> <span class="mute small">{tr("przypomnienia, nic pilnego")}</span></summary>
+				<div class="grid fyi">{#each fyi as a}<div><p class="small mute">{#if a.repo}<a href="/app/{a.repo}">{tr(a.label)}</a>{:else}{tr(a.label)}{/if}</p><Verdict v={a} compact /></div>{/each}</div>
 			</details>
 		</section>
 	{/if}

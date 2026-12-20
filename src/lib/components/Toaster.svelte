@@ -1,14 +1,16 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Icon from './Icon.svelte';
 	import { toasts, dismiss } from '#lib/toast.svelte.js';
+	const tr = useTr();
 </script>
 
 <div class="toasts" role="status" aria-live="polite">
 	{#each toasts as t (t.id)}
 		<div class="toast lvl-{t.level} rise">
 			<span class="i"><Icon name={t.level} size={18} /></span>
-			<div class="b"><b>{t.text}</b>{#if t.hint}<span>{t.hint}</span>{/if}</div>
-			<button class="ghost icon" aria-label="Zamknij" onclick={() => dismiss(t.id)}><Icon name="x" size={16} /></button>
+			<div class="b"><b>{tr(t.text)}</b>{#if t.hint}<span>{tr(t.hint)}</span>{/if}</div>
+			<button class="ghost icon" aria-label={tr("Zamknij")} onclick={() => dismiss(t.id)}><Icon name="x" size={16} /></button>
 		</div>
 	{/each}
 </div>

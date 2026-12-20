@@ -4,6 +4,7 @@ import { app, hasUsers } from '#lib/server/app.js';
 import { SESSION_COOKIE, userForSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
+import { pickLang } from '#lib/i18n.js';
 
 const OPEN = ['/login', '/setup'];
 
@@ -17,6 +18,9 @@ export async function handle({ event, resolve }) {
 	event.locals.mode = event.cookies.get('lmp_mode') === 'advanced' ? 'advanced' : 'simple';
 	const th = event.cookies.get('lmp_theme');
 	event.locals.theme = th === 'light' || th === 'dark' ? th : 'auto';
+	const lp = event.cookies.get('lmp_lang');
+	event.locals.langPref = lp === 'pl' || lp === 'en' ? lp : 'auto';
+	event.locals.lang = pickLang(lp, event.request.headers.get('accept-language'));
 	event.locals.density = event.cookies.get('lmp_density') === 'compact' ? 'compact' : 'comfortable';
 
 	// The public status page, only when switched on (PANEL_PUBLIC_STATUS=1).
@@ -47,7 +51,7 @@ export async function handle({ event, resolve }) {
 	// Compact density is an advanced-mode setting.
 	const density = event.locals.mode === 'advanced' ? event.locals.density : 'comfortable';
 	const res = await resolve(event, {
-		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="pl" data-theme="${event.locals.theme}" data-density="${density}">`)
+		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${event.locals.lang}" data-theme="${event.locals.theme}" data-density="${density}">`)
 	});
 	res.headers.set('X-Content-Type-Options', 'nosniff');
 	res.headers.set('Referrer-Policy', 'same-origin');

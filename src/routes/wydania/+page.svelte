@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Release from '#lib/components/Release.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -37,27 +38,28 @@
 		const res = await fetch(`/api/compare?repo=${encodeURIComponent(repo)}&base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`);
 		if (res.ok) cmp = await res.json(); else cmpErr = (await res.json().catch(() => ({}))).message ?? 'Nie udało się porównać.';
 	}
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Wersje i wydania · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Wersje i wydania · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section">
-	<h1>Wersje i wydania</h1>
-	<p class="lede">Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają.</p>
+	<h1>{tr("Wersje i wydania")}</h1>
+	<p class="lede">{tr("Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają.")}</p>
 	<Verdict hero v={pageV} />
 
 	<div class="card flat overview scroll">
 		<table class="stack">
-			<thead><tr><th>Aplikacja</th><th>Wydana wersja</th><th>Kiedy</th><th>W kodzie</th><th>Czeka na wydanie</th><th>Proponowana</th></tr></thead>
+			<thead><tr><th>{tr("Aplikacja")}</th><th>{tr("Wydana wersja")}</th><th>{tr("Kiedy")}</th><th>{tr("W kodzie")}</th><th>{tr("Czeka na wydanie")}</th><th>{tr("Proponowana")}</th></tr></thead>
 			<tbody>
 				{#each data.repos as x}
 					<tr class:sel={x.full_name === repo} onclick={() => (repo = x.full_name)}>
-						<td><button class="link" aria-pressed={x.full_name === repo} onclick={() => (repo = x.full_name)}>{x.label}</button></td>
-						<td class="num"><b>{x.versions.release ?? x.versions.tag ?? '—'}</b>{#if x.releases[0]?.pre}{' '}<span class="chip">testowa</span>{/if}</td>
-						<td>{x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release) ? ago(x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release).date) : '—'}</td>
-						<td class="num">{x.versions.code ?? '—'}{#if x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')}{' '}<Status s="warn" text="nie zgadza się" />{/if}</td>
+						<td><button class="link" aria-pressed={x.full_name === repo} onclick={() => (repo = x.full_name)}>{tr(x.label)}</button></td>
+						<td class="num"><b>{tr(x.versions.release ?? x.versions.tag ?? '—')}</b>{#if x.releases[0]?.pre}{tr(' ')}<span class="chip">{tr("testowa")}</span>{/if}</td>
+						<td>{tr(x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release) ? ago(x.releases.find((/** @type {any} */ y) => y.tag === x.versions.release).date) : '—')}</td>
+						<td class="num">{tr(x.versions.code ?? '—')}{#if x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')}{tr(' ')}<Status s="warn" text="nie zgadza się" />{/if}</td>
 						<td>{#if x.ahead > 0}<Status s="info" text="{x.ahead} {plural(x.ahead, 'zmiana', 'zmiany', 'zmian')}" />{:else}<Status s="ok" text="nic" />{/if}</td>
-						<td class="num">{x.ahead > 0 ? 'v' + x.next.version : '—'}</td>
+						<td class="num">{tr(x.ahead > 0 ? 'v' + x.next.version : '—')}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -67,48 +69,48 @@
 
 {#if r}
 	<section class="section">
-		<header><h2>{r.label}</h2><a class="btn ghost" href="/app/{r.full_name}">Szczegóły aplikacji<Icon name="chevron" size={16} /></a></header>
+		<header><h2>{tr(r.label)}</h2><a class="btn ghost" href="/app/{r.full_name}">{tr("Szczegóły aplikacji")}<Icon name="chevron" size={16} /></a></header>
 		{#each r.versionIssues as i}<div class="gap"><Verdict v={{ level: i.level, title: i.level === 'warn' ? 'Numery wersji się nie zgadzają' : 'Dobrze wiedzieć', text: i.text, next: i.level === 'warn' ? 'Pokaż to Claude’owi albo programiście, żeby poprawił numer.' : '' }} compact /></div>{/each}
 
 		{#if rd}
 		<div class="card ready">
-			<h3>Gotowe do wydania? <Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></h3>
+			<h3>{tr("Gotowe do wydania?")} <Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></h3>
 			<Verdict compact v={{ level: rd.level, title: rd.title }} />
 			<ul class="checks">
 				{#each rd.checks as c}
-					<li class="lvl-{c.level}"><span class="ci"><Icon name={c.level} size={18} /></span><div><b>{c.label}</b><div class="small mute2">{c.text}</div></div></li>
+					<li class="lvl-{c.level}"><span class="ci"><Icon name={c.level} size={18} /></span><div><b>{tr(c.label)}</b><div class="small mute2">{tr(c.text)}</div></div></li>
 				{/each}
 			</ul>
-			{#if form?.relError}<p class="err" role="alert">{form.relError}</p>{/if}
+			{#if form?.relError}<p class="err" role="alert">{tr(form.relError)}</p>{/if}
 			{#if data.actionsEnabled && rd.tag && (rd.ready || !versions.includes(rd.tag))}
 				<Confirm action="?/release" primary icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. GitHub buduje wydanie." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
 			{/if}
 			{#if rd.ready}
 				{#if !data.actionsEnabled}
-					<p class="small mute">Wydanie robi się, wysyłając tag {rd.tag} (z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja docs/USER-GUIDE.md, część „Actions”).</p>
+					<p class="small mute">{tr("Wydanie robi się, wysyłając tag")} {tr(rd.tag)} {tr("(z komputera albo na GitHubie: Releases → Draft a new release). Panel może to zrobić sam, gdy włączysz akcje (instrukcja docs/USER-GUIDE.md, część „Actions”).")}</p>
 				{/if}
 			{:else if r.ahead > 0}
-				<p class="small mute">Proponowany numer następnej wersji: <b>v{r.next.version}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA. Poprawki podnoszą ostatnią cyfrę (0.4.4 → 0.4.5), nowe funkcje środkową (0.4.4 → 0.5.0), a zmiany psujące zgodność pierwszą (przed 1.0 środkową)." />. {r.next.why}</p>
+				<p class="small mute">{tr("Proponowany numer następnej wersji:")} <b>{tr("v")}{tr(r.next.version)}</b> <Help text="Numer wersji ma 3 części: GŁÓWNA.ŚREDNIA.POPRAWKA. Poprawki podnoszą ostatnią cyfrę (0.4.4 → 0.4.5), nowe funkcje środkową (0.4.4 → 0.5.0), a zmiany psujące zgodność pierwszą (przed 1.0 środkową)." />. {tr(r.next.why)}</p>
 			{/if}
 		</div>
 		{/if}
 
 		<div class="card compare">
-			<h3>Porównaj dwie wersje <Help text="Pokazuje listę zmian między dwiema wersjami, np. co nowego jest w 0.4.4 w porównaniu z 0.4.3." /></h3>
+			<h3>{tr("Porównaj dwie wersje")} <Help text="Pokazuje listę zmian między dwiema wersjami, np. co nowego jest w 0.4.4 w porównaniu z 0.4.3." /></h3>
 			<div class="row">
-				<label class="inl">Od <select bind:value={base}>{#each versions as t}<option value={t}>{t}</option>{/each}</select></label>
-				<label class="inl">do <select bind:value={head}><option value={r.branch}>obecny kod ({r.branch})</option>{#each versions as t}<option value={t}>{t}</option>{/each}</select></label>
-				<button onclick={compare} disabled={!base || base === head}>Porównaj</button>
+				<label class="inl">{tr("Od")} <select bind:value={base}>{#each versions as t}<option value={t}>{tr(t)}</option>{/each}</select></label>
+				<label class="inl">{tr("do")} <select bind:value={head}><option value={r.branch}>{tr("obecny kod (")}{tr(r.branch)})</option>{#each versions as t}<option value={t}>{tr(t)}</option>{/each}</select></label>
+				<button onclick={compare} disabled={!base || base === head}>{tr("Porównaj")}</button>
 			</div>
-			{#if cmpErr}<p class="err">{cmpErr}</p>{/if}
+			{#if cmpErr}<p class="err">{tr(cmpErr)}</p>{/if}
 			{#if cmp}
-				<p>{cmp.ahead} {plural(cmp.ahead, 'zmiana', 'zmiany', 'zmian')}{adv ? `, ${cmp.files} zmienionych plików` : ''}. <a href={cmp.url} target="_blank" rel="noopener">Zobacz na GitHubie</a></p>
-				<ul class="list">{#each cmp.commits as c}<li><span class="who" title={c.byClaude ? 'Claude' : 'człowiek'}><Icon name={c.byClaude ? 'bot' : 'user'} size={16} /></span><a href={c.url} target="_blank" rel="noopener">{c.message}</a><span class="small mute">{adv ? c.sha + ' · ' : ''}{c.byClaude ? 'Claude' : c.author} · {ago(c.date)}</span></li>{/each}</ul>
+				<p>{tr(cmp.ahead)} {tr(plural(cmp.ahead, 'zmiana', 'zmiany', 'zmian'))}{tr(adv ? `, ${cmp.files} zmienionych plików` : '')}. <a href={cmp.url} target="_blank" rel="noopener">{tr("Zobacz na GitHubie")}</a></p>
+				<ul class="list">{#each cmp.commits as c}<li><span class="who" title={tr(c.byClaude ? 'Claude' : 'człowiek')}><Icon name={c.byClaude ? 'bot' : 'user'} size={16} /></span><a href={c.url} target="_blank" rel="noopener">{tr(c.message)}</a><span class="small mute">{tr(adv ? c.sha + ' · ' : '')}{tr(c.byClaude ? 'Claude' : c.author)} · {tr(ago(c.date))}</span></li>{/each}</ul>
 			{/if}
 		</div>
 
-		<h3 class="relh">Historia wydań</h3>
-		{#each r.releases as rel, i}<div class="gap"><Release {rel} {adv} open={i === 0} /></div>{:else}<p class="mute">To repo nie ma jeszcze żadnego wydania.</p>{/each}
+		<h3 class="relh">{tr("Historia wydań")}</h3>
+		{#each r.releases as rel, i}<div class="gap"><Release {rel} {adv} open={i === 0} /></div>{:else}<p class="mute">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/each}
 	</section>
 {/if}
 

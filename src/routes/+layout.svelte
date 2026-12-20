@@ -1,4 +1,5 @@
 <script>
+	import { useTr, provideLang } from '#lib/i18n.js';
 	import { setPref as savePref } from '#lib/prefs.js';
 	import '../app.css';
 	import { onMount, tick } from 'svelte';
@@ -14,6 +15,10 @@
 
 	/** @type {{ data: any, children: import('svelte').Snippet }} */
 	let { data, children } = $props();
+	provideLang(() => data.lang);
+	$effect(() => {
+		document.documentElement.lang = data.lang;
+	});
 
 	/** Main sections: [href, label, icon, short label for the phone bar]. */
 	const NAV = [
@@ -104,7 +109,7 @@
 	});
 
 	/** @param {Record<string, string>} pref */
-	/** @param {{ mode?: string, theme?: string, density?: string }} pref */
+	/** @param {{ mode?: string, theme?: string, density?: string, lang?: string }} pref */
 	const setPref = (pref) => savePref(pref, data);
 	async function refresh() {
 		refreshing = true;
@@ -118,81 +123,90 @@
 	}
 	const MODE_HELP = 'Tryb prosty pokazuje to, co najważniejsze, z opisami. Zaawansowany dokłada szczegóły techniczne: skróty commitów, nazwy zadań i maszyn, czasy w kolejce, limit zapytań GitHuba, surowe kody błędów, dodatkowe akcje i zwartą gęstość widoku.';
 	const THEMES = /** @type {const} */ ([['auto', 'Jak w systemie', 'themeAuto'], ['dark', 'Ciemny', 'moon'], ['light', 'Jasny', 'sun']]);
+	const tr = useTr();
 </script>
 
-<svelte:head><title>LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("LisekMovie Panel")}</title></svelte:head>
 
 {#snippet modeSwitch()}
-	<div class="seg" role="group" aria-label="Tryb widoku">
-		<button class:on={data.mode === 'simple'} aria-pressed={data.mode === 'simple'} onclick={() => setPref({ mode: 'simple' })}>Prosty</button>
-		<button class:on={data.mode === 'advanced'} aria-pressed={data.mode === 'advanced'} onclick={() => setPref({ mode: 'advanced' })}>Zaawansowany</button>
+	<div class="seg" role="group" aria-label={tr("Tryb widoku")}>
+		<button class:on={data.mode === 'simple'} aria-pressed={data.mode === 'simple'} onclick={() => setPref({ mode: 'simple' })}>{tr("Prosty")}</button>
+		<button class:on={data.mode === 'advanced'} aria-pressed={data.mode === 'advanced'} onclick={() => setPref({ mode: 'advanced' })}>{tr("Zaawansowany")}</button>
 	</div>
 {/snippet}
 
 {#snippet themeSwitch()}
-	<div class="seg three" role="group" aria-label="Motyw">
+	<div class="seg three" role="group" aria-label={tr("Motyw")}>
 		{#each THEMES as [id, label, icon]}
-			<button class:on={data.theme === id} aria-pressed={data.theme === id} title={label} aria-label="Motyw: {label}" onclick={() => setPref({ theme: id })}><Icon name={icon} size={16} /></button>
+			<button class:on={data.theme === id} aria-pressed={data.theme === id} title={tr(label)} aria-label={tr(`Motyw: ${label}`)} onclick={() => setPref({ theme: id })}><Icon name={icon} size={16} /></button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet langSwitch()}
+	<div class="seg three" role="group" aria-label={tr("Język")}>
+		{#each [['auto', tr('Auto')], ['pl', 'PL'], ['en', 'EN']] as [id, label]}
+			<button class:on={(data.langPref ?? 'auto') === id} aria-pressed={(data.langPref ?? 'auto') === id} onclick={() => setPref({ lang: id })}>{label}</button>
 		{/each}
 	</div>
 {/snippet}
 
 {#snippet densitySwitch()}
-	<div class="seg" role="group" aria-label="Gęstość widoku">
-		<button class:on={data.density !== 'compact'} aria-pressed={data.density !== 'compact'} onclick={() => setPref({ density: 'comfortable' })}><Icon name="comfortable" size={15} />Wygodna</button>
-		<button class:on={data.density === 'compact'} aria-pressed={data.density === 'compact'} onclick={() => setPref({ density: 'compact' })}><Icon name="compact" size={15} />Zwarta</button>
+	<div class="seg" role="group" aria-label={tr("Gęstość widoku")}>
+		<button class:on={data.density !== 'compact'} aria-pressed={data.density !== 'compact'} onclick={() => setPref({ density: 'comfortable' })}><Icon name="comfortable" size={15} />{tr("Wygodna")}</button>
+		<button class:on={data.density === 'compact'} aria-pressed={data.density === 'compact'} onclick={() => setPref({ density: 'compact' })}><Icon name="compact" size={15} />{tr("Zwarta")}</button>
 	</div>
 {/snippet}
 
 {#if data.user && !page.url.pathname.startsWith('/setup') && page.url.pathname !== '/status'}
 	<div class="shell" data-mode={data.mode}>
-		<aside class="side" aria-label="Pasek boczny">
-			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>LisekMovie <b>Panel</b></span></a>
-			<nav aria-label="Główne">
+		<aside class="side" aria-label={tr("Pasek boczny")}>
+			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>{tr("LisekMovie")} <b>{tr("Panel")}</b></span></a>
+			<nav aria-label={tr("Główne")}>
 				{#each NAV as [href, label, icon]}
 					<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
-						<Icon name={icon} size={18} /><span class="l">{label}</span>
-						{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'} aria-label="{badge(href)} do sprawdzenia">{badge(href)}</span>{/if}
+						<Icon name={icon} size={18} /><span class="l">{tr(label)}</span>
+						{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'} aria-label={tr(`${badge(href)} do sprawdzenia`)}>{tr(badge(href))}</span>{/if}
 					</a>
 				{/each}
 			</nav>
 			<div class="foot">
-				<p class="lbl side-lbl">Tryb widoku <Help text={MODE_HELP} /></p>
+				<p class="lbl side-lbl">{tr("Tryb widoku")} <Help text={MODE_HELP} /></p>
 				{@render modeSwitch()}
 				{#if data.mode === 'advanced'}{@render densitySwitch()}{/if}
 				<div class="me">
-					<span class="av" aria-hidden="true">{data.user.name.slice(0, 1).toUpperCase()}</span>
-					<span class="who"><b>{data.user.name}</b><span>{ROLES[/** @type {keyof typeof ROLES} */ (data.user.role)]?.label ?? "Zalogowany"}</span></span>
-					<form method="POST" action="/logout"><button class="icon" aria-label="Wyloguj" title="Wyloguj"><Icon name="logout" size={16} /></button></form>
+					<span class="av" aria-hidden="true">{tr(data.user.name.slice(0, 1).toUpperCase())}</span>
+					<span class="who"><b>{tr(data.user.name)}</b><span>{tr(ROLES[/** @type {keyof typeof ROLES} */ (data.user.role)]?.label ?? "Zalogowany")}</span></span>
+					<form method="POST" action="/logout"><button class="icon" aria-label={tr("Wyloguj")} title={tr("Wyloguj")}><Icon name="logout" size={16} /></button></form>
 				</div>
-				<div class="theme-row"><span class="xs mute">Motyw</span>{@render themeSwitch()}</div>
+				<div class="theme-row"><span class="xs mute">{tr("Motyw")}</span>{@render themeSwitch()}</div>
 			</div>
 		</aside>
 
 		<div class="main">
 			<header class="top">
-				<a class="mlogo" href="/" aria-label="LisekMovie Panel, przegląd"><img src="/logo.svg" alt="" width="30" height="30" /></a>
-				<h1 class="title">{title}</h1>
-				<button class="search" onclick={() => (palette = true)} aria-label="Szukaj (Ctrl+K)"><Icon name="search" size={16} /><span>Szukaj aplikacji, usług, ustawień…</span><kbd>Ctrl K</kbd></button>
-				<span class="conn" title={live ? 'Strona odświeża się sama' : 'Brak połączenia na żywo; dane mogą być starsze'}>
+				<a class="mlogo" href="/" aria-label={tr("LisekMovie Panel, przegląd")}><img src="/logo.svg" alt="" width="30" height="30" /></a>
+				<h1 class="title">{tr(title)}</h1>
+				<button class="search" onclick={() => (palette = true)} aria-label={tr("Szukaj (Ctrl+K)")}><Icon name="search" size={16} /><span>{tr("Szukaj aplikacji, usług, ustawień…")}</span><kbd>{tr("Ctrl K")}</kbd></button>
+				<span class="conn" title={tr(live ? 'Strona odświeża się sama' : 'Brak połączenia na żywo; dane mogą być starsze')}>
 					<span class="dot" class:live aria-hidden="true"></span>
 					<span class="ct">
-						{#if data.status?.updatedAt}{live ? 'Połączono' : 'Bez połączenia'} · {ago(data.status.updatedAt, now)}{:else}Pobieram dane z GitHuba…{/if}
-						{#if data.mode === 'advanced' && data.status?.rate?.remaining != null}<span class="rate"> · limit {data.status.rate.remaining}/{data.status.rate.limit}</span>{/if}
+						{#if data.status?.updatedAt}{tr(live ? 'Połączono' : 'Bez połączenia')} · {tr(ago(data.status.updatedAt, now))}{:else}{tr("Pobieram dane z GitHuba…")}{/if}
+						{#if data.mode === 'advanced' && data.status?.rate?.remaining != null}<span class="rate"> {tr("· limit")} {tr(data.status.rate.remaining)}/{tr(data.status.rate.limit)}</span>{/if}
 					</span>
 				</span>
-				<button class="icon" onclick={refresh} disabled={refreshing} aria-label="Odśwież teraz" title="Odśwież teraz"><Icon name="refresh" size={17} class={refreshing ? 'spin' : ''} /></button>
+				<button class="icon" onclick={refresh} disabled={refreshing} aria-label={tr("Odśwież teraz")} title={tr("Odśwież teraz")}><Icon name="refresh" size={17} class={refreshing ? 'spin' : ''} /></button>
 				<div class="bellw">
-					<button class="icon" onclick={() => (bell = !bell)} aria-expanded={bell} aria-controls="bell-pop" aria-label={alertCount ? `Powiadomienia: ${alertCount} do sprawdzenia` : 'Powiadomienia: nic nowego'}>
-						<Icon name="bell" size={17} />{#if alertCount}<span class="badge pip" class:warn={!data.alerts.bad} aria-hidden="true">{alertCount}</span>{/if}
+					<button class="icon" onclick={() => (bell = !bell)} aria-expanded={bell} aria-controls="bell-pop" aria-label={tr(alertCount ? `Powiadomienia: ${alertCount} do sprawdzenia` : 'Powiadomienia: nic nowego')}>
+						<Icon name="bell" size={17} />{#if alertCount}<span class="badge pip" class:warn={!data.alerts.bad} aria-hidden="true">{tr(alertCount)}</span>{/if}
 					</button>
 					{#if bell}
-						<div id="bell-pop" class="pop rise" role="dialog" aria-label="Powiadomienia">
-							<header><b>Do sprawdzenia</b><button class="ghost icon" aria-label="Zamknij" onclick={() => (bell = false)}><Icon name="x" size={16} /></button></header>
+						<div id="bell-pop" class="pop rise" role="dialog" aria-label={tr("Powiadomienia")}>
+							<header><b>{tr("Do sprawdzenia")}</b><button class="ghost icon" aria-label={tr("Zamknij")} onclick={() => (bell = false)}><Icon name="x" size={16} /></button></header>
 							{#each data.alerts.list as a}
-								<a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{a.title}</b><span>{a.text}</span></span></a>
+								<a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{tr(a.title)}</b><span>{tr(a.text)}</span></span></a>
 							{:else}
-								<p class="empty"><Icon name="ok" size={20} />Nic nie wymaga uwagi.</p>
+								<p class="empty"><Icon name="ok" size={20} />{tr("Nic nie wymaga uwagi.")}</p>
 							{/each}
 						</div>
 					{/if}
@@ -200,8 +214,8 @@
 			</header>
 			{#if data.panelUpdate || (data.status && !data.status.hasToken)}
 				<div class="strip">
-					{#if data.panelUpdate}<a href="/ustawienia#aktualizacja"><Icon name="sparkles" size={15} />Nowa wersja panelu ({data.panelUpdate} {data.panelUpdate === 1 ? 'zmiana' : 'zmian'})</a>{/if}
-					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />Brak tokena GitHuba: tylko 60 zapytań na godzinę</span>{/if}
+					{#if data.panelUpdate}<a href="/ustawienia#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
+					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />{tr("Brak tokena GitHuba: tylko 60 zapytań na godzinę")}</span>{/if}
 				</div>
 			{/if}
 			<main id="tresc" data-mode={data.mode}>
@@ -209,31 +223,33 @@
 			</main>
 		</div>
 
-		<nav class="tabbar" aria-label="Główne (telefon)">
+		<nav class="tabbar" aria-label={tr("Główne (telefon)")}>
 			{#each PHONE_NAV as [href, , icon, short]}
 				<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
-					<span class="ti"><Icon name={icon} size={22} />{#if badge(href)}<span class="badge pip" class:warn={data.alerts.worst[href] !== 'bad'} aria-hidden="true">{badge(href)}</span>{/if}</span>
-					{short}{#if badge(href)}<span class="sr">, {badge(href)} do sprawdzenia</span>{/if}
+					<span class="ti"><Icon name={icon} size={22} />{#if badge(href)}<span class="badge pip" class:warn={data.alerts.worst[href] !== 'bad'} aria-hidden="true">{tr(badge(href))}</span>{/if}</span>
+					{tr(short)}{#if badge(href)}<span class="sr">, {tr(badge(href))} {tr("do sprawdzenia")}</span>{/if}
 				</a>
 			{/each}
 			<button class:on={more || !PHONE.some((h) => active(h))} onclick={() => (more = !more)} aria-expanded={more} aria-controls="more-sheet">
-				<span class="ti"><Icon name="menu" size={22} />{#if moreCount}<span class="badge pip" class:warn={!moreBad} aria-hidden="true">{moreCount}</span>{/if}</span>Więcej
+				<span class="ti"><Icon name="menu" size={22} />{#if moreCount}<span class="badge pip" class:warn={!moreBad} aria-hidden="true">{tr(moreCount)}</span>{/if}</span>{tr("Więcej")}
 			</button>
 		</nav>
 		{#if more}
 			<div class="scrim" role="presentation" onclick={() => (more = false)}></div>
-			<div id="more-sheet" class="sheet rise" role="dialog" aria-label="Więcej">
-				<nav aria-label="Pozostałe zakładki">
+			<div id="more-sheet" class="sheet rise" role="dialog" aria-label={tr("Więcej")}>
+				<nav aria-label={tr("Pozostałe zakładki")}>
 					{#each NAV.filter(([h]) => !PHONE.includes(h)) as [href, label, icon]}
-						<a {href} class:on={active(href)}><Icon name={icon} size={20} /><span class="l">{label}</span>{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'}>{badge(href)}</span>{/if}</a>
+						<a {href} class:on={active(href)}><Icon name={icon} size={20} /><span class="l">{tr(label)}</span>{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'}>{tr(badge(href))}</span>{/if}</a>
 					{/each}
 				</nav>
-				<p class="lbl">Tryb widoku <Help text={MODE_HELP} /></p>
+				<p class="lbl">{tr("Tryb widoku")} <Help text={MODE_HELP} /></p>
 				{@render modeSwitch()}
-				{#if data.mode === 'advanced'}<p class="lbl">Gęstość</p>{@render densitySwitch()}{/if}
-				<p class="lbl">Motyw</p>
+				{#if data.mode === 'advanced'}<p class="lbl">{tr("Gęstość")}</p>{@render densitySwitch()}{/if}
+				<p class="lbl">{tr("Motyw")}</p>
 				{@render themeSwitch()}
-				<form method="POST" action="/logout"><button class="out2"><Icon name="logout" size={18} />Wyloguj ({data.user.name})</button></form>
+				<p class="lbl">{tr("Język")}</p>
+				{@render langSwitch()}
+				<form method="POST" action="/logout"><button class="out2"><Icon name="logout" size={18} />{tr("Wyloguj (")}{tr(data.user.name)})</button></form>
 			</div>
 		{/if}
 		<CommandPalette bind:open={palette} items={searchItems} onclose={() => (palette = false)} />

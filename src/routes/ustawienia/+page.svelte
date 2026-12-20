@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -35,73 +36,82 @@
 		releaseHintDays: ['…albo po tylu dniach od wydania', 'Gdy od ostatniego wydania minęło tyle dni i są jakieś zmiany.'],
 		queueStuckMinutes: ['Po ilu minutach job „utknął w kolejce”', 'Gdy job czeka tak długo na maszynę GitHuba, panel to zaznaczy.']
 	});
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Ustawienia · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Ustawienia · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section">
-	<h1>Ustawienia</h1>
-	<p class="lede">Wygląd, obserwowane repozytoria, powiadomienia, konto i dziennik zdarzeń.</p>
+	<h1>{tr("Ustawienia")}</h1>
+	<p class="lede">{tr("Wygląd, obserwowane repozytoria, powiadomienia, konto i dziennik zdarzeń.")}</p>
 </section>
 
 <section class="section" id="wyglad">
-	<header><h2>Wygląd</h2><Help text="Te ustawienia są zapisane w tej przeglądarce (ciasteczko). Na telefonie zmienisz je też w menu „Więcej”." /></header>
+	<header><h2>{tr("Wygląd")}</h2><Help text="Te ustawienia są zapisane w tej przeglądarce (ciasteczko). Na telefonie zmienisz je też w menu „Więcej”. Język „Automatyczny” bierze się z ustawień systemu i przeglądarki." /></header>
 	<div class="card look">
 		<div class="opt">
-			<span class="lbl">Tryb widoku</span>
-			<div class="choices" role="group" aria-label="Tryb widoku">
+			<span class="lbl">{tr("Tryb widoku")}</span>
+			<div class="choices" role="group" aria-label={tr("Tryb widoku")}>
 				{#each [['simple', 'Prosty', 'Werdykty, najważniejsze liczby i podpowiedzi. Dla każdego.', 'eye'], ['advanced', 'Zaawansowany', 'To samo plus szczegóły techniczne (lista niżej).', 'wrench']] as [id, label, text, icon]}
-					<button class="choice" class:on={data.mode === id} aria-pressed={data.mode === id} onclick={() => setPref({ mode: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span>{#if data.mode === id}<Icon name="check" size={16} />{/if}</button>
+					<button class="choice" class:on={data.mode === id} aria-pressed={data.mode === id} onclick={() => setPref({ mode: id }, data)}><Icon name={icon} size={18} /><span><b>{tr(label)}</b><span class="xs">{tr(text)}</span></span>{#if data.mode === id}<Icon name="check" size={16} />{/if}</button>
 				{/each}
 			</div>
 		</div>
 		<div class="opt">
-			<span class="lbl">Motyw</span>
-			<div class="choices three" role="group" aria-label="Motyw">
+			<span class="lbl">{tr("Motyw")}</span>
+			<div class="choices three" role="group" aria-label={tr("Motyw")}>
 				{#each [['auto', 'Automatyczny', 'Jak w systemie', 'themeAuto'], ['dark', 'Ciemny', 'Złoto na czerni', 'moon'], ['light', 'Jasny', 'Na dzień', 'sun']] as [id, label, text, icon]}
-					<button class="choice" class:on={data.theme === id} aria-pressed={data.theme === id} onclick={() => setPref({ theme: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span></button>
+					<button class="choice" class:on={data.theme === id} aria-pressed={data.theme === id} onclick={() => setPref({ theme: id }, data)}><Icon name={icon} size={18} /><span><b>{tr(label)}</b><span class="xs">{tr(text)}</span></span></button>
 				{/each}
 			</div>
 		</div>
 		<div class="opt">
-			<span class="lbl">Gęstość</span>
+			<span class="lbl">{tr("Język")}</span>
+			<div class="choices three" role="group" aria-label={tr("Język")}>
+				{#each [['auto', tr('Automatyczny'), tr('Jak w systemie'), 'language'], ['pl', 'Polski', tr('Interfejs po polsku'), 'language'], ['en', 'English', tr('Interfejs po angielsku'), 'language']] as [id, label, text, icon]}
+					<button class="choice" class:on={(data.langPref ?? 'auto') === id} aria-pressed={(data.langPref ?? 'auto') === id} onclick={() => setPref({ lang: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span></button>
+				{/each}
+			</div>
+		</div>
+		<div class="opt">
+			<span class="lbl">{tr("Gęstość")}</span>
 			{#if adv}
-				<div class="choices" role="group" aria-label="Gęstość widoku">
+				<div class="choices" role="group" aria-label={tr("Gęstość widoku")}>
 					{#each [['comfortable', 'Wygodna', 'Więcej miejsca, łatwiej dotknąć', 'comfortable'], ['compact', 'Zwarta', 'Więcej wierszy na ekranie', 'compact']] as [id, label, text, icon]}
-						<button class="choice" class:on={(data.density ?? 'comfortable') === id} aria-pressed={(data.density ?? 'comfortable') === id} onclick={() => setPref({ density: id }, data)}><Icon name={icon} size={18} /><span><b>{label}</b><span class="xs">{text}</span></span></button>
+						<button class="choice" class:on={(data.density ?? 'comfortable') === id} aria-pressed={(data.density ?? 'comfortable') === id} onclick={() => setPref({ density: id }, data)}><Icon name={icon} size={18} /><span><b>{tr(label)}</b><span class="xs">{tr(text)}</span></span></button>
 					{/each}
 				</div>
 			{:else}
-				<p class="small mute">Dostępna w trybie Zaawansowanym. W trybie Prostym zawsze wygodna.</p>
+				<p class="small mute">{tr("Dostępna w trybie Zaawansowanym. W trybie Prostym zawsze wygodna.")}</p>
 			{/if}
 		</div>
 		<details class="adds" open={adv}>
-			<summary>Co dodaje tryb Zaawansowany</summary>
-			<dl>{#each ADVANCED_ADDS as [where, what]}<dt>{where}</dt><dd>{what}</dd>{/each}</dl>
-			<p class="xs mute">Akcje (restart, aktualizacja, ponawianie testów) są dostępne w obu trybach. Tryb zmienia tylko to, ile szczegółów widać.</p>
+			<summary>{tr("Co dodaje tryb Zaawansowany")}</summary>
+			<dl>{#each ADVANCED_ADDS as [where, what]}<dt>{tr(where)}</dt><dd>{tr(what)}</dd>{/each}</dl>
+			<p class="xs mute">{tr("Akcje (restart, aktualizacja, ponawianie testów) są dostępne w obu trybach. Tryb zmienia tylko to, ile szczegółów widać.")}</p>
 		</details>
 	</div>
 </section>
 
 <section class="section">
-	<header><h2>Repozytoria</h2><Help text="Lista repozytoriów, które panel obserwuje. Usunięcie z listy nic nie zmienia na GitHubie, panel po prostu przestaje je pokazywać." /></header>
-	{#if form?.repoError}<p class="err" role="alert">{form.repoError}</p>{/if}
-	{#if form?.repoOk}<p class="ok" role="status">{form.repoOk}</p>{/if}
+	<header><h2>{tr("Repozytoria")}</h2><Help text="Lista repozytoriów, które panel obserwuje. Usunięcie z listy nic nie zmienia na GitHubie, panel po prostu przestaje je pokazywać." /></header>
+	{#if form?.repoError}<p class="err" role="alert">{tr(form.repoError)}</p>{/if}
+	{#if form?.repoOk}<p class="ok" role="status">{tr(form.repoOk)}</p>{/if}
 	<div class="card flat scroll tbl">
 		<table class="stack">
-			<thead><tr><th>Repozytorium</th><th>Nazwa w panelu</th><th>Rodzaj</th><th>Przypięte <Help text="Przypięte aplikacje są na początku listy." /></th><th>Plik z wersją <Help text="Opcjonalnie: plik, z którego panel czyta numer wersji, np. Cargo.toml. Puste = panel szuka sam." /></th><th></th></tr></thead>
+			<thead><tr><th>{tr("Repozytorium")}</th><th>{tr("Nazwa w panelu")}</th><th>{tr("Rodzaj")}</th><th>{tr("Przypięte")} <Help text="Przypięte aplikacje są na początku listy." /></th><th>{tr("Plik z wersją")} <Help text="Opcjonalnie: plik, z którego panel czyta numer wersji, np. Cargo.toml. Puste = panel szuka sam." /></th><th></th></tr></thead>
 			<tbody>
 				{#each data.repos as r (r.full_name)}
 					<tr>
-						<td><code>{r.full_name}</code></td>
+						<td><code>{tr(r.full_name)}</code></td>
 						<td colspan="4">
 							<form method="POST" action="?/updateRepo" use:enhance class="rowform">
 								<input type="hidden" name="full_name" value={r.full_name} />
-								<input name="label" value={r.label} aria-label="Nazwa w panelu" />
-								<select name="kind" value={r.kind} aria-label="Rodzaj">{#each data.kinds as k}<option value={k.k}>{k.name}</option>{/each}</select>
-								<label class="chk"><input type="checkbox" name="pinned" checked={!!r.pinned} /> tak</label>
-								<input name="version_file" value={r.version_file ?? ''} placeholder="auto" aria-label="Plik z wersją" />
-								<button><Icon name="check" size={16} />Zapisz</button>
+								<input name="label" value={r.label} aria-label={tr("Nazwa w panelu")} />
+								<select name="kind" value={r.kind} aria-label={tr("Rodzaj")}>{#each data.kinds as k}<option value={k.k}>{tr(k.name)}</option>{/each}</select>
+								<label class="chk"><input type="checkbox" name="pinned" checked={!!r.pinned} /> {tr("tak")}</label>
+								<input name="version_file" value={r.version_file ?? ''} placeholder={tr("auto")} aria-label={tr("Plik z wersją")} />
+								<button><Icon name="check" size={16} />{tr("Zapisz")}</button>
 							</form>
 						</td>
 						<td><Confirm action="?/deleteRepo" danger icon="trash" label="Usuń z panelu" okText="Usunięto {r.label} z panelu" fields={{ full_name: r.full_name }} text="Panel przestanie pokazywać {r.full_name}. Na GitHubie nic się nie zmienia; możesz je dodać z powrotem w każdej chwili." /></td>
@@ -111,163 +121,163 @@
 		</table>
 	</div>
 	<form method="POST" action="?/addRepo" use:enhance class="card add">
-		<h3>Dodaj repozytorium</h3>
+		<h3>{tr("Dodaj repozytorium")}</h3>
 		<div class="rowform">
-			<input name="full_name" placeholder="LisekMovieApp/LisekMovie-plugin-nowy" required aria-label="Repozytorium (właściciel/nazwa)" />
-			<input name="label" placeholder="Nazwa w panelu (opcjonalnie)" aria-label="Nazwa w panelu" />
-			<select name="kind" aria-label="Rodzaj">{#each data.kinds as k}<option value={k.k}>{k.name}</option>{/each}</select>
-			<button class="primary"><Icon name="plus" size={16} />Dodaj</button>
+			<input name="full_name" placeholder={tr("LisekMovieApp/LisekMovie-plugin-nowy")} required aria-label={tr("Repozytorium (właściciel/nazwa)")} />
+			<input name="label" placeholder={tr("Nazwa w panelu (opcjonalnie)")} aria-label={tr("Nazwa w panelu")} />
+			<select name="kind" aria-label={tr("Rodzaj")}>{#each data.kinds as k}<option value={k.k}>{tr(k.name)}</option>{/each}</select>
+			<button class="primary"><Icon name="plus" size={16} />{tr("Dodaj")}</button>
 		</div>
-		<p class="small mute">Możesz też wkleić cały adres, np. https://github.com/LisekMovieApp/LisekMovie-plugin-tmdb.</p>
+		<p class="small mute">{tr("Możesz też wkleić cały adres, np. https://github.com/LisekMovieApp/LisekMovie-plugin-tmdb.")}</p>
 	</form>
 </section>
 
 <section class="section">
-	<header><h2>Progi i odświeżanie</h2></header>
-	{#if form?.setError}<p class="err" role="alert">{form.setError}</p>{/if}
-	{#if form?.setOk}<p class="ok" role="status">{form.setOk}</p>{/if}
+	<header><h2>{tr("Progi i odświeżanie")}</h2></header>
+	{#if form?.setError}<p class="err" role="alert">{tr(form.setError)}</p>{/if}
+	{#if form?.setOk}<p class="ok" role="status">{tr(form.setOk)}</p>{/if}
 	<form method="POST" action="?/settings" use:enhance class="card grid2">
 		{#each Object.entries(LABELS) as [k, [label, help]]}
-			<div><label for={k}>{label} <Help text={help} /></label><input id={k} name={k} type="number" value={data.settings[k]} /></div>
+			<div><label for={k}>{tr(label)} <Help text={help} /></label><input id={k} name={k} type="number" value={data.settings[k]} /></div>
 		{/each}
-		<div><button class="primary">Zapisz ustawienia</button></div>
+		<div><button class="primary">{tr("Zapisz ustawienia")}</button></div>
 	</form>
 </section>
 
 <section class="section" id="powiadomienia">
-	<header><h2>Powiadomienia</h2><Help text="Panel może sam dać znać, gdy coś się stanie: testy przestały przechodzić, znowu działają, wyszła nowa wersja. Wiadomość przychodzi na Discorda, na e-mail albo do innego programu (webhook). Adresy są przechowywane tylko na serwerze panelu." /></header>
-	{#if form?.notifyOk}<p class="ok" role="status">{form.notifyOk}</p>{/if}
-	{#if form?.notifyError}<p class="err" role="alert">{form.notifyError}</p>{/if}
-	{#each Object.entries(data.notify.errors) as [k, v]}<p class="err small">Ostatnia próba ({k}) nie udała się: {v}</p>{/each}
+	<header><h2>{tr("Powiadomienia")}</h2><Help text="Panel może sam dać znać, gdy coś się stanie: testy przestały przechodzić, znowu działają, wyszła nowa wersja. Wiadomość przychodzi na Discorda, na e-mail albo do innego programu (webhook). Adresy są przechowywane tylko na serwerze panelu." /></header>
+	{#if form?.notifyOk}<p class="ok" role="status">{tr(form.notifyOk)}</p>{/if}
+	{#if form?.notifyError}<p class="err" role="alert">{tr(form.notifyError)}</p>{/if}
+	{#each Object.entries(data.notify.errors) as [k, v]}<p class="err small">{tr("Ostatnia próba (")}{tr(k)}{tr(") nie udała się:")} {tr(v)}</p>{/each}
 	<form method="POST" action="?/notifySave" class="card nform" use:enhance>
-		<label for="discord">Discord: adres webhooka <Help text="Na Discordzie: Ustawienia serwera → Integracje → Webhooki → Nowy webhook → Kopiuj URL. Wklej go tutaj. Wiadomości pojawią się na wybranym kanale." /></label>
-		<input id="discord" name="discord" placeholder={data.notify.discord || 'https://discord.com/api/webhooks/…'} autocomplete="off" />
-		{#if data.notify.discord}<label class="chk small"><input type="checkbox" name="discord_clear" /> usuń Discorda</label>{/if}
+		<label for="discord">{tr("Discord: adres webhooka")} <Help text="Na Discordzie: Ustawienia serwera → Integracje → Webhooki → Nowy webhook → Kopiuj URL. Wklej go tutaj. Wiadomości pojawią się na wybranym kanale." /></label>
+		<input id="discord" name="discord" placeholder={tr(data.notify.discord || 'https://discord.com/api/webhooks/…')} autocomplete="off" />
+		{#if data.notify.discord}<label class="chk small"><input type="checkbox" name="discord_clear" /> {tr("usuń Discorda")}</label>{/if}
 
-		<label for="email">E-mail <Help text="Adres, na który przyjdą powiadomienia. Wymaga ustawienia serwera poczty (SMTP_URL w pliku .env), zobacz instrukcję." /></label>
-		<input id="email" name="email" type="email" value={data.notify.email} placeholder="ty@example.com" />
-		{#if data.notify.email && !data.notify.hasMailer}<p class="small warn">Brak SMTP_URL w pliku .env, więc e-maile nie będą wysyłane.</p>{/if}
+		<label for="email">{tr("E-mail")} <Help text="Adres, na który przyjdą powiadomienia. Wymaga ustawienia serwera poczty (SMTP_URL w pliku .env), zobacz instrukcję." /></label>
+		<input id="email" name="email" type="email" value={data.notify.email} placeholder={tr("ty@example.com")} />
+		{#if data.notify.email && !data.notify.hasMailer}<p class="small warn">{tr("Brak SMTP_URL w pliku .env, więc e-maile nie będą wysyłane.")}</p>{/if}
 
 		{#if adv}
-			<label for="webhook">Webhook (dla programistów) <Help text="Panel wyśle POST z JSON-em pod ten adres. Jeśli podasz sekret, każda wiadomość ma nagłówek X-LisekMovie-Signature: sha256=HMAC(sekret, treść)." /></label>
-			<input id="webhook" name="webhook" placeholder={data.notify.webhook || 'https://…'} autocomplete="off" />
-			{#if data.notify.webhook}<label class="chk small"><input type="checkbox" name="webhook_clear" /> usuń webhook</label>{/if}
-			<label for="webhookSecret">Sekret do podpisu {data.notify.hasSecret ? '(ustawiony)' : ''}</label>
-			<input id="webhookSecret" name="webhookSecret" type="password" autocomplete="new-password" placeholder={data.notify.hasSecret ? '•••••• (zostaw puste, żeby nie zmieniać)' : ''} />
+			<label for="webhook">{tr("Webhook (dla programistów)")} <Help text="Panel wyśle POST z JSON-em pod ten adres. Jeśli podasz sekret, każda wiadomość ma nagłówek X-LisekMovie-Signature: sha256=HMAC(sekret, treść)." /></label>
+			<input id="webhook" name="webhook" placeholder={tr(data.notify.webhook || 'https://…')} autocomplete="off" />
+			{#if data.notify.webhook}<label class="chk small"><input type="checkbox" name="webhook_clear" /> {tr("usuń webhook")}</label>{/if}
+			<label for="webhookSecret">{tr("Sekret do podpisu")} {tr(data.notify.hasSecret ? '(ustawiony)' : '')}</label>
+			<input id="webhookSecret" name="webhookSecret" type="password" autocomplete="new-password" placeholder={tr(data.notify.hasSecret ? '•••••• (zostaw puste, żeby nie zmieniać)' : '')} />
 		{:else}
-			<p class="small mute">Webhook dla innych programów jest w trybie Zaawansowanym.</p>
+			<p class="small mute">{tr("Webhook dla innych programów jest w trybie Zaawansowanym.")}</p>
 		{/if}
 
 		<fieldset>
-			<legend>O czym powiadamiać</legend>
+			<legend>{tr("O czym powiadamiać")}</legend>
 			{#each data.notify.kinds as k (k.k)}
-				<label class="chk"><input type="checkbox" name="ev_{k.k}" checked={data.notify.events[k.k]} /> {k.label}</label>
+				<label class="chk"><input type="checkbox" name="ev_{k.k}" checked={data.notify.events[k.k]} /> {tr(k.label)}</label>
 			{/each}
 		</fieldset>
 
 		<fieldset>
-			<legend>Ciche godziny <Help text="W tym czasie panel nic nie wysyła. Wszystko, co się wydarzy, przyjdzie w jednej wiadomości po końcu cichych godzin. Godziny według czasu polskiego." /></legend>
-			<label class="chk"><input type="checkbox" name="quiet_on" checked={data.notify.quiet.on} /> włączone</label>
-			<div class="row">od <input name="quiet_from" aria-label="Ciche godziny od" type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> do <input name="quiet_to" aria-label="Ciche godziny do" type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> (pełne godziny)</div>
+			<legend>{tr("Ciche godziny")} <Help text="W tym czasie panel nic nie wysyła. Wszystko, co się wydarzy, przyjdzie w jednej wiadomości po końcu cichych godzin. Godziny według czasu polskiego." /></legend>
+			<label class="chk"><input type="checkbox" name="quiet_on" checked={data.notify.quiet.on} /> {tr("włączone")}</label>
+			<div class="row">{tr("od")} <input name="quiet_from" aria-label={tr("Ciche godziny od")} type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> {tr("do")} <input name="quiet_to" aria-label={tr("Ciche godziny do")} type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> {tr("(pełne godziny)")}</div>
 		</fieldset>
 
-		<div class="row"><button class="primary">Zapisz powiadomienia</button></div>
+		<div class="row"><button class="primary">{tr("Zapisz powiadomienia")}</button></div>
 	</form>
-	<form method="POST" action="?/notifyTest" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />Wyślij wiadomość testową</button></form>
+	<form method="POST" action="?/notifyTest" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />{tr("Wyślij wiadomość testową")}</button></form>
 </section>
 
 <section class="section" id="aktualizacja">
-	<header><h2>Aktualizacja panelu</h2><Help text="Panel sam sprawdza co kilka godzin, czy na GitHubie jest jego nowsza wersja. Aktualizacja pobiera zmiany, buduje panel od nowa i uruchamia go ponownie. Twoje konto, ustawienia i dziennik zostają." /></header>
+	<header><h2>{tr("Aktualizacja panelu")}</h2><Help text="Panel sam sprawdza co kilka godzin, czy na GitHubie jest jego nowsza wersja. Aktualizacja pobiera zmiany, buduje panel od nowa i uruchamia go ponownie. Twoje konto, ustawienia i dziennik zostają." /></header>
 	<div class="card">
-		<p>Wersja panelu: <b>{data.update.version}</b>{#if data.update.commit} <span class="mute small">({data.update.commit})</span>{/if}{#if data.update.checkedAt} · sprawdzono {ago(data.update.checkedAt)}{/if}</p>
+		<p>{tr("Wersja panelu:")} <b>{tr(data.update.version)}</b>{#if data.update.commit} <span class="mute small">({tr(data.update.commit)})</span>{/if}{#if data.update.checkedAt} {tr("· sprawdzono")} {tr(ago(data.update.checkedAt))}{/if}</p>
 		{#if updating}
-			<p class="ok" role="status">Panel się aktualizuje i uruchamia ponownie. Może to potrwać 1–2 minuty, strona odświeży się sama.</p>
+			<p class="ok" role="status">{tr("Panel się aktualizuje i uruchamia ponownie. Może to potrwać 1–2 minuty, strona odświeży się sama.")}</p>
 		{:else if data.update.mode === 'docker'}
-			<p>Panel działa w Dockerze. Żeby go zaktualizować, na serwerze w folderze panelu wpisz: <code>git pull && docker compose up -d --build</code></p>
+			<p>{tr("Panel działa w Dockerze. Żeby go zaktualizować, na serwerze w folderze panelu wpisz:")} <code>{tr("git pull && docker compose up -d --build")}</code></p>
 		{:else if data.update.mode === 'zip'}
-			<p>Ten panel został pobrany jako ZIP, więc nie umie zaktualizować się sam. Pobierz nowy ZIP i rozpakuj go w to samo miejsce (folder <code>data</code> i plik <code>.env</code> zostaw), albo zainstaluj panel przez <code>git clone</code>, wtedy aktualizacja będzie jednym przyciskiem. Zobacz instrukcję docs/USER-GUIDE.md, część „Updating the panel”.</p>
+			<p>{tr("Ten panel został pobrany jako ZIP, więc nie umie zaktualizować się sam. Pobierz nowy ZIP i rozpakuj go w to samo miejsce (folder")} <code>{tr("data")}</code> {tr("i plik")} <code>{tr(".env")}</code> {tr("zostaw), albo zainstaluj panel przez")} <code>{tr("git clone")}</code>{tr(", wtedy aktualizacja będzie jednym przyciskiem. Zobacz instrukcję docs/USER-GUIDE.md, część „Updating the panel”.")}</p>
 		{:else}
-			{#if data.update.error}<p class="err" role="alert">{data.update.error}</p>{/if}
-			{#if form?.updateError}<p class="err" role="alert">{form.updateError}</p>{/if}
+			{#if data.update.error}<p class="err" role="alert">{tr(data.update.error)}</p>{/if}
+			{#if form?.updateError}<p class="err" role="alert">{tr(form.updateError)}</p>{/if}
 			{#if data.update.behind > 0}
-				<p><Status s="warn" text="Jest nowsza wersja panelu" />: {data.update.behind} {data.update.behind === 1 ? 'zmiana' : 'zmian'}.</p>
-				<ul class="small">{#each data.update.changes.slice(0, 15) as c (c.sha)}<li>{c.message} <span class="mute">({ago(c.date)})</span></li>{/each}</ul>
+				<p><Status s="warn" text="Jest nowsza wersja panelu" />: {tr(data.update.behind)} {tr(data.update.behind === 1 ? 'zmiana' : 'zmian')}.</p>
+				<ul class="small">{#each data.update.changes.slice(0, 15) as c (c.sha)}<li>{tr(c.message)} <span class="mute">({tr(ago(c.date))})</span></li>{/each}</ul>
 				{#if data.update.canRestart}
 					<form method="POST" action="?/applyUpdate" use:enhance={() => { updating = true; return async ({ update }) => { await update({ invalidateAll: false }); waitForRestart(); }; }}>
-						<button class="primary">Zaktualizuj i uruchom ponownie</button>
+						<button class="primary">{tr("Zaktualizuj i uruchom ponownie")}</button>
 					</form>
 				{:else}
-					<p>Panel nie został uruchomiony przez <code>start-panel.bat</code> / <code>npm run panel</code>, więc nie może uruchomić się ponownie sam. Zamknij go i uruchom jeszcze raz przez <code>start-panel.bat</code>: zaktualizuje się przy starcie.</p>
+					<p>{tr("Panel nie został uruchomiony przez")} <code>{tr("start-panel.bat")}</code> / <code>{tr("npm run panel")}</code>{tr(", więc nie może uruchomić się ponownie sam. Zamknij go i uruchom jeszcze raz przez")} <code>{tr("start-panel.bat")}</code>{tr(": zaktualizuje się przy starcie.")}</p>
 				{/if}
 			{:else if !data.update.error && data.update.checkedAt}
 				<p class="ok"><Status s="ok" text="Masz najnowszą wersję panelu" /></p>
 			{/if}
-			<form method="POST" action="?/checkUpdate" use:enhance><button>Sprawdź teraz</button></form>
+			<form method="POST" action="?/checkUpdate" use:enhance><button>{tr("Sprawdź teraz")}</button></form>
 		{/if}
 	</div>
 </section>
 
 <section class="section">
-	<header><h2>GitHub</h2></header>
+	<header><h2>{tr("GitHub")}</h2></header>
 	<div class="card">
-		<p>Token GitHuba: {#if data.token.present}<Status s="ok" text="ustawiony" /> (wartość nigdy nie jest pokazywana){:else}<Status s="bad" text="brak" />: dopisz <code>GITHUB_TOKEN=…</code> w pliku <code>.env</code> i uruchom panel ponownie.{/if}
+		<p>{tr("Token GitHuba:")} {#if data.token.present}<Status s="ok" text="ustawiony" /> {tr("(wartość nigdy nie jest pokazywana)")}{:else}<Status s="bad" text="brak" />{tr(": dopisz")} <code>{tr("GITHUB_TOKEN=…")}</code> {tr("w pliku")} <code>{tr(".env")}</code> {tr("i uruchom panel ponownie.")}{/if}
 			<Help text="Token to hasło dla programów. Panel używa go tylko po stronie serwera, przeglądarka nigdy go nie widzi. Wystarczy token tylko do odczytu." /></p>
-		{#if data.token.rate.remaining != null}<p>Limit zapytań: zostało <b>{data.token.rate.remaining}</b> z {data.token.rate.limit}, odnowi się {when(new Date(data.token.rate.reset).toISOString())}. Odpowiedzi z pamięci podręcznej oszczędziły {data.token.rate.saved} zapytań.</p>{/if}
-		<p>Akcje (ponawianie, anulowanie, uruchamianie ręczne): <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} · token do akcji: <b>{data.writeToken ? 'osobny' : 'ten sam co do czytania'}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
+		{#if data.token.rate.remaining != null}<p>{tr("Limit zapytań: zostało")} <b>{tr(data.token.rate.remaining)}</b> {tr("z")} {tr(data.token.rate.limit)}{tr(", odnowi się")} {tr(when(new Date(data.token.rate.reset).toISOString()))}{tr(". Odpowiedzi z pamięci podręcznej oszczędziły")} {tr(data.token.rate.saved)} {tr("zapytań.")}</p>{/if}
+		<p>{tr("Akcje (ponawianie, anulowanie, uruchamianie ręczne):")} <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} {tr("· token do akcji:")} <b>{tr(data.writeToken ? 'osobny' : 'ten sam co do czytania')}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
 	</div>
 </section>
 
 <section class="section">
-	<header id="konto"><h2>Konto</h2></header>
+	<header id="konto"><h2>{tr("Konto")}</h2></header>
 	<div class="grid">
 		<form method="POST" action="?/password" use:enhance class="card">
-			<h3>Zmień hasło</h3>
-			<label for="cur">Obecne hasło</label><input id="cur" name="current" type="password" autocomplete="current-password" required />
-			<label for="np">Nowe hasło (min. 12 znaków)</label><input id="np" name="password" type="password" autocomplete="new-password" required minlength="12" />
-			<label for="np2">Powtórz nowe hasło</label><input id="np2" name="password2" type="password" autocomplete="new-password" required minlength="12" />
-			{#if form?.pwError}<p class="err" role="alert">{form.pwError}</p>{/if}
-			{#if form?.pwOk}<p class="ok" role="status">{form.pwOk}</p>{/if}
-			<button class="primary">Zmień hasło</button>
+			<h3>{tr("Zmień hasło")}</h3>
+			<label for="cur">{tr("Obecne hasło")}</label><input id="cur" name="current" type="password" autocomplete="current-password" required />
+			<label for="np">{tr("Nowe hasło (min. 12 znaków)")}</label><input id="np" name="password" type="password" autocomplete="new-password" required minlength="12" />
+			<label for="np2">{tr("Powtórz nowe hasło")}</label><input id="np2" name="password2" type="password" autocomplete="new-password" required minlength="12" />
+			{#if form?.pwError}<p class="err" role="alert">{tr(form.pwError)}</p>{/if}
+			{#if form?.pwOk}<p class="ok" role="status">{tr(form.pwOk)}</p>{/if}
+			<button class="primary">{tr("Zmień hasło")}</button>
 		</form>
 		<form method="POST" action="?/recovery" use:enhance class="card">
-			<h3>Kody odzyskiwania</h3>
-			<p>Zostało <b>{data.recoveryLeft}</b> niewykorzystanych kodów. <Help text="Kod odzyskiwania zastępuje kod z telefonu, gdy go zgubisz. Każdy działa raz. Wygenerowanie nowych unieważnia stare." /></p>
-			<label for="cur2">Hasło (dla potwierdzenia)</label><input id="cur2" name="current" type="password" autocomplete="current-password" required />
-			{#if form?.rcError}<p class="err" role="alert">{form.rcError}</p>{/if}
-			{#if form?.codes}<p class="ok">Nowe kody (zapisz je teraz, stare już nie działają):</p><ol class="codes">{#each form.codes as c}<li><code>{c}</code></li>{/each}</ol>{/if}
-			<button>Wygeneruj nowe kody</button>
+			<h3>{tr("Kody odzyskiwania")}</h3>
+			<p>{tr("Zostało")} <b>{tr(data.recoveryLeft)}</b> {tr("niewykorzystanych kodów.")} <Help text="Kod odzyskiwania zastępuje kod z telefonu, gdy go zgubisz. Każdy działa raz. Wygenerowanie nowych unieważnia stare." /></p>
+			<label for="cur2">{tr("Hasło (dla potwierdzenia)")}</label><input id="cur2" name="current" type="password" autocomplete="current-password" required />
+			{#if form?.rcError}<p class="err" role="alert">{tr(form.rcError)}</p>{/if}
+			{#if form?.codes}<p class="ok">{tr("Nowe kody (zapisz je teraz, stare już nie działają):")}</p><ol class="codes">{#each form.codes as c}<li><code>{tr(c)}</code></li>{/each}</ol>{/if}
+			<button>{tr("Wygeneruj nowe kody")}</button>
 		</form>
 		<div class="card">
-			<h3>Logowanie przez GitHub <Help text="Zamiast hasła i kodu z telefonu możesz logować się kontem GitHub (GitHub ma własne 2FA). Działa tylko konto, które tu połączysz. Wymaga aplikacji OAuth założonej na GitHubie (zobacz instrukcję)." /></h3>
-			{#if data.ghMessage}<p class="ok" role="status">{data.ghMessage}</p>{/if}
+			<h3>{tr("Logowanie przez GitHub")} <Help text="Zamiast hasła i kodu z telefonu możesz logować się kontem GitHub (GitHub ma własne 2FA). Działa tylko konto, które tu połączysz. Wymaga aplikacji OAuth założonej na GitHubie (zobacz instrukcję)." /></h3>
+			{#if data.ghMessage}<p class="ok" role="status">{tr(data.ghMessage)}</p>{/if}
 			{#if !data.github.enabled}
-				<p class="small mute">Wyłączone. Żeby włączyć, ustaw GITHUB_OAUTH_CLIENT_ID i GITHUB_OAUTH_CLIENT_SECRET w pliku .env (instrukcja docs/USER-GUIDE.md, część „Sign in with GitHub”).</p>
+				<p class="small mute">{tr("Wyłączone. Żeby włączyć, ustaw GITHUB_OAUTH_CLIENT_ID i GITHUB_OAUTH_CLIENT_SECRET w pliku .env (instrukcja docs/USER-GUIDE.md, część „Sign in with GitHub”).")}</p>
 			{:else if data.github.login}
-				<p>Połączone z kontem <b>{data.github.login}</b>.</p>
-				<form method="POST" action="?/ghUnlink" use:enhance><button>Odłącz</button></form>
+				<p>{tr("Połączone z kontem")} <b>{tr(data.github.login)}</b>.</p>
+				<form method="POST" action="?/ghUnlink" use:enhance><button>{tr("Odłącz")}</button></form>
 			{:else}
-				<p class="small">Twoje konto panelu nie jest jeszcze połączone z GitHubem.</p>
-				<a class="btn" href="/login/github?link=1" data-sveltekit-reload>Połącz z GitHubem</a>
+				<p class="small">{tr("Twoje konto panelu nie jest jeszcze połączone z GitHubem.")}</p>
+				<a class="btn" href="/login/github?link=1" data-sveltekit-reload>{tr("Połącz z GitHubem")}</a>
 			{/if}
 		</div>
 	</div>
 </section>
 
 <section class="section" id="osoby">
-	<header><h2>Osoby i role</h2><Help text="Kto ma dostęp do panelu i co może zrobić. Każda osoba ma własne hasło i kod 2FA; nikt nie dzieli konta." /></header>
-	<p>Twoja rola: <b>{data.roles.find((/** @type {any} */ r) => r.k === data.user?.role)?.label}</b>.</p>
-	<ul class="roles">{#each data.roles as r}<li><b>{r.label}</b>: {r.text}</li>{/each}</ul>
+	<header><h2>{tr("Osoby i role")}</h2><Help text="Kto ma dostęp do panelu i co może zrobić. Każda osoba ma własne hasło i kod 2FA; nikt nie dzieli konta." /></header>
+	<p>{tr("Twoja rola:")} <b>{tr(data.roles.find((/** @type {any} */ r) => r.k === data.user?.role)?.label)}</b>.</p>
+	<ul class="roles">{#each data.roles as r}<li><b>{tr(r.label)}</b>: {tr(r.text)}</li>{/each}</ul>
 	{#if data.people}
-		{#if form?.peopleError}<p class="err" role="alert">{form.peopleError}</p>{/if}
+		{#if form?.peopleError}<p class="err" role="alert">{tr(form.peopleError)}</p>{/if}
 		<div class="card flat scroll tbl">
 			<table class="stack">
-				<thead><tr><th>Osoba</th><th>Rola</th><th>Od kiedy</th><th><span class="sr">Akcje</span></th></tr></thead>
+				<thead><tr><th>{tr("Osoba")}</th><th>{tr("Rola")}</th><th>{tr("Od kiedy")}</th><th><span class="sr">{tr("Akcje")}</span></th></tr></thead>
 				<tbody>
 					{#each data.people.users as u}
 						<tr>
-							<td data-l="Osoba"><b>{u.name}</b>{#if u.id === data.user?.id}{' '}<span class="small mute">(ty)</span>{/if}{#if u.github_login}<div class="small mute">GitHub: {u.github_login}</div>{/if}</td>
-							<td data-l="Rola">{data.roles.find((/** @type {any} */ r) => r.k === u.role)?.label}</td>
-							<td data-l="Od kiedy">{ago(new Date(u.created_at).toISOString())}</td>
+							<td data-l="Osoba"><b>{tr(u.name)}</b>{#if u.id === data.user?.id}{tr(' ')}<span class="small mute">{tr("(ty)")}</span>{/if}{#if u.github_login}<div class="small mute">{tr("GitHub:")} {tr(u.github_login)}</div>{/if}</td>
+							<td data-l="Rola">{tr(data.roles.find((/** @type {any} */ r) => r.k === u.role)?.label)}</td>
+							<td data-l="Od kiedy">{tr(ago(new Date(u.created_at).toISOString()))}</td>
 							<td class="acts">
 								{#if u.id !== data.user?.id}
 									{#each data.roles.filter((/** @type {any} */ r) => r.k !== u.role) as r}
@@ -282,37 +292,37 @@
 			</table>
 		</div>
 		<form method="POST" action="?/invite" use:enhance={() => async ({ update }) => update({ reset: false })} class="invite">
-			<label for="inv-role">Zaproś osobę z rolą</label>
-			<select id="inv-role" name="role">{#each data.roles as r}<option value={r.k} selected={r.k === 'viewer'}>{r.label}</option>{/each}</select>
-			<button class="primary"><Icon name="plus" size={16} />Utwórz zaproszenie</button>
+			<label for="inv-role">{tr("Zaproś osobę z rolą")}</label>
+			<select id="inv-role" name="role">{#each data.roles as r}<option value={r.k} selected={r.k === 'viewer'}>{tr(r.label)}</option>{/each}</select>
+			<button class="primary"><Icon name="plus" size={16} />{tr("Utwórz zaproszenie")}</button>
 		</form>
 		{#if form?.inviteCode}
 			<div class="card code">
-				<p>Zaproszenie dla roli <b>{form.inviteRole}</b>. Przekaż tej osobie kod (działa raz, przez 48 godzin):</p>
-				<p class="big mono">{form.inviteCode}</p>
-				<p class="small">Ta osoba otwiera panel, klika „Dołącz do panelu” pod logowaniem, wpisuje kod, ustawia swoje hasło i 2FA. Kod pokazujemy tylko teraz.</p>
+				<p>{tr("Zaproszenie dla roli")} <b>{tr(form.inviteRole)}</b>{tr(". Przekaż tej osobie kod (działa raz, przez 48 godzin):")}</p>
+				<p class="big mono">{tr(form.inviteCode)}</p>
+				<p class="small">{tr("Ta osoba otwiera panel, klika „Dołącz do panelu” pod logowaniem, wpisuje kod, ustawia swoje hasło i 2FA. Kod pokazujemy tylko teraz.")}</p>
 			</div>
 		{/if}
 		{#if data.people.invites.length}
-			<p class="small mute">Niewykorzystane zaproszenia:</p>
+			<p class="small mute">{tr("Niewykorzystane zaproszenia:")}</p>
 			<ul class="inv">
 				{#each data.people.invites as i}
-					<li>{data.roles.find((/** @type {any} */ r) => r.k === i.role)?.label}, od {i.created_by}, wygasa {when(new Date(i.expires_at).toISOString())}
-						<form method="POST" action="?/revokeInvite" use:enhance><input type="hidden" name="id" value={i.id} /><button class="ghost small">Anuluj</button></form></li>
+					<li>{tr(data.roles.find((/** @type {any} */ r) => r.k === i.role)?.label)}{tr(", od")} {tr(i.created_by)}{tr(", wygasa")} {tr(when(new Date(i.expires_at).toISOString()))}
+						<form method="POST" action="?/revokeInvite" use:enhance><input type="hidden" name="id" value={i.id} /><button class="ghost small">{tr("Anuluj")}</button></form></li>
 				{/each}
 			</ul>
 		{/if}
 	{:else}
-		<p class="small mute">Osobami i rolami zarządza administrator panelu.</p>
+		<p class="small mute">{tr("Osobami i rolami zarządza administrator panelu.")}</p>
 	{/if}
 </section>
 
 <section class="section">
-	<header><h2>Dziennik zdarzeń</h2><Help text="Kto i kiedy logował się do panelu albo coś w nim zmieniał. Służy do kontroli bezpieczeństwa." /><a class="btn ghost small" href="/dziennik">Cały dziennik, filtry i eksport</a></header>
+	<header><h2>{tr("Dziennik zdarzeń")}</h2><Help text="Kto i kiedy logował się do panelu albo coś w nim zmieniał. Służy do kontroli bezpieczeństwa." /><a class="btn ghost small" href="/dziennik">{tr("Cały dziennik, filtry i eksport")}</a></header>
 	<div class="card flat scroll tbl audit">
 		<table class="stack">
-			<thead><tr><th>Kiedy</th><th>Kto</th><th>Co</th><th>Czego dotyczy</th><th>Wynik</th></tr></thead>
-			<tbody>{#each data.audit as a}<tr><td>{when(new Date(a.at).toISOString())}</td><td>{a.user}</td><td>{a.action}</td><td>{a.target}</td><td>{#if /^(ok|success)/i.test(a.result ?? '')}<Status s="ok" text={a.result} />{:else if /fail|error|denied|błąd/i.test(a.result ?? '')}<Status s="bad" text={a.result} />{:else}{a.result}{/if}</td></tr>{:else}<tr><td colspan="5" class="mute">Jeszcze nic się nie wydarzyło.</td></tr>{/each}</tbody>
+			<thead><tr><th>{tr("Kiedy")}</th><th>{tr("Kto")}</th><th>{tr("Co")}</th><th>{tr("Czego dotyczy")}</th><th>{tr("Wynik")}</th></tr></thead>
+			<tbody>{#each data.audit as a}<tr><td>{tr(when(new Date(a.at).toISOString()))}</td><td>{tr(a.user)}</td><td>{tr(a.action)}</td><td>{tr(a.target)}</td><td>{#if /^(ok|success)/i.test(a.result ?? '')}<Status s="ok" text={a.result} />{:else if /fail|error|denied|błąd/i.test(a.result ?? '')}<Status s="bad" text={a.result} />{:else}{tr(a.result)}{/if}</td></tr>{:else}<tr><td colspan="5" class="mute">{tr("Jeszcze nic się nie wydarzyło.")}</td></tr>{/each}</tbody>
 		</table>
 	</div>
 </section>

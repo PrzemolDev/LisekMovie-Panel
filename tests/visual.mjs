@@ -2,7 +2,7 @@
 // Run after `npm run build`: npm run test:visual   (needs `npx playwright install chromium` once)
 //
 // For each page, on a desktop (1440 x 900) and a phone (390 x 844), in dark and light theme and in
-// simple and advanced mode, it checks that:
+// simple and advanced mode (dark in Polish, light in English, from the browser language), it checks that:
 //   - the page loads with no errors in the browser console,
 //   - nothing sticks out sideways (no horizontal scrolling),
 //   - every button and link on the phone is at least 40 px tall (44 px for the main controls),
@@ -10,7 +10,7 @@
 //   - icons are not the only sign of a state (each status chip has a word in it).
 // Screenshots go to test-results/visual/ so they can be looked at (CI keeps them as an artifact).
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -32,6 +32,8 @@ const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);
 /** @type {string[]} */
 const problems = [];
+/** Text still in Polish on the English pages. @type {Set<string>} */
+const polish = new Set();
 
 try {
 	for (let i = 0; i < 100; i++) {
@@ -39,7 +41,7 @@ try {
 	}
 	const browser = await chromium.launch();
 	for (const theme of ['dark', 'light']) {
-		const ctx = await browser.newContext({ viewport: VIEWS[0][1], colorScheme: /** @type {'dark'|'light'} */ (theme), reducedMotion: 'reduce' });
+		const ctx = await browser.newContext({ viewport: VIEWS[0][1], colorScheme: /** @type {'dark'|'light'} */ (theme), locale: theme === 'dark' ? 'pl-PL' : 'en-US', reducedMotion: 'reduce' });
 		const page = await ctx.newPage();
 		/** @type {string[]} */
 		let errors = [];
@@ -104,9 +106,36 @@ try {
 					for (const s of [...new Set(r.unnamed)]) problems.push(`${where}: control without a readable name: ${s}`);
 					for (const s of r.mute) problems.push(`${where}: status chip without a word: ${s}`);
 					for (const e of errors.filter((e) => !/EventSource|host-live|host-log|favicon|503|Failed to load resource/.test(e))) problems.push(`${where}: console error: ${e}`);
+					if (theme === 'light') {
+						// The English run: note text still in Polish (a report for `npm run i18n` work, not a failure).
+						const pl = await page.evaluate(() => {
+							const found = new Set();
+							const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+							for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+								const t = n.textContent?.trim() ?? '';
+								const el = n.parentElement;
+								if (!t || !el || el.closest('code, pre, .mono, .term, script, style, [lang="pl"]')) continue;
+								if (/[ąćęłńśźżĄĆĘŁŃŚŹŻ]|(^|[\s(])(z|w|na|nie|jest|oraz|lub|albo|dla|przez|od|po|ze|wydana|sukces|brak|czeka|teraz|tylko|jeszcze|uwaga|dni|zmiany|testy|serwer|wersja)(?=[\s,.:)]|$)/.test(t)) found.add(t.slice(0, 160));
+							}
+							return [...found];
+						});
+						for (const t of pl) polish.add(`${path}\t${t}`);
+					}
 					await page.screenshot({ path: `${outDir}/${theme}-${mode}-${view}${path.replace(/\W+/g, '_') || '_'}.png`, fullPage: true });
 				}
 			}
+		}
+		if (theme === 'light') {
+			// Language switch in Settings: the page changes language at once, without a reload, and back.
+			await page.setViewportSize(VIEWS[0][1]);
+			await page.goto(base + '/ustawienia');
+			const h1 = () => page.textContent('h1');
+			if ((await h1())?.trim() !== 'Settings') problems.push(`language: English browser should get English, got "${await h1()}"`);
+			await page.click('button.choice:has-text("Polski")');
+			await page.waitForFunction(() => document.querySelector('h1')?.textContent?.trim() === 'Ustawienia', null, { timeout: 5000 }).catch(() => problems.push('language: choosing Polski did not switch the page'));
+			if ((await page.getAttribute('html', 'lang')) !== 'pl') problems.push('language: <html lang> did not follow the choice');
+			await page.click('[role=group][aria-label="Język"] button.choice:has-text("Automatyczny")');
+			await page.waitForFunction(() => document.querySelector('h1')?.textContent?.trim() === 'Settings', null, { timeout: 5000 }).catch(() => problems.push('language: Automatic did not go back to the browser language'));
 		}
 		// Sign-in page, logged out.
 		await ctx.clearCookies();
@@ -116,6 +145,8 @@ try {
 		await ctx.close();
 	}
 	await browser.close();
+	writeFileSync(`${outDir}/i18n-polish-left.txt`, [...polish].sort().join('\n') + '\n');
+	if (polish.size) console.log(`visual: ${polish.size} text(s) still in Polish on English pages, see ${outDir}/i18n-polish-left.txt`);
 	if (problems.length) {
 		console.error(`visual: ${problems.length} problem(s)\n` + problems.map((p) => '  - ' + p).join('\n'));
 		process.exitCode = 1;

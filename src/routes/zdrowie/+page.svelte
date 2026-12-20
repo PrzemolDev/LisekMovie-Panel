@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -18,12 +19,13 @@
 	);
 	/** @param {any} a */
 	const alertText = (a) => (!a ? '—' : a.unknown === 'permission' ? 'brak dostępu' : a.unknown ? 'wyłączone' : a.total ? `${a.critical + a.high} ważnych / ${a.total}` : 'brak');
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Zdrowie · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Zdrowie · LisekMovie Panel")}</title></svelte:head>
 
 <section class="section">
-	<header><h1>Zdrowie repozytoriów</h1><Help text="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut." /></header>
+	<header><h1>{tr("Zdrowie repozytoriów")}</h1><Help text="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut." /></header>
 	<Verdict hero v={verdict} />
 </section>
 
@@ -32,23 +34,23 @@
 		<table class="stack">
 			<thead>
 				<tr>
-					<th>Repozytorium</th>
-					<th>Ocena <Help text="100 = nic do poprawy. Ważny alert bezpieczeństwa odejmuje dużo, brak drobnego pliku mało." /></th>
-					<th>Alerty bezpieczeństwa <Help text="Dependabot to automat GitHuba, który sprawdza, czy biblioteki używane przez program mają znane dziury. Ważne = krytyczne i wysokie." /></th>
-					<th>Aktualizacje bibliotek <Help text="Gotowe zmiany od Dependabota (pull requesty) podnoszące wersje bibliotek." /></th>
-					<th>Licencja</th>
-					{#if adv}<th>GitHub % <Help text="Ocena „Community profile” liczona przez GitHuba (README, licencja, zasady współpracy itp.)." /></th>{/if}
+					<th>{tr("Repozytorium")}</th>
+					<th>{tr("Ocena")} <Help text="100 = nic do poprawy. Ważny alert bezpieczeństwa odejmuje dużo, brak drobnego pliku mało." /></th>
+					<th>{tr("Alerty bezpieczeństwa")} <Help text="Dependabot to automat GitHuba, który sprawdza, czy biblioteki używane przez program mają znane dziury. Ważne = krytyczne i wysokie." /></th>
+					<th>{tr("Aktualizacje bibliotek")} <Help text="Gotowe zmiany od Dependabota (pull requesty) podnoszące wersje bibliotek." /></th>
+					<th>{tr("Licencja")}</th>
+					{#if adv}<th>{tr("GitHub %")} <Help text="Ocena „Community profile” liczona przez GitHuba (README, licencja, zasady współpracy itp.)." /></th>{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#each data.repos as r (r.full_name)}
 					<tr>
-						<td><a href="#h-{r.label}"><Icon name={r.icon} size={16} /> {r.label}</a></td>
-						<td><span class="sc lvl-{r.health?.level ?? 'info'}"><Icon name={r.health?.level ?? 'info'} size={15} /><b class="num">{r.health?.score ?? '—'}</b></span></td>
-						<td>{#if r.health?.alerts?.url && r.health.alerts.total}<a href={r.health.alerts.url} target="_blank" rel="noopener">{alertText(r.health.alerts)}</a>{:else}{alertText(r.health?.alerts)}{/if}</td>
-						<td>{r.health?.depPrs ? r.health.depPrs : 'brak'}</td>
-						<td>{r.license ?? '—'}</td>
-						{#if adv}<td>{r.health?.percent ?? '—'}</td>{/if}
+						<td><a href="#h-{r.label}"><Icon name={r.icon} size={16} /> {tr(r.label)}</a></td>
+						<td><span class="sc lvl-{r.health?.level ?? 'info'}"><Icon name={r.health?.level ?? 'info'} size={15} /><b class="num">{tr(r.health?.score ?? '—')}</b></span></td>
+						<td>{#if r.health?.alerts?.url && r.health.alerts.total}<a href={r.health.alerts.url} target="_blank" rel="noopener">{tr(alertText(r.health.alerts))}</a>{:else}{tr(alertText(r.health?.alerts))}{/if}</td>
+						<td>{tr(r.health?.depPrs ? r.health.depPrs : 'brak')}</td>
+						<td>{tr(r.license ?? '—')}</td>
+						{#if adv}<td>{tr(r.health?.percent ?? '—')}</td>{/if}
 					</tr>
 				{/each}
 			</tbody>
@@ -57,21 +59,21 @@
 </section>
 
 <section class="section">
-	<header><h2>Do zrobienia</h2></header>
+	<header><h2>{tr("Do zrobienia")}</h2></header>
 	<div class="grid">
 		{#each data.repos as r (r.full_name)}
 			<div class="card" id="h-{r.label}">
-				<div class="hd"><Icon name={r.icon} size={18} /><b>{r.label}</b>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}<a class="btn ghost" href="/app/{r.full_name}">Szczegóły<Icon name="chevron" size={15} /></a></div>
+				<div class="hd"><Icon name={r.icon} size={18} /><b>{tr(r.label)}</b>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}<a class="btn ghost" href="/app/{r.full_name}">{tr("Szczegóły")}<Icon name="chevron" size={15} /></a></div>
 				{#if !r.health}
-					<p class="mute small">Jeszcze sprawdzam…</p>
+					<p class="mute small">{tr("Jeszcze sprawdzam…")}</p>
 				{:else if r.health.items.length}
 					<ul>
 						{#each r.health.items as it}
-							<li class="lvl-{it.level}"><span class="ii"><Icon name={it.level in { ok: 1, warn: 1, bad: 1 } ? it.level : 'info'} size={16} /></span><div><b>{it.title}</b><div class="small">{it.text}</div></div></li>
+							<li class="lvl-{it.level}"><span class="ii"><Icon name={it.level in { ok: 1, warn: 1, bad: 1 } ? it.level : 'info'} size={16} /></span><div><b>{tr(it.title)}</b><div class="small">{tr(it.text)}</div></div></li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="okline"><Icon name="ok" size={16} />Nic do poprawy.</p>
+					<p class="okline"><Icon name="ok" size={16} />{tr("Nic do poprawy.")}</p>
 				{/if}
 			</div>
 		{/each}

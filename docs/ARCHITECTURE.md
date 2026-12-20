@@ -70,7 +70,8 @@ URLs are Polish because they are part of the interface.
 
 ## Conventions
 
-- Code, comments, commits and docs are in English. Text shown in the interface is Polish and written for non-programmers: every status says what happened and what to do next.
+- Code, comments, commits and docs are in English. Text shown in the interface is written in Polish, for non-programmers: every status says what happened and what to do next.
+- Interface languages: Polish and English. `src/lib/i18n.js` picks the language (cookie `lmp_lang` set in Settings, otherwise the browser's `Accept-Language`, which follows the system, otherwise English) and translates. English lives in `src/lib/i18n/en.js`, keyed by the Polish text; text built at run time uses templates with numbered gaps (`{0} min temu` → `{0} min ago`). Components call `const tr = useTr()` and wrap shown text and `{expressions}` in `tr(...)`; a text without an entry is shown in Polish. After adding or changing interface text, run `npm run i18n` to list texts with no English and add them to the dictionary (`--unused` lists entries no longer used). Another language = one more dictionary file plus its code in `pickLang`.
 - Logic that can be pure goes into `analyze.js` and gets a unit test.
 - Nothing about the LisekMovie repositories is hard-coded beyond the editable defaults.
 - Secrets come only from environment variables and never reach the browser.

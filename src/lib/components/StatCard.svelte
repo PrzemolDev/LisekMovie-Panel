@@ -1,5 +1,6 @@
 <!-- A number that matters: label, big value, trend line and change against the previous period, in plain words. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Help from './Help.svelte';
 	import Icon from './Icon.svelte';
 	/** @type {{ c: {label: string, value: string, help?: string, href?: string, spark?: (number|null)[], tone?: string, level?: string, delta?: {text: string, good: boolean}|null, note?: string} }} */
@@ -17,14 +18,15 @@
 		});
 		return d;
 	});
+	const tr = useTr();
 </script>
 
 <article class="card stat tone-{c.tone ?? 'gold'}">
-	<span class="lab">{c.label}{#if c.help}<Help text={c.help} />{/if}</span>
-	<span class="val num">{#if c.level}<span class="lvl-{c.level} ic"><Icon name={c.level} size={20} /></span>{/if}{c.value}</span>
+	<span class="lab">{tr(c.label)}{#if c.help}<Help text={c.help} />{/if}</span>
+	<span class="val num">{#if c.level}<span class="lvl-{c.level} ic"><Icon name={c.level} size={20} /></span>{/if}{tr(c.value)}</span>
 	<svg class="sp" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">{#if pts}<path d={pts} />{/if}</svg>
-	<span class="note">{#if c.delta}<b class:good={c.delta.good} class:bad={!c.delta.good}>{c.delta.text}</b>{' '}{/if}{c.note ?? ''}</span>
-	{#if c.href}<a class="cover" href={c.href} aria-label="{c.label}: szczegóły"></a>{/if}
+	<span class="note">{#if c.delta}<b class:good={c.delta.good} class:bad={!c.delta.good}>{tr(c.delta.text)}</b>{tr(' ')}{/if}{tr(c.note ?? '')}</span>
+	{#if c.href}<a class="cover" href={c.href} aria-label={tr(`${c.label}: szczegóły`)}></a>{/if}
 </article>
 
 <style>

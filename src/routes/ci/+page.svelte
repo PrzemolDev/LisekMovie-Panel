@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import CiChart from '#lib/components/CiChart.svelte';
@@ -63,12 +64,13 @@
 	const mins = (/** @type {number|null} */ m) => (m == null ? '–' : m < 1 ? '< 1 min' : m < 60 ? Math.round(m) + ' min' : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
 	const rateLvl = (/** @type {number|null} */ r) => (r == null ? 'mute' : r >= 90 ? 'ok' : r >= 60 ? 'warn' : 'bad');
 	const EVENT = /** @type {Record<string,string>} */ ({ push: 'nowa zmiana', pull_request: 'pull request', workflow_dispatch: 'ręcznie', schedule: 'harmonogram', release: 'wydanie' });
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Testy (CI) · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Testy (CI) · LisekMovie Panel")}</title></svelte:head>
 
-<p class="lede">CI to automatyczne testy i budowanie programu po każdej zmianie kodu. <b>Anulowane</b> nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.</p>
-<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">Zobacz przyczynę</a>{/if}</Verdict>
+<p class="lede">{tr("CI to automatyczne testy i budowanie programu po każdej zmianie kodu.")} <b>{tr("Anulowane")}</b> {tr("nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.")}</p>
+<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
 
 <section class="section">
 	<div class="grid-4">
@@ -81,98 +83,98 @@
 
 <section class="section">
 	<div class="filters">
-		<select bind:value={repo} aria-label="Aplikacja"><option value="">Wszystkie aplikacje</option>{#each data.repos as r}<option value={r.full_name}>{r.label}</option>{/each}</select>
-		<select bind:value={st} aria-label="Wynik">
-			<option value="">Każdy wynik</option><option value="ok">Sukces</option><option value="bad">Błąd</option><option value="cancelled">Anulowane</option><option value="cancelled-github">Anulowane przez GitHuba</option><option value="run">W trakcie</option><option value="queued">W kolejce</option><option value="skipped">Pominięte</option>
+		<select bind:value={repo} aria-label={tr("Aplikacja")}><option value="">{tr("Wszystkie aplikacje")}</option>{#each data.repos as r}<option value={r.full_name}>{tr(r.label)}</option>{/each}</select>
+		<select bind:value={st} aria-label={tr("Wynik")}>
+			<option value="">{tr("Każdy wynik")}</option><option value="ok">{tr("Sukces")}</option><option value="bad">{tr("Błąd")}</option><option value="cancelled">{tr("Anulowane")}</option><option value="cancelled-github">{tr("Anulowane przez GitHuba")}</option><option value="run">{tr("W trakcie")}</option><option value="queued">{tr("W kolejce")}</option><option value="skipped">{tr("Pominięte")}</option>
 		</select>
-		<select bind:value={br} aria-label="Gałąź"><option value="">Każda gałąź i tag</option><option value="main">Tylko główna gałąź</option><option value="tag">Tylko wydania (tagi)</option></select>
-		<input type="search" bind:value={q} placeholder="Szukaj: test, zmiana, autor…" aria-label="Szukaj" />
+		<select bind:value={br} aria-label={tr("Gałąź")}><option value="">{tr("Każda gałąź i tag")}</option><option value="main">{tr("Tylko główna gałąź")}</option><option value="tag">{tr("Tylko wydania (tagi)")}</option></select>
+		<input type="search" bind:value={q} placeholder={tr("Szukaj: test, zmiana, autor…")} aria-label={tr("Szukaj")} />
 	</div>
 
 	<CiChart runs={chartRuns} />
 
 	<details class="card statsbox" open={adv}>
-		<summary><b>Statystyki z ostatnich {data.ciStats.days} dni</b> <Help text="Podsumowanie testów: które często się psują, ile trwają i co najczęściej je psuje. Liczone z ostatnich uruchomień, które panel widzi (do 50 na aplikację)." /></summary>
+		<summary><b>{tr("Statystyki z ostatnich")} {tr(data.ciStats.days)} {tr("dni")}</b> <Help text="Podsumowanie testów: które często się psują, ile trwają i co najczęściej je psuje. Liczone z ostatnich uruchomień, które panel widzi (do 50 na aplikację)." /></summary>
 
-		<h3>Najczęstsze przyczyny błędów <Help text="Kroki, na których testy padały najczęściej. „Ponów” znaczy, że to zwykle chwilowy problem GitHuba lub sieci. „Kod” znaczy, że trzeba poprawić program." /></h3>
+		<h3>{tr("Najczęstsze przyczyny błędów")} <Help text="Kroki, na których testy padały najczęściej. „Ponów” znaczy, że to zwykle chwilowy problem GitHuba lub sieci. „Kod” znaczy, że trzeba poprawić program." /></h3>
 		{#if data.ciStats.causes.length}
 			<ol class="causes">
 				{#each data.ciStats.causes as c}
 					<li>
-						<div><b>{c.what}</b> <span class="small mute">· {c.count}× · {c.apps.join(', ')}</span></div>
-						<div class="small">{c.text}</div>
-						<div class="small"><span class="tag {c.fix === 'retry' ? 'lvl-warn' : 'lvl-bad'}">{c.fix === 'retry' ? 'zwykle wystarczy ponowić' : 'trzeba poprawić kod'}</span> · <a href="/run/{c.last.repo}/{c.last.id}">ostatni raz {ago(c.last.created)}</a></div>
+						<div><b>{tr(c.what)}</b> <span class="small mute">· {tr(c.count)}× · {tr(c.apps.join(', '))}</span></div>
+						<div class="small">{tr(c.text)}</div>
+						<div class="small"><span class="tag {c.fix === 'retry' ? 'lvl-warn' : 'lvl-bad'}">{tr(c.fix === 'retry' ? 'zwykle wystarczy ponowić' : 'trzeba poprawić kod')}</span> · <a href="/run/{c.last.repo}/{c.last.id}">{tr("ostatni raz")} {tr(ago(c.last.created))}</a></div>
 					</li>
 				{/each}
 			</ol>
 		{:else}
-			<p class="mute"><Icon name="ok" size={16} /> Brak prawdziwych błędów w tym czasie{data.ciStats.failedWithoutDetail ? ' (szczegóły części błędów jeszcze się wczytują)' : ''}.</p>
+			<p class="mute"><Icon name="ok" size={16} /> {tr("Brak prawdziwych błędów w tym czasie")}{tr(data.ciStats.failedWithoutDetail ? ' (szczegóły części błędów jeszcze się wczytują)' : '')}.</p>
 		{/if}
 
-		<h3>Skuteczność i czas każdego testu <Help text="Skuteczność: ile zakończonych uruchomień przeszło (anulowanych nie liczymy, bo to nie błędy). Średni czas: ile zwykle trwa udane uruchomienie." /></h3>
+		<h3>{tr("Skuteczność i czas każdego testu")} <Help text="Skuteczność: ile zakończonych uruchomień przeszło (anulowanych nie liczymy, bo to nie błędy). Średni czas: ile zwykle trwa udane uruchomienie." /></h3>
 		<div class="scroll">
 			<table class="stack">
-				<thead><tr><th>Test (workflow)</th><th>Aplikacja</th><th>Skuteczność</th><th>Średni czas</th><th>Uruchomień</th><th>Ostatni błąd</th></tr></thead>
+				<thead><tr><th>{tr("Test (workflow)")}</th><th>{tr("Aplikacja")}</th><th>{tr("Skuteczność")}</th><th>{tr("Średni czas")}</th><th>{tr("Uruchomień")}</th><th>{tr("Ostatni błąd")}</th></tr></thead>
 				<tbody>
 					{#each wfStats as w (w.repo + w.name)}
 						<tr>
-							<td>{w.name}</td>
-							<td>{w.label}</td>
-							<td><span class="rate lvl-{rateLvl(w.rate)}"><i style="width:{w.rate ?? 0}%"></i></span> {w.rate == null ? '–' : w.rate + '%'}</td>
-							<td>{mins(w.avgMinutes)}</td>
-							<td>{w.total}{#if w.cancelled}<span class="small mute">&nbsp;({w.cancelled} anul.)</span>{/if}</td>
-							<td>{#if w.lastBad}<a href="/run/{w.repo}/{w.lastBad.id}">{ago(w.lastBad.created)}</a>{:else}<span class="mute">brak</span>{/if}</td>
+							<td>{tr(w.name)}</td>
+							<td>{tr(w.label)}</td>
+							<td><span class="rate lvl-{rateLvl(w.rate)}"><i style="width:{w.rate ?? 0}%"></i></span> {tr(w.rate == null ? '–' : w.rate + '%')}</td>
+							<td>{tr(mins(w.avgMinutes))}</td>
+							<td>{tr(w.total)}{#if w.cancelled}<span class="small mute">&nbsp;({tr(w.cancelled)} {tr("anul.)")}</span>{/if}</td>
+							<td>{#if w.lastBad}<a href="/run/{w.repo}/{w.lastBad.id}">{tr(ago(w.lastBad.created))}</a>{:else}<span class="mute">{tr("brak")}</span>{/if}</td>
 						</tr>
 					{:else}
-						<tr><td colspan="6" class="mute">Brak zakończonych uruchomień w tym czasie.</td></tr>
+						<tr><td colspan="6" class="mute">{tr("Brak zakończonych uruchomień w tym czasie.")}</td></tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
 
-		<h3>Czas pracy maszyn GitHuba <Help text="Łączny czas trwania testów w każdej aplikacji (od startu do końca). GitHub liczy minuty osobno dla każdej maszyny, więc jego licznik będzie wyższy. Publiczne repozytoria mają minuty za darmo, więc to tylko informacja, nie koszt." /></h3>
+		<h3>{tr("Czas pracy maszyn GitHuba")} <Help text="Łączny czas trwania testów w każdej aplikacji (od startu do końca). GitHub liczy minuty osobno dla każdej maszyny, więc jego licznik będzie wyższy. Publiczne repozytoria mają minuty za darmo, więc to tylko informacja, nie koszt." /></h3>
 		<div class="machine">
 			{#each machine as m (m.repo)}
-				<div class="mrow"><span>{m.label}</span><span class="bar"><i style="width:{(m.minutes / machineMax) * 100}%"></i></span><span class="small">{mins(m.minutes)} · {m.runs} uruch.</span></div>
+				<div class="mrow"><span>{tr(m.label)}</span><span class="bar"><i style="width:{(m.minutes / machineMax) * 100}%"></i></span><span class="small">{tr(mins(m.minutes))} · {tr(m.runs)} {tr("uruch.")}</span></div>
 			{/each}
 		</div>
 	</details>
 
 	<div class="card runs">
-		<header class="rh"><h2>Uruchomienia</h2><span class="mute small">{sorted.length} {sorted.length === 1 ? 'wynik' : 'wyników'}</span></header>
+		<header class="rh"><h2>{tr("Uruchomienia")}</h2><span class="mute small">{tr(sorted.length)} {tr(sorted.length === 1 ? 'wynik' : 'wyników')}</span></header>
 		<div class="scroll tbl">
 			<table class="stack">
 				<thead><tr>
-					<th aria-sort={ariaSort('state')}><button class="sort" onclick={() => sort('state')}>Wynik<Icon name={sortBy === 'state' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
-					<th aria-sort={ariaSort('label')}><button class="sort" onclick={() => sort('label')}>Aplikacja i zmiana<Icon name={sortBy === 'label' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
-					<th>Test</th>
-					{#if adv}<th>Gałąź / tag</th><th>Kto / co</th>{/if}
-					<th aria-sort={ariaSort('created')} class="r"><button class="sort" onclick={() => sort('created')}>Kiedy<Icon name={sortBy === 'created' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
-					<th aria-sort={ariaSort('dur')} class="r"><button class="sort" onclick={() => sort('dur')}>Czas<Icon name={sortBy === 'dur' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
-					{#if adv}<th class="r">W kolejce</th>{/if}
+					<th aria-sort={ariaSort('state')}><button class="sort" onclick={() => sort('state')}>{tr("Wynik")}<Icon name={sortBy === 'state' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th aria-sort={ariaSort('label')}><button class="sort" onclick={() => sort('label')}>{tr("Aplikacja i zmiana")}<Icon name={sortBy === 'label' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th>{tr("Test")}</th>
+					{#if adv}<th>{tr("Gałąź / tag")}</th><th>{tr("Kto / co")}</th>{/if}
+					<th aria-sort={ariaSort('created')} class="r"><button class="sort" onclick={() => sort('created')}>{tr("Kiedy")}<Icon name={sortBy === 'created' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					<th aria-sort={ariaSort('dur')} class="r"><button class="sort" onclick={() => sort('dur')}>{tr("Czas")}<Icon name={sortBy === 'dur' ? (desc ? 'down' : 'up') : 'sort'} size={13} /></button></th>
+					{#if adv}<th class="r">{tr("W kolejce")}</th>{/if}
 				</tr></thead>
 				<tbody>
 					{#each sorted.slice(pageNo * PER, pageNo * PER + PER) as r (r.id)}
 						<tr>
-							<td><Status s={r.state} />{#if r.cause}<div class="cause small">{r.cause.cause === 'superseded' ? 'zastąpione nowszym' : r.cause.cause === 'github' ? 'brak maszyny GitHuba' : 'zatrzymane'} <Help text={r.cause.text} /></div>{/if}</td>
-							<td><b class="app">{r.label}</b><div class="small chg">{#if adv}<code>{r.sha}</code> {/if}{r.title}</div></td>
-							<td><a href="/run/{r.repo}/{r.id}">{r.name}</a><Help text={WORKFLOW_HELP(r.name)} />{#if r.attempt > 1}<span class="small mute"> (próba {r.attempt})</span>{/if}</td>
-							{#if adv}<td>{r.isMain ? 'główna' : r.branch}{#if r.isTag} <span class="small mute">wydanie</span>{/if}</td><td class="small">{EVENT[r.event] ?? r.event}{r.actor ? ` · ${r.actor}` : ''}</td>{/if}
-							<td class="r mute" title={when(r.created)}>{ago(r.created)}</td>
-							<td class="r">{dur(r.started, r.state === 'run' || r.state === 'queued' ? null : r.updated)}</td>
-							{#if adv}<td class="r">{r.queued >= 1 ? Math.round(r.queued) + ' min' : '< 1 min'}</td>{/if}
+							<td><Status s={r.state} />{#if r.cause}<div class="cause small">{tr(r.cause.cause === 'superseded' ? 'zastąpione nowszym' : r.cause.cause === 'github' ? 'brak maszyny GitHuba' : 'zatrzymane')} <Help text={r.cause.text} /></div>{/if}</td>
+							<td><b class="app">{tr(r.label)}</b><div class="small chg">{#if adv}<code>{tr(r.sha)}</code> {/if}{tr(r.title)}</div></td>
+							<td><a href="/run/{r.repo}/{r.id}">{tr(r.name)}</a><Help text={WORKFLOW_HELP(r.name)} />{#if r.attempt > 1}<span class="small mute"> {tr("(próba")} {tr(r.attempt)})</span>{/if}</td>
+							{#if adv}<td>{tr(r.isMain ? 'główna' : r.branch)}{#if r.isTag} <span class="small mute">{tr("wydanie")}</span>{/if}</td><td class="small">{tr(EVENT[r.event] ?? r.event)}{tr(r.actor ? ` · ${r.actor}` : '')}</td>{/if}
+							<td class="r mute" title={tr(when(r.created))}>{tr(ago(r.created))}</td>
+							<td class="r">{tr(dur(r.started, r.state === 'run' || r.state === 'queued' ? null : r.updated))}</td>
+							{#if adv}<td class="r">{tr(r.queued >= 1 ? Math.round(r.queued) + ' min' : '< 1 min')}</td>{/if}
 						</tr>
 					{:else}
-						<tr><td colspan="8"><div class="empty"><Icon name="filter" size={20} />Brak uruchomień dla tych filtrów. <button class="ghost" onclick={() => { repo = ''; st = ''; br = ''; q = ''; }}>Wyczyść filtry</button></div></td></tr>
+						<tr><td colspan="8"><div class="empty"><Icon name="filter" size={20} />{tr("Brak uruchomień dla tych filtrów.")} <button class="ghost" onclick={() => { repo = ''; st = ''; br = ''; q = ''; }}>{tr("Wyczyść filtry")}</button></div></td></tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
 		{#if sorted.length > PER}
 			<footer class="pg">
-				<span class="mute small">Pokazano {pageNo * PER + 1}–{Math.min(sorted.length, pageNo * PER + PER)} z {sorted.length}</span>
-				<button onclick={() => (pageNo = Math.max(0, pageNo - 1))} disabled={pageNo === 0}>Poprzednie</button>
-				<button onclick={() => (pageNo = Math.min(pages - 1, pageNo + 1))} disabled={pageNo >= pages - 1}>Następne</button>
+				<span class="mute small">{tr("Pokazano")} {tr(pageNo * PER + 1)}–{tr(Math.min(sorted.length, pageNo * PER + PER))} {tr("z")} {tr(sorted.length)}</span>
+				<button onclick={() => (pageNo = Math.max(0, pageNo - 1))} disabled={pageNo === 0}>{tr("Poprzednie")}</button>
+				<button onclick={() => (pageNo = Math.min(pages - 1, pageNo + 1))} disabled={pageNo >= pages - 1}>{tr("Następne")}</button>
 			</footer>
 		{/if}
 	</div>

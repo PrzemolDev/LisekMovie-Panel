@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
@@ -27,45 +28,46 @@
 					: { level: 'ok', title: 'Wszystko w porządku', text: `Sprawdzono ${list.length} rzeczy: serwer, bazę, dysk, usługi, sieć i przygotowanie filmów.` }
 	);
 	const reportWhy = $derived(roleBlock(page.data.user?.role, 'operator'));
-	const at = $derived(res?.at ? new Date(res.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+	const at = $derived(res?.at ? new Date(res.at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Diagnostyka · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Diagnostyka · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 {#if !data.configured}
-	<p class="mute section">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else}
 	<section class="section">
-		<header><h1>Diagnostyka</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS." /></header>
+		<header><h1>{tr("Diagnostyka")}</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS." /></header>
 		<div class="acts">
 			<form method="POST" action="?/check" use:enhance={() => { busy = true; return async ({ update }) => { busy = false; await update({ reset: false, invalidateAll: false }); }; }}>
-				<button class="primary" disabled={busy || !R.ready}>{#if busy || !R.ready}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="check" size={16} />{/if}Sprawdź wszystko</button>
+				<button class="primary" disabled={busy || !R.ready}>{#if busy || !R.ready}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="check" size={16} />{/if}{tr("Sprawdź wszystko")}</button>
 			</form>
 			<span class="cf">
 				{#if reportWhy}
-					<button disabled aria-describedby="rw"><Icon name="download" size={16} />Pobierz raport diagnostyczny</button>
-					<span class="why" id="rw"><Icon name="lock" size={13} />{reportWhy}</span>
+					<button disabled aria-describedby="rw"><Icon name="download" size={16} />{tr("Pobierz raport diagnostyczny")}</button>
+					<span class="why" id="rw"><Icon name="lock" size={13} />{tr(reportWhy)}</span>
 				{:else}
-					<a class="btn" href="/maszyna/diagnostyka/raport" download><Icon name="download" size={16} />Pobierz raport diagnostyczny</a>
+					<a class="btn" href="/maszyna/diagnostyka/raport" download><Icon name="download" size={16} />{tr("Pobierz raport diagnostyczny")}</a>
 				{/if}
 			</span>
 			<Help text="Plik tekstowy ze stanem maszyny i ostatnimi logami (serwer, aktualizacja, usługi, sieć, kontenery). Hasła, tokeny i klucze są z niego usunięte, więc można go wysłać koledze albo wkleić Claude’owi." />
 		</div>
 
 		{#if !R.ready && !form?.result}
-			<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Sprawdzam maszynę (do 15 sekund)…</p>
+			<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Sprawdzam maszynę (do 15 sekund)…")}</p>
 		{:else}
 			<Verdict hero v={summary} />
-			{#if at}<p class="small mute">Sprawdzono o {at}.</p>{/if}
+			{#if at}<p class="small mute">{tr("Sprawdzono o")} {tr(at)}.</p>{/if}
 			<ul class="list">
 				{#each list as c (c.id)}
 					<li class="row lvl-{c.level}">
 						<span class="ic"><Icon name={c.level === 'info' ? 'info' : c.level} size={18} /></span>
 						<div>
-							<span class="area small">{c.area}</span>
-							<strong>{c.title}</strong>
-							{#if c.text}<p class="small">{c.text}</p>{/if}
-							{#if c.next}<p class="small next">{c.next}{#if c.href}{' '}<a href={c.href}>Przejdź</a>{/if}</p>{/if}
+							<span class="area small">{tr(c.area)}</span>
+							<strong>{tr(c.title)}</strong>
+							{#if c.text}<p class="small">{tr(c.text)}</p>{/if}
+							{#if c.next}<p class="small next">{tr(c.next)}{#if c.href}{tr(' ')}<a href={c.href}>{tr("Przejdź")}</a>{/if}</p>{/if}
 						</div>
 					</li>
 				{/each}

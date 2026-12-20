@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Help from '#lib/components/Help.svelte';
@@ -67,7 +68,7 @@
 		if (mb?.dest && !dest) dest = mb.dest;
 	});
 	const kb = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`);
-	const when = (/** @type {number} */ t) => new Date(t * 1000).toLocaleString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+	const when = (/** @type {number} */ t) => new Date(t * 1000).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 	const pk = $derived(apt?.packages ?? []);
 	const sec = $derived(pk.filter((/** @type {any} */ p) => p.security));
 	const stale = $derived(!apt?.refreshed || Date.now() / 1000 - apt.refreshed > 3 * 86400);
@@ -89,25 +90,26 @@
 	const onJobLine = (/** @type {string} */ l) => {
 		if (l.startsWith('== finished')) setTimeout(() => invalidateAll(), 800);
 	};
+	const tr = useTr();
 </script>
 
-<svelte:head><title>System · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("System · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 {#if !data.configured}
-	<p class="mute section">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else}
 	<section class="section">
-		<header><h1>System maszyny</h1><Help text="System operacyjny laptopa, na którym działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		<header><h1>{tr("System maszyny")}</h1><Help text="System operacyjny laptopa, na którym działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
+		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="shield" size={18} />Aktualizacje systemu</h2><Help text="Nowe wersje programów systemowych (Ubuntu/Debian). „Bezpieczeństwa” łatają znane luki i warto je instalować szybko. Serwer LisekMovie aktualizuje się osobno, w Przeglądzie." /></div>
+			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Aktualizacje systemu")}</h2><Help text="Nowe wersje programów systemowych (Ubuntu/Debian). „Bezpieczeństwa” łatają znane luki i warto je instalować szybko. Serwer LisekMovie aktualizuje się osobno, w Przeglądzie." /></div>
 			{#if !A.ready}
-				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Sprawdzam na maszynie, co jest do zaktualizowania (kilka sekund)…</p>
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Sprawdzam na maszynie, co jest do zaktualizowania (kilka sekund)…")}</p>
 			{:else}
 			<Verdict compact v={verdict} />
-			{#if apt?.refreshed}<p class="small mute">Lista sprawdzona {ago(apt.refreshed * 1000)}.</p>{/if}
-			{#if apt?.reboot}<p class="small warnline"><Icon name="restart" size={14} /><span><b>Po aktualizacjach trzeba uruchomić maszynę ponownie</b>, żeby zadziałały (np. nowe jądro systemu). Możesz to zaplanować niżej, np. na noc.</span></p>{/if}
+			{#if apt?.refreshed}<p class="small mute">{tr("Lista sprawdzona")} {tr(ago(apt.refreshed * 1000))}.</p>{/if}
+			{#if apt?.reboot}<p class="small warnline"><Icon name="restart" size={14} /><span><b>{tr("Po aktualizacjach trzeba uruchomić maszynę ponownie")}</b>{tr(", żeby zadziałały (np. nowe jądro systemu). Możesz to zaplanować niżej, np. na noc.")}</span></p>{/if}
 			{#if data.actionsEnabled && !apt?.error}
 				<div class="acts">
 					<Confirm action="?/refresh" icon="refresh" label="Sprawdź aktualizacje" blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)} text="Maszyna pobierze aktualną listę pakietów. Niczego nie instaluje. Trwa zwykle pół minuty." />
@@ -122,21 +124,21 @@
 			{#if pk.length}
 				<div class="card flat tbl">
 					<table class="stack">
-						<thead><tr><th>Program</th><th>Rodzaj</th>{#if adv}<th>Teraz</th>{/if}<th>Nowa wersja</th></tr></thead>
+						<thead><tr><th>{tr("Program")}</th><th>{tr("Rodzaj")}</th>{#if adv}<th>{tr("Teraz")}</th>{/if}<th>{tr("Nowa wersja")}</th></tr></thead>
 						<tbody>
 							{#each listed as p}
-								<tr><td data-l="Program" class="mono">{p.name}</td><td data-l="Rodzaj">{#if p.security}<Status s="warn" text="bezpieczeństwo" />{:else if kernel(p.name)}<span class="small">jądro systemu</span>{:else}<span class="small mute">zwykła</span>{/if}</td>{#if adv}<td data-l="Teraz" class="mono small">{p.from}</td>{/if}<td data-l="Nowa wersja" class="mono small">{p.to}</td></tr>
+								<tr><td data-l="Program" class="mono">{tr(p.name)}</td><td data-l="Rodzaj">{#if p.security}<Status s="warn" text="bezpieczeństwo" />{:else if kernel(p.name)}<span class="small">{tr("jądro systemu")}</span>{:else}<span class="small mute">{tr("zwykła")}</span>{/if}</td>{#if adv}<td data-l="Teraz" class="mono small">{tr(p.from)}</td>{/if}<td data-l="Nowa wersja" class="mono small">{tr(p.to)}</td></tr>
 							{/each}
 						</tbody>
 					</table>
-					{#if !adv && pk.length > listed.length}<button class="ghost" onclick={() => (all = true)}>Pokaż wszystkie ({pk.length})</button>{/if}
+					{#if !adv && pk.length > listed.length}<button class="ghost" onclick={() => (all = true)}>{tr("Pokaż wszystkie (")}{tr(pk.length)})</button>{/if}
 				</div>
-				{#if apt.remove > 0}<p class="small warnline"><Icon name="warn" size={14} />Pełna aktualizacja chciałaby usunąć {apt.remove} pakietów, więc „Zainstaluj wszystkie” się zatrzyma. Pokaż to koledze.</p>{/if}
+				{#if apt.remove > 0}<p class="small warnline"><Icon name="warn" size={14} />{tr("Pełna aktualizacja chciałaby usunąć")} {tr(apt.remove)} {tr("pakietów, więc „Zainstaluj wszystkie” się zatrzyma. Pokaż to koledze.")}</p>{/if}
 			{/if}
 			{/if}
 			{#if aptJob || showLog}
 				<div class="job">
-					<div class="hd"><h3>{job?.name === 'apt-refresh' ? 'Sprawdzanie aktualizacji' : 'Instalacja aktualizacji'}</h3>
+					<div class="hd"><h3>{tr(job?.name === 'apt-refresh' ? 'Sprawdzanie aktualizacji' : 'Instalacja aktualizacji')}</h3>
 						{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
 					<LiveLog which="job" onLine={onJobLine} />
 				</div>
@@ -144,9 +146,9 @@
 		</article>
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="power" size={18} />Zasilanie</h2><Help text="Ponowne uruchomienie albo wyłączenie całego laptopa. Na ten czas serwer LisekMovie i ten panel tracą z nim kontakt." /></div>
+			<div class="hd"><h2><Icon name="power" size={18} />{tr("Zasilanie")}</h2><Help text="Ponowne uruchomienie albo wyłączenie całego laptopa. Na ten czas serwer LisekMovie i ten panel tracą z nim kontakt." /></div>
 			{#if sched}
-				<Verdict compact v={{ level: 'info', title: `${sched.mode === 'poweroff' ? 'Wyłączenie' : 'Ponowne uruchomienie'} zaplanowane na ${sched.at.toLocaleString('pl-PL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`, text: 'Możesz to anulować.' }}>
+				<Verdict compact v={{ level: 'info', title: `${sched.mode === 'poweroff' ? 'Wyłączenie' : 'Ponowne uruchomienie'} zaplanowane na ${sched.at.toLocaleString(dateLocale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`, text: 'Możesz to anulować.' }}>
 					{#if data.actionsEnabled}<Confirm action="?/cancel" icon="x" label="Anuluj" blocked={noRoot} text="Zaplanowane ponowne uruchomienie / wyłączenie maszyny nie nastąpi." />{/if}
 				</Verdict>
 			{/if}
@@ -162,53 +164,53 @@
 						text="Maszyna uruchomi się ponownie albo wyłączy o podanej godzinie (najbliższej takiej). Dobra pora to noc, gdy nikt nie ogląda. Do tego czasu możesz to anulować.">
 						{#snippet extra()}
 							<div class="plan">
-								<label>Co<select bind:value={what}><option value="reboot">uruchom ponownie</option><option value="poweroff">wyłącz</option></select></label>
-								<label>Godzina<input type="time" bind:value={at} required /></label>
+								<label>{tr("Co")}<select bind:value={what}><option value="reboot">{tr("uruchom ponownie")}</option><option value="poweroff">{tr("wyłącz")}</option></select></label>
+								<label>{tr("Godzina")}<input type="time" bind:value={at} required /></label>
 							</div>
 						{/snippet}
 					</Confirm>
 				</div>
 			{/if}
-			{#if form?.actError}<p class="err small">{form.actError}</p>{/if}
+			{#if form?.actError}<p class="err small">{tr(form.actError)}</p>{/if}
 		</article>
 		{#if bat || (PS.ready && (ps?.hasLid || profiles.length || ps?.governor))}
 		<article class="card">
-			<div class="hd"><h2><Icon name="battery" size={18} />Ustawienia zasilania</h2><Help text="Bateria, zasilacz i to, jak maszyna oszczędza prąd. Pokazuje tylko to, co ta maszyna ma (komputer stacjonarny nie ma baterii ani klapy)." /></div>
+			<div class="hd"><h2><Icon name="battery" size={18} />{tr("Ustawienia zasilania")}</h2><Help text="Bateria, zasilacz i to, jak maszyna oszczędza prąd. Pokazuje tylko to, co ta maszyna ma (komputer stacjonarny nie ma baterii ani klapy)." /></div>
 			{#if bat}
 				{@const b = bat.batteries[0]}
 				<dl class="kv">
-					<dt>Zasilacz</dt><dd>{#if bat.ac === false}<Status s="warn" text="odłączony: działa na baterii" />{:else}<Status s="ok" text="podłączony" />{/if}</dd>
-					<dt>Bateria</dt><dd>{b.percent}% <span class="small mute">({BST[b.status] ?? b.status})</span></dd>
-					{#if bat.health?.percent != null}<dt>Stan baterii</dt><dd>{bat.health.percent}% pierwotnej pojemności{#if bat.health.cycles}{' '}<span class="small mute">· {bat.health.cycles} cykli</span>{/if}{#if bat.health.percent < 60} <Status s="warn" text="zużyta" />{/if}</dd>{/if}
+					<dt>{tr("Zasilacz")}</dt><dd>{#if bat.ac === false}<Status s="warn" text="odłączony: działa na baterii" />{:else}<Status s="ok" text="podłączony" />{/if}</dd>
+					<dt>{tr("Bateria")}</dt><dd>{tr(b.percent)}% <span class="small mute">({tr(BST[b.status] ?? b.status)})</span></dd>
+					{#if bat.health?.percent != null}<dt>{tr("Stan baterii")}</dt><dd>{tr(bat.health.percent)}{tr("% pierwotnej pojemności")}{#if bat.health.cycles}{tr(' ')}<span class="small mute">· {tr(bat.health.cycles)} {tr("cykli")}</span>{/if}{#if bat.health.percent < 60} <Status s="warn" text="zużyta" />{/if}</dd>{/if}
 				</dl>
-				{#if bat.ac === false}<p class="small warnline"><Icon name="warn" size={14} />Bez zasilacza maszyna wyłączy się, gdy bateria się wyczerpie. Podłącz ładowarkę.</p>{/if}
+				{#if bat.ac === false}<p class="small warnline"><Icon name="warn" size={14} />{tr("Bez zasilacza maszyna wyłączy się, gdy bateria się wyczerpie. Podłącz ładowarkę.")}</p>{/if}
 			{/if}
 			{#if PS.ready && !ps?.error}
 				{#if ps.hasLid}
 					<form class="setrow" onsubmit={(e) => e.preventDefault()}>
-						<label><span>Po zamknięciu klapy</span><select bind:value={lid}>{#each Object.entries(LID) as [k, [n]]}<option value={k}>{n}</option>{/each}</select></label>
-						<span class="small mute">{LID[lid]?.[1]}</span>
+						<label><span>{tr("Po zamknięciu klapy")}</span><select bind:value={lid}>{#each Object.entries(LID) as [k, [n]]}<option value={k}>{tr(n)}</option>{/each}</select></label>
+						<span class="small mute">{tr(LID[lid]?.[1])}</span>
 						{#if data.actionsEnabled && lid !== ps.lid}<Confirm action="?/powerSet" icon="check" small label="Zapisz" fields={{ what: 'lid', value: lid }} blocked={noRoot} text={`Po zamknięciu klapy: ${LID[lid]?.[0]}. ${LID[lid]?.[1]} Zmiana działa od razu i zostaje po restarcie.`} interrupts={lid === 'suspend' || lid === 'poweroff' ? 'Jeśli ktoś zamknie klapę, serwer przestanie działać.' : null} />{/if}
 					</form>
-					{#if ps.lid === 'suspend' || ps.lid === 'poweroff'}<p class="small warnline"><Icon name="warn" size={14} /><span>Teraz zamknięcie klapy <b>{ps.lid === 'suspend' ? 'usypia' : 'wyłącza'} maszynę</b>, więc serwer przestaje działać. Dla serwera ustaw „Nic nie rób”.</span></p>{/if}
+					{#if ps.lid === 'suspend' || ps.lid === 'poweroff'}<p class="small warnline"><Icon name="warn" size={14} /><span>{tr("Teraz zamknięcie klapy")} <b>{tr(ps.lid === 'suspend' ? 'usypia' : 'wyłącza')} {tr("maszynę")}</b>{tr(", więc serwer przestaje działać. Dla serwera ustaw „Nic nie rób”.")}</span></p>{/if}
 				{/if}
 				{#if profiles.length}
 					<form class="setrow" onsubmit={(e) => e.preventDefault()}>
-						<label><span>Tryb pracy</span><select bind:value={prof}>{#each profiles as k}<option value={k}>{PROF[k]?.[0] ?? k}</option>{/each}</select></label>
-						<span class="small mute">{PROF[prof]?.[1] ?? ''}</span>
+						<label><span>{tr("Tryb pracy")}</span><select bind:value={prof}>{#each profiles as k}<option value={k}>{tr(PROF[k]?.[0] ?? k)}</option>{/each}</select></label>
+						<span class="small mute">{tr(PROF[prof]?.[1] ?? '')}</span>
 						{#if data.actionsEnabled && prof !== ps.profile}<Confirm action="?/powerSet" icon="check" small label="Zapisz" fields={{ what: 'profile', value: prof }} blocked={noRoot} text={`Tryb pracy: ${PROF[prof]?.[0] ?? prof}. ${PROF[prof]?.[1] ?? ''}`} />{/if}
 					</form>
 				{:else if adv && ps.governor}
-					<p class="small mute">Sterowanie procesorem: <span class="mono">{ps.governor}</span> (brak programu power-profiles-daemon, więc trybu nie da się zmienić z panelu).</p>
+					<p class="small mute">{tr("Sterowanie procesorem:")} <span class="mono">{tr(ps.governor)}</span> {tr("(brak programu power-profiles-daemon, więc trybu nie da się zmienić z panelu).")}</p>
 				{/if}
 			{/if}
 		</article>
 		{/if}
 
 		<article class="card" id="kopia-maszyny">
-			<div class="hd"><h2><Icon name="database" size={18} />Kopia ustawień maszyny</h2><Help text="Jeden plik z tym, czego potrzeba, żeby postawić serwer od nowa: ustawienia serwera, najnowsza kopia bazy, harmonogram i strażnik z panelu, ustawienia SSH, sieci i dysków oraz listy programów i usług. Bez kluczy WireGuard. Plik zawiera hasła serwera, więc zostaje na maszynie albo na Twoim dysku USB i nie da się go pobrać przez przeglądarkę." /></div>
+			<div class="hd"><h2><Icon name="database" size={18} />{tr("Kopia ustawień maszyny")}</h2><Help text="Jeden plik z tym, czego potrzeba, żeby postawić serwer od nowa: ustawienia serwera, najnowsza kopia bazy, harmonogram i strażnik z panelu, ustawienia SSH, sieci i dysków oraz listy programów i usług. Bez kluczy WireGuard. Plik zawiera hasła serwera, więc zostaje na maszynie albo na Twoim dysku USB i nie da się go pobrać przez przeglądarkę." /></div>
 			{#if !MBK.ready && data.root}
-				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę o kopie…</p>
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Pytam maszynę o kopie…")}</p>
 			{:else if mb?.error}
 				<Verdict compact v={{ level: 'bad', title: 'Nie udało się odczytać kopii', text: mb.error }} />
 			{:else if mb}
@@ -217,21 +219,21 @@
 				{:else}
 					<div class="card flat tbl">
 						<table class="stack">
-							<thead><tr><th>Kiedy</th><th>Gdzie</th><th class="num">Rozmiar</th><th><span class="sr">Akcje</span></th></tr></thead>
+							<thead><tr><th>{tr("Kiedy")}</th><th>{tr("Gdzie")}</th><th class="num">{tr("Rozmiar")}</th><th><span class="sr">{tr("Akcje")}</span></th></tr></thead>
 							<tbody>
 								{#each mb.files as f}
 									<tr>
-										<td data-l="Kiedy">{when(f.mtime)}</td>
-										<td data-l="Gdzie" class="mono small">{f.dir}</td>
-										<td data-l="Rozmiar" class="num">{kb(f.size)}</td>
+										<td data-l="Kiedy">{tr(when(f.mtime))}</td>
+										<td data-l="Gdzie" class="mono small">{tr(f.dir)}</td>
+										<td data-l="Rozmiar" class="num">{tr(kb(f.size))}</td>
 										<td data-l="Akcje"><div class="acts tight">
-											<form method="POST" action="?/mbVerify" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="name" value={f.name} /><button class="ghost small"><Icon name="check" size={14} />Sprawdź, czy kompletna</button></form>
+											<form method="POST" action="?/mbVerify" use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: false })}><input type="hidden" name="name" value={f.name} /><button class="ghost small"><Icon name="check" size={14} />{tr("Sprawdź, czy kompletna")}</button></form>
 											{#if data.actionsEnabled}<Confirm small action="?/mbRestore" icon="undo" label="Przywróć" totp fields={{ name: f.name }} blocked={noRoot ?? busyWhy} onDone={() => (showMbLog = true)}
 												text="Panel najpierw zrobi kopię obecnych ustawień, potem przywróci z tej kopii ustawienia serwera (.env, install.conf) oraz harmonogram i strażnika, i uruchomi serwer ponownie. Baza danych zostaje bez zmian (przywracasz ją osobno w Maszyna → Serwer). Ustawienia SSH, sieci i dysków są w kopii do przeniesienia ręcznie."
 												interrupts="Serwer uruchomi się ponownie (kilka sekund przerwy)." />{/if}
 										</div>
 										{#if form?.mbCheck?.name === f.name}{@const c = form.mbCheck}<p class="small" class:okc={c.valid && c.database && c.settings} class:badc={!c.valid}>
-											{#if !c.valid}Kopia jest uszkodzona: {c.message}.{:else}Kopia jest cała ({c.files} plików, sumy kontrolne się zgadzają). Baza danych: {c.database ? 'jest' : 'BRAK albo pusta'}. Ustawienia serwera: {c.settings ? 'są' : 'brak'}.{/if}</p>{/if}
+											{#if !c.valid}{tr("Kopia jest uszkodzona:")} {tr(c.message)}.{:else}{tr("Kopia jest cała (")}{tr(c.files)} {tr("plików, sumy kontrolne się zgadzają). Baza danych:")} {tr(c.database ? 'jest' : 'BRAK albo pusta')}{tr(". Ustawienia serwera:")} {tr(c.settings ? 'są' : 'brak')}.{/if}</p>{/if}
 										</td>
 									</tr>
 								{/each}
@@ -244,12 +246,12 @@
 						<Confirm action="?/mbBackup" icon="database" primary={!mb.files?.length} label="Zrób kopię teraz" fields={{ dest }} blocked={noRoot ?? busyWhy} onDone={() => (showMbLog = true)}
 							text="Maszyna zrobi kopię bazy danych i spakuje ją razem z ustawieniami do jednego pliku (dostęp tylko dla administratora systemu). W wybranym folderze zostaje 10 najnowszych kopii.">
 							{#snippet extra()}
-								<label class="row">Gdzie zapisać<select bind:value={dest}>
-									<option value="">na maszynie (/var/backups/lisekmovie/machine)</option>
-									{#each mb.disks ?? [] as d}{@const [path, size, avail] = String(d).split('\t')}<option value={path}>{path} (wolne {avail} z {size})</option>{/each}
-									{#if mb.dest && !(mb.disks ?? []).some((/** @type {string} */ d) => d.startsWith(mb.dest + '\t'))}<option value={mb.dest}>{mb.dest}</option>{/if}
+								<label class="row">{tr("Gdzie zapisać")}<select bind:value={dest}>
+									<option value="">{tr("na maszynie (/var/backups/lisekmovie/machine)")}</option>
+									{#each mb.disks ?? [] as d}{@const [path, size, avail] = String(d).split('\t')}<option value={path}>{tr(path)} {tr("(wolne")} {tr(avail)} {tr("z")} {tr(size)})</option>{/each}
+									{#if mb.dest && !(mb.disks ?? []).some((/** @type {string} */ d) => d.startsWith(mb.dest + '\t'))}<option value={mb.dest}>{tr(mb.dest)}</option>{/if}
 								</select></label>
-								<p class="small mute">Dysk USB podłączony do maszyny pojawia się tu sam (folder pod /media albo /mnt). Kopia na innym dysku przetrwa awarię dysku maszyny.</p>
+								<p class="small mute">{tr("Dysk USB podłączony do maszyny pojawia się tu sam (folder pod /media albo /mnt). Kopia na innym dysku przetrwa awarię dysku maszyny.")}</p>
 							{/snippet}
 						</Confirm>
 					</div>
@@ -257,7 +259,7 @@
 			{/if}
 			{#if mbJob || showMbLog}
 				<div class="job">
-					<div class="hd"><h3>{job?.name === 'mb-restore' ? 'Przywracanie ustawień' : 'Kopia ustawień maszyny'}</h3>
+					<div class="hd"><h3>{tr(job?.name === 'mb-restore' ? 'Przywracanie ustawień' : 'Kopia ustawień maszyny')}</h3>
 						{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
 					<LiveLog which="job" onLine={onJobLine} />
 				</div>

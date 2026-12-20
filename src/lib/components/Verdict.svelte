@@ -1,16 +1,18 @@
 <!-- The one-sentence verdict at the top of a page or card: icon, what happened, what to do next. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Icon from './Icon.svelte';
 	/** @type {{ v: {level: string, title: string, text?: string, next?: string}, compact?: boolean, hero?: boolean, children?: import('svelte').Snippet }} */
 	let { v, compact = false, hero = false, children } = $props();
+	const tr = useTr();
 </script>
 
-<section class="verdict lvl-{v.level}" class:compact class:hero aria-label="Werdykt">
+<section class="verdict lvl-{v.level}" class:compact class:hero aria-label={tr("Werdykt")}>
 	<span class="tile" aria-hidden="true"><Icon name={v.level === 'info' ? 'info' : v.level} size={hero ? 24 : 20} /></span>
 	<div class="body">
-		<strong>{v.title}</strong>
-		{#if v.text}<p>{v.text}</p>{/if}
-		{#if v.next}<p class="next">{v.next}</p>{/if}
+		<strong>{tr(v.title)}</strong>
+		{#if v.text}<p>{tr(v.text)}</p>{/if}
+		{#if v.next}<p class="next">{tr(v.next)}</p>{/if}
 	</div>
 	{#if children}<div class="side">{@render children()}</div>{/if}
 </section>

@@ -1,5 +1,6 @@
 <!-- One series over time (24 h up to a year), with a hover line that shows the value and the time. -->
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	/** @type {{ points: {t: number, v: number|null}[], max?: number, unit?: string, label: string, fmt?: (v: number) => string, limit?: number, mini?: boolean, gap?: number }} */
 	let { points, max, unit = '', label, fmt = (v) => `${Math.round(v)}${unit}`, limit, mini = false, gap = 5 * 60000 } = $props();
 	const W = 300;
@@ -34,23 +35,24 @@
 		hover = /** @type {any} */ (best);
 	}
 	const long = $derived(t1 - t0 > 36 * 3600e3);
-	const hm = (/** @type {number} */ t) => (long ? new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }));
+	const hm = (/** @type {number} */ t) => (long ? new Date(t).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : new Date(t).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }));
+	const tr = useTr();
 </script>
 
 <div class="spark" class:mini>
 	{#if mini}
-		{#if vals.length >= 2}<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: ostatnia minuta"><path d={path} /></svg>{/if}
+		{#if vals.length >= 2}<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label={tr(`${label}: ostatnia minuta`)}><path d={path} /></svg>{/if}
 	{:else if vals.length < 2}
-		<p class="small mute empty">Wykres pojawi się po kilku minutach.</p>
+		<p class="small mute empty">{tr("Wykres pojawi się po kilku minutach.")}</p>
 	{:else}
-		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: wykres w czasie" onpointermove={move} onpointerleave={() => (hover = null)}>
+		<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label={tr(`${label}: wykres w czasie`)} onpointermove={move} onpointerleave={() => (hover = null)}>
 			{#if limit != null && limit < top}<line class="lim" x1="0" x2={W} y1={y(limit)} y2={y(limit)} />{/if}
 			<path d={path} />
 			{#if hover}
 				<line class="cross" x1={x(hover.t)} x2={x(hover.t)} y1="0" y2={H} />
 			{/if}
 		</svg>
-		<div class="axis small mute"><span>{hm(t0)}</span>{#if hover}<span class="tip">{hm(hover.t)}: <b>{fmt(hover.v)}</b></span>{/if}<span>teraz</span></div>
+		<div class="axis small mute"><span>{tr(hm(t0))}</span>{#if hover}<span class="tip">{tr(hm(hover.t))}: <b>{tr(fmt(hover.v))}</b></span>{/if}<span>{tr("teraz")}</span></div>
 	{/if}
 </div>
 

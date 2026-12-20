@@ -1,5 +1,6 @@
 <!-- Ctrl+K: jump to any page, app, settings section or help topic by typing. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { goto } from '$app/navigation';
 	import Icon from './Icon.svelte';
 	/** @type {{ open: boolean, items: {label: string, hint?: string, href: string, icon: string, group: string}[], onclose: () => void }} */
@@ -36,20 +37,21 @@
 		else if (e.key === 'Enter') { go(found[sel]); e.preventDefault(); }
 		else if (e.key === 'Escape') { onclose(); e.preventDefault(); }
 	}
+	const tr = useTr();
 </script>
 
 {#if open}
 	<div class="scrim" role="presentation" onclick={onclose}></div>
-	<div class="pal rise" role="dialog" aria-modal="true" aria-label="Szukaj w panelu">
-		<div class="in"><Icon name="search" size={18} /><input bind:this={input} bind:value={q} onkeydown={key} placeholder="Szukaj aplikacji, usług, ustawień…" aria-label="Szukaj" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant={found[sel] ? `pal-${sel}` : undefined} /><kbd>Esc</kbd></div>
+	<div class="pal rise" role="dialog" aria-modal="true" aria-label={tr("Szukaj w panelu")}>
+		<div class="in"><Icon name="search" size={18} /><input bind:this={input} bind:value={q} onkeydown={key} placeholder={tr("Szukaj aplikacji, usług, ustawień…")} aria-label={tr("Szukaj")} role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant={found[sel] ? `pal-${sel}` : undefined} /><kbd>{tr("Esc")}</kbd></div>
 		<ul id="pal-list" role="listbox">
 			{#each found as i, n}
-				{#if n === 0 || found[n - 1].group !== i.group}<li class="g" role="presentation">{i.group}</li>{/if}
+				{#if n === 0 || found[n - 1].group !== i.group}<li class="g" role="presentation">{tr(i.group)}</li>{/if}
 				<li id="pal-{n}" role="option" aria-selected={n === sel} class:on={n === sel}>
-					<button type="button" onclick={() => go(i)} onmousemove={() => (sel = n)}><Icon name={i.icon} size={16} /><span class="l">{i.label}</span>{#if i.hint}<span class="h">{i.hint}</span>{/if}</button>
+					<button type="button" onclick={() => go(i)} onmousemove={() => (sel = n)}><Icon name={i.icon} size={16} /><span class="l">{tr(i.label)}</span>{#if i.hint}<span class="h">{tr(i.hint)}</span>{/if}</button>
 				</li>
 			{:else}
-				<li class="none">Nic nie znaleziono. Spróbuj innego słowa.</li>
+				<li class="none">{tr("Nic nie znaleziono. Spróbuj innego słowa.")}</li>
 			{/each}
 		</ul>
 	</div>

@@ -1,4 +1,5 @@
 // Formatting shared by server and browser. Polish, plain words.
+import { dateLocale } from './i18n.js';
 
 /** @param {string|number|null|undefined} iso */
 export function ago(iso, now = Date.now()) {
@@ -15,7 +16,7 @@ export function ago(iso, now = Date.now()) {
 
 /** @param {string|null|undefined} iso */
 export function when(iso) {
-	return iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+	return iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
 /** @param {string|null|undefined} a @param {string|null|undefined} b */

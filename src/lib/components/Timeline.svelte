@@ -1,5 +1,6 @@
 <!-- Recent happenings across all repos, newest first, grouped by day ("Dziś", "Wczoraj", date), with filters. -->
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Icon from './Icon.svelte';
 	import { ago, when } from '#lib/format.js';
 	/** @type {{ events: any[], repos: {full_name: string, label: string}[], limit?: number, filters?: boolean }} */
@@ -36,40 +37,41 @@
 		const d = dayOf(iso);
 		if (d === dayOf(new Date().toISOString())) return 'Dziś';
 		if (d === dayOf(new Date(Date.now() - 864e5).toISOString())) return 'Wczoraj';
-		return new Date(iso).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+		return new Date(iso).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 	}
 	const icon = (/** @type {any} */ e) => (e.type === 'release' ? 'tag' : e.type === 'commit' ? (e.byClaude ? 'bot' : 'commit') : e.level);
 	const tone = (/** @type {any} */ e) => (e.type === 'release' ? 'gold' : e.type === 'commit' ? 'plain' : 'lvl-' + e.level);
-	const hhmm = (/** @type {string} */ iso) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+	const hhmm = (/** @type {string} */ iso) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+	const tr = useTr();
 </script>
 
 {#if filters}
 	<div class="filters">
-		<select bind:value={repo} aria-label="Aplikacja"><option value="">Wszystkie aplikacje</option>{#each repos as r}<option value={r.full_name}>{r.label}</option>{/each}</select>
-		<select bind:value={type} aria-label="Rodzaj"><option value="">Wszystko</option>{#each Object.entries(TYPES) as [k, v]}<option value={k}>{v}</option>{/each}</select>
-		<select bind:value={range} aria-label="Okres"><option value="1">Ostatnia doba</option><option value="7">Ostatni tydzień</option><option value="30">Ostatni miesiąc</option><option value="">Cały czas</option></select>
-		<select bind:value={who} aria-label="Autor"><option value="">Każdy autor</option><option value="human">Ludzie</option><option value="claude">Claude</option></select>
-		<input type="search" bind:value={q} placeholder="Szukaj…" aria-label="Szukaj" />
+		<select bind:value={repo} aria-label={tr("Aplikacja")}><option value="">{tr("Wszystkie aplikacje")}</option>{#each repos as r}<option value={r.full_name}>{tr(r.label)}</option>{/each}</select>
+		<select bind:value={type} aria-label={tr("Rodzaj")}><option value="">{tr("Wszystko")}</option>{#each Object.entries(TYPES) as [k, v]}<option value={k}>{tr(v)}</option>{/each}</select>
+		<select bind:value={range} aria-label={tr("Okres")}><option value="1">{tr("Ostatnia doba")}</option><option value="7">{tr("Ostatni tydzień")}</option><option value="30">{tr("Ostatni miesiąc")}</option><option value="">{tr("Cały czas")}</option></select>
+		<select bind:value={who} aria-label={tr("Autor")}><option value="">{tr("Każdy autor")}</option><option value="human">{tr("Ludzie")}</option><option value="claude">{tr("Claude")}</option></select>
+		<input type="search" bind:value={q} placeholder={tr("Szukaj…")} aria-label={tr("Szukaj")} />
 	</div>
 {/if}
 
 {#if !filtered.length}
-	<div class="empty"><Icon name="calendar" size={22} /><p>Nic nie pasuje do filtrów. Zmień okres albo wyczyść wyszukiwanie.</p></div>
+	<div class="empty"><Icon name="calendar" size={22} /><p>{tr("Nic nie pasuje do filtrów. Zmień okres albo wyczyść wyszukiwanie.")}</p></div>
 {:else}
 	<ol class="tl">
 		{#each filtered.slice(0, shown) as e, i}
-			{#if i === 0 || dayOf(filtered[i - 1].at) !== dayOf(e.at)}<li class="day" aria-hidden="false"><h3>{dayLabel(e.at)}</h3></li>{/if}
+			{#if i === 0 || dayOf(filtered[i - 1].at) !== dayOf(e.at)}<li class="day" aria-hidden="false"><h3>{tr(dayLabel(e.at))}</h3></li>{/if}
 			<li class="ev">
 				<span class="ic {tone(e)}" aria-hidden="true"><Icon name={icon(e)} size={15} stroke={2.2} /></span>
 				<div class="b">
-					<a href={e.url} target="_blank" rel="noopener">{e.title}</a>
-					<div class="meta"><b>{e.label}</b> · {e.text}</div>
+					<a href={e.url} target="_blank" rel="noopener">{tr(e.title)}</a>
+					<div class="meta"><b>{tr(e.label)}</b> · {tr(e.text)}</div>
 				</div>
-				<time class="num" datetime={e.at} title="{when(e.at)} ({ago(e.at)})">{hhmm(e.at)}</time>
+				<time class="num" datetime={e.at} title={tr(`${when(e.at)} (${ago(e.at)})`)}>{tr(hhmm(e.at))}</time>
 			</li>
 		{/each}
 	</ol>
-	{#if filtered.length > shown}<button onclick={() => (shown += 50)}>Pokaż więcej ({filtered.length - shown})</button>{/if}
+	{#if filtered.length > shown}<button onclick={() => (shown += 50)}>{tr("Pokaż więcej (")}{tr(filtered.length - shown)})</button>{/if}
 {/if}
 
 <style>

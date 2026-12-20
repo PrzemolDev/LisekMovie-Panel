@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
@@ -11,9 +12,9 @@
 		return () => clearInterval(t);
 	});
 	const u = $derived(data.uptime);
-	const fmtPct = (/** @type {number|null} */ p) => (p == null ? '—' : `${p.toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%`);
-	const date = (/** @type {number} */ t) => new Date(t).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
-	const dateTime = (/** @type {number|string} */ t) => new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+	const fmtPct = (/** @type {number|null} */ p) => (p == null ? '—' : `${p.toLocaleString(dateLocale(), { maximumFractionDigits: 2 })}%`);
+	const date = (/** @type {number} */ t) => new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
+	const dateTime = (/** @type {number|string} */ t) => new Date(t).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 	/** @param {{ up: number, total: number }} d */
 	const level = (d) => (!d.total ? 'none' : d.up / d.total >= 0.999 ? 'ok' : d.up / d.total >= 0.95 ? 'warn' : 'bad');
 	/** @param {{ day: number, up: number, total: number }} d */
@@ -21,71 +22,72 @@
 	/** @type {{ day: number, up: number, total: number }|null} */
 	let hover = $state(null);
 	const head = $derived(data.up === true ? { cls: 'ok', icon: 'ok', text: 'Serwer działa' } : data.up === false ? { cls: 'bad', icon: 'bad', text: 'Serwer nie działa' } : { cls: 'none', icon: 'clock', text: 'Sprawdzam…' });
+	const tr = useTr();
 </script>
 
 <svelte:head>
-	<title>{data.up === false ? '🔴' : data.up ? '🟢' : '⚪'} {data.title}: status</title>
+	<title>{tr(data.up === false ? '🔴' : data.up ? '🟢' : '⚪')} {tr(data.title)}{tr(": status")}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <main class="status">
-	<header class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span>{data.title}</span></header>
+	<header class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span>{tr(data.title)}</span></header>
 
 	{#if !data.on}
-		<p class="small notice">Tę stronę widzisz tylko Ty (jesteś zalogowany). Dla innych włącza ją <code>PANEL_PUBLIC_STATUS=1</code> w pliku <code>.env</code>.</p>
+		<p class="small notice">{tr("Tę stronę widzisz tylko Ty (jesteś zalogowany). Dla innych włącza ją")} <code>{tr("PANEL_PUBLIC_STATUS=1")}</code> {tr("w pliku")} <code>{tr(".env")}</code>.</p>
 	{/if}
 
 	<section class="now {head.cls}" aria-live="polite">
 		<span class="dot" aria-hidden="true"><Icon name={head.icon} size={30} /></span>
 		<div>
-			<h1>{head.text}</h1>
+			<h1>{tr(head.text)}</h1>
 			<p class="small">
-				{#if data.since && data.up != null}{data.up ? 'Bez przerw od' : 'Nie działa od około'} {dateTime(data.since)}.{/if}
-				{#if data.checkedAt}Sprawdzone {dateTime(data.checkedAt)}.{/if}
+				{#if data.since && data.up != null}{tr(data.up ? 'Bez przerw od' : 'Nie działa od około')} {tr(dateTime(data.since))}.{/if}
+				{#if data.checkedAt}{tr("Sprawdzone")} {tr(dateTime(data.checkedAt))}.{/if}
 			</p>
 		</div>
 	</section>
 
 	{#if data.note}
-		<p class="note"><Icon name="info" size={18} /> {data.note}</p>
+		<p class="note"><Icon name="info" size={18} /> {tr(data.note)}</p>
 	{/if}
 
 	<section class="card">
-		<h2>Jak często działał</h2>
+		<h2>{tr("Jak często działał")}</h2>
 		<dl class="pcts">
-			<div><dt>24 godziny</dt><dd>{fmtPct(u.day)}</dd></div>
-			<div><dt>7 dni</dt><dd>{fmtPct(u.week)}</dd></div>
-			<div><dt>30 dni</dt><dd>{fmtPct(u.month)}</dd></div>
-			<div><dt>90 dni</dt><dd>{fmtPct(u.quarter)}</dd></div>
+			<div><dt>{tr("24 godziny")}</dt><dd>{tr(fmtPct(u.day))}</dd></div>
+			<div><dt>{tr("7 dni")}</dt><dd>{tr(fmtPct(u.week))}</dd></div>
+			<div><dt>{tr("30 dni")}</dt><dd>{tr(fmtPct(u.month))}</dd></div>
+			<div><dt>{tr("90 dni")}</dt><dd>{tr(fmtPct(u.quarter))}</dd></div>
 		</dl>
-		<div class="bars" role="img" aria-label="Ostatnie 90 dni, jeden pasek na dzień">
+		<div class="bars" role="img" aria-label={tr("Ostatnie 90 dni, jeden pasek na dzień")}>
 			{#each u.days as d}
 				<!-- svelte-ignore a11y_no_static_element_interactions (hover only repeats the title; the table-like text is in the tooltip and the percentages) -->
-				<span class="bar {level(d)}" title={tip(d)} onpointerenter={() => (hover = d)} onpointerleave={() => (hover = null)}></span>
+				<span class="bar {level(d)}" title={tr(tip(d))} onpointerenter={() => (hover = d)} onpointerleave={() => (hover = null)}></span>
 			{/each}
 		</div>
-		<div class="axis small"><span><span class="l">90 dni temu</span><span class="s">45 dni temu</span></span><span class="tip">{hover ? tip(hover) : ''}</span><span>dziś</span></div>
+		<div class="axis small"><span><span class="l">{tr("90 dni temu")}</span><span class="s">{tr("45 dni temu")}</span></span><span class="tip">{tr(hover ? tip(hover) : '')}</span><span>{tr("dziś")}</span></div>
 		<ul class="legend small">
-			<li><span class="sw ok"></span>działał cały dzień</li>
-			<li><span class="sw warn"></span>krótkie przerwy</li>
-			<li><span class="sw bad"></span>dłuższa awaria</li>
-			<li><span class="sw none"></span>brak danych</li>
+			<li><span class="sw ok"></span>{tr("działał cały dzień")}</li>
+			<li><span class="sw warn"></span>{tr("krótkie przerwy")}</li>
+			<li><span class="sw bad"></span>{tr("dłuższa awaria")}</li>
+			<li><span class="sw none"></span>{tr("brak danych")}</li>
 		</ul>
 	</section>
 
 	{#if data.admin}
 		<section class="card">
-			<h2>Komunikat na tej stronie</h2>
+			<h2>{tr("Komunikat na tej stronie")}</h2>
 			<form method="POST" action="?/note" use:enhance class="nf">
-				<input name="note" value={data.note} maxlength="300" placeholder="np. W sobotę o 22:00 aktualizacja, serwer wróci po ok. 15 min." />
-				<button class="primary">Zapisz</button>
+				<input name="note" value={data.note} maxlength="300" placeholder={tr("np. W sobotę o 22:00 aktualizacja, serwer wróci po ok. 15 min.")} />
+				<button class="primary">{tr("Zapisz")}</button>
 			</form>
-			<p class="small mute">Widzą go wszyscy, którzy otworzą tę stronę. Puste pole usuwa komunikat. {#if form?.saved}<b class="okc">Zapisano.</b>{/if}</p>
-			<p class="small mute">Dla widżetów i botów: <a href="/status/json">/status/json</a>.</p>
+			<p class="small mute">{tr("Widzą go wszyscy, którzy otworzą tę stronę. Puste pole usuwa komunikat.")} {#if form?.saved}<b class="okc">{tr("Zapisano.")}</b>{/if}</p>
+			<p class="small mute">{tr("Dla widżetów i botów:")} <a href="/status/json">{tr("/status/json")}</a>.</p>
 		</section>
 	{/if}
 
-	<footer class="small mute">Strona odświeża się sama co minutę.</footer>
+	<footer class="small mute">{tr("Strona odświeża się sama co minutę.")}</footer>
 </main>
 
 <style>

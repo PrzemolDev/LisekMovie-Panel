@@ -1,6 +1,7 @@
 <!-- A percentage that has limits (disk, RAM, temperature): ring with the two thresholds marked, the value,
      and what it means in words with an icon, so the state never depends on colour alone. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Help from './Help.svelte';
 	import Icon from './Icon.svelte';
 	/**
@@ -20,23 +21,24 @@
 		const a = (135 + (v / max) * 270) * (Math.PI / 180);
 		return { x1: 40 + Math.cos(a) * 28, y1: 40 + Math.sin(a) * 28, x2: 40 + Math.cos(a) * 40, y2: 40 + Math.sin(a) * 40 };
 	};
+	const tr = useTr();
 </script>
 
 <article class="card gauge lvl-{level}">
-	<span class="lab">{#if icon}<Icon name={icon} size={15} />{/if}{label}{#if help}<Help text={help} />{/if}</span>
+	<span class="lab">{#if icon}<Icon name={icon} size={15} />{/if}{tr(label)}{#if help}<Help text={help} />{/if}</span>
 	<div class="gr">
-		<svg viewBox="0 0 80 80" width="80" height="80" role="img" aria-label="{label}: {value == null ? 'brak danych' : Math.round(value) + unit}, {WORD[level]} (uwaga od {warn}{unit}, krytycznie od {bad}{unit})">
+		<svg viewBox="0 0 80 80" width="80" height="80" role="img" aria-label={tr(`${label}: ${value == null ? 'brak danych' : Math.round(value) + unit}, ${WORD[level]} (uwaga od ${warn}${unit}, krytycznie od ${bad}${unit})`)}>
 			<circle class="track" cx="40" cy="40" r={R} stroke-dasharray="{C * ARC} {C}" transform="rotate(135 40 40)" />
 			<circle class="fill" cx="40" cy="40" r={R} stroke-dasharray="{C * ARC * frac} {C}" transform="rotate(135 40 40)" />
 			{#each [warn, bad] as t, i}{#if t <= max}{@const k = tick(t)}<line class="t t{i}" {...k} />{/if}{/each}
-			<text x="40" y="44" text-anchor="middle" class="num">{value == null ? '–' : Math.round(value)}<tspan class="u">{unit}</tspan></text>
+			<text x="40" y="44" text-anchor="middle" class="num">{tr(value == null ? '–' : Math.round(value))}<tspan class="u">{tr(unit)}</tspan></text>
 		</svg>
 		<div class="side">
-			<span class="chip"><Icon name={level} size={14} stroke={2.4} />{WORD[level]}</span>
-			{#if meaning[level]}<span class="mean">{meaning[level]}</span>{/if}
+			<span class="chip"><Icon name={level} size={14} stroke={2.4} />{tr(WORD[level])}</span>
+			{#if meaning[level]}<span class="mean">{tr(meaning[level])}</span>{/if}
 		</div>
 	</div>
-	{#if note}<span class="note">{note}</span>{/if}
+	{#if note}<span class="note">{tr(note)}</span>{/if}
 	{@render children?.()}
 </article>
 

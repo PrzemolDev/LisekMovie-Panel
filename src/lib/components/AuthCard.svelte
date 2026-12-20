@@ -1,28 +1,30 @@
 <!-- The frame of the sign-in and first-run pages: logo, title, optional step indicator, the form. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import Icon from './Icon.svelte';
 	/** @type {{ title: string, sub?: string, step?: number, steps?: string[], wide?: boolean, children: import('svelte').Snippet }} */
 	let { title, sub, step = 0, steps = [], wide = false, children } = $props();
+	const tr = useTr();
 </script>
 
 <div class="page">
 	<div class="box" class:wide>
-		<div class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span>LisekMovie <b>Panel</b></span></div>
+		<div class="brand"><img src="/logo.svg" alt="" width="40" height="40" /><span>{tr("LisekMovie")} <b>{tr("Panel")}</b></span></div>
 		<div class="card auth">
 			{#if steps.length}
-				<ol class="steps" aria-label="Kroki">
+				<ol class="steps" aria-label={tr("Kroki")}>
 					{#each steps as s, i}
 						<li class:done={i + 1 < step} class:on={i + 1 === step} aria-current={i + 1 === step ? 'step' : undefined}>
-							<span class="dot">{#if i + 1 < step}<Icon name="check" size={14} stroke={3} />{:else}{i + 1}{/if}</span><span class="t">{s}</span>
+							<span class="dot">{#if i + 1 < step}<Icon name="check" size={14} stroke={3} />{:else}{tr(i + 1)}{/if}</span><span class="t">{tr(s)}</span>
 						</li>
 					{/each}
 				</ol>
 			{/if}
-			<h1>{title}</h1>
-			{#if sub}<p class="sub">{sub}</p>{/if}
+			<h1>{tr(title)}</h1>
+			{#if sub}<p class="sub">{tr(sub)}</p>{/if}
 			{@render children()}
 		</div>
-		<p class="foot xs"><Icon name="shield" size={13} />Połączenie i hasła zostają na serwerze panelu. Sesja wygasa sama.</p>
+		<p class="foot xs"><Icon name="shield" size={13} />{tr("Połączenie i hasła zostają na serwerze panelu. Sesja wygasa sama.")}</p>
 	</div>
 </div>
 

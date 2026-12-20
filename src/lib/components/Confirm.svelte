@@ -2,6 +2,7 @@
      "Anuluj" or the action. While it runs the button shows a spinner and cannot be clicked twice; the result
      comes as a toast in plain words. A blocked action stays visible, greyed, with the reason under it. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Icon from './Icon.svelte';
 	import { toast } from '#lib/toast.svelte.js';
@@ -22,13 +23,14 @@
 	// The same rule the server checks: a role that can't do this sees the button grey, with the reason.
 	const roleWhy = $derived(roleBlock(page.data.user?.role, requiredRole(page.route.id, action.replace(/^\?\//, ''), (n) => (fields[n] != null ? [String(fields[n])] : []))));
 	const why = $derived(roleWhy ?? blocked);
+	const tr = useTr();
 </script>
 
 <span class="cf">
 	<button type="button" class:danger class:primary class:small disabled={disabled || !!why || busy} aria-describedby={why ? id + 'b' : undefined} onclick={() => dlg?.showModal()}>
-		{#if busy}<Icon name="spinner" size={16} class="spin" />{:else if icon}<Icon name={icon} size={16} />{/if}{label}{#if interrupts}<span class="int" title="Przerywa oglądanie"><Icon name="pause" size={14} /></span>{/if}
+		{#if busy}<Icon name="spinner" size={16} class="spin" />{:else if icon}<Icon name={icon} size={16} />{/if}{tr(label)}{#if interrupts}<span class="int" title={tr("Przerywa oglądanie")}><Icon name="pause" size={14} /></span>{/if}
 	</button>
-	{#if why}<span class="why" id="{id}b"><Icon name="lock" size={13} />{why}</span>{/if}
+	{#if why}<span class="why" id="{id}b"><Icon name="lock" size={13} />{tr(why)}</span>{/if}
 </span>
 
 <dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
@@ -49,19 +51,19 @@
 		}}
 	>
 		{#each Object.entries(fields) as [k, v]}<input type="hidden" name={k} value={v} />{/each}
-		<h2 id="{id}t">{label}?</h2>
-		<p>{text}</p>
+		<h2 id="{id}t">{tr(label)}?</h2>
+		<p>{tr(text)}</p>
 		{@render extra?.()}
-		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>Przerwa w oglądaniu.</b> {interrupts}</span></p>{/if}
+		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>{tr("Przerwa w oglądaniu.")}</b> {tr(interrupts)}</span></p>{/if}
 		{#if totp}
-			<label>Kod z aplikacji 2FA (dodatkowe zabezpieczenie)
+			<label>{tr("Kod z aplikacji 2FA (dodatkowe zabezpieczenie)")}
 				<input name="totp" inputmode="numeric" autocomplete="one-time-code" required pattern={'[0-9 ]{6,7}'} placeholder="123456" />
 			</label>
 		{/if}
-		<p class="audit"><Icon name="log" size={14} />Zapisze się w dzienniku zdarzeń: kto, co i kiedy.</p>
+		<p class="audit"><Icon name="log" size={14} />{tr("Zapisze się w dzienniku zdarzeń: kto, co i kiedy.")}</p>
 		<div class="row">
-			<button type="button" onclick={() => dlg?.close()} disabled={busy}>Anuluj</button>
-			<button class={danger ? 'danger' : 'primary'} disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />Wysyłam…{:else}{label}{/if}</button>
+			<button type="button" onclick={() => dlg?.close()} disabled={busy}>{tr("Anuluj")}</button>
+			<button class={danger ? 'danger' : 'primary'} disabled={busy}>{#if busy}<Icon name="spinner" size={16} class="spin" />{tr("Wysyłam…")}{:else}{tr(label)}{/if}</button>
 		</div>
 	</form>
 </dialog>

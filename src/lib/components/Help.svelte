@@ -2,6 +2,7 @@
      The bubble is placed in the window (position: fixed) and kept inside the screen: above the "?" when there
      is room, otherwise below it, and moved sideways near the edges. -->
 <script>
+	import { useTr } from '#lib/i18n.js';
 	/** @type {{ text: string, label?: string }} */
 	let { text, label = 'Co to znaczy?' } = $props();
 	const id = 'h' + Math.random().toString(36).slice(2, 9);
@@ -32,6 +33,7 @@
 		if (top < M) top = Math.min(b.bottom + M, vh - t.height - M);
 		style = `left:${Math.round(left)}px;top:${Math.round(Math.max(M, top))}px`;
 	}
+	const tr = useTr();
 </script>
 
 <svelte:window onscroll={() => open && place()} onresize={() => open && place()} />
@@ -40,7 +42,7 @@
 	class="help"
 	tabindex="0"
 	role="button"
-	aria-label={label}
+	aria-label={tr(label)}
 	aria-describedby={id}
 	bind:this={btn}
 	onmouseenter={show}
@@ -49,7 +51,7 @@
 	onblur={hide}
 	onclick={(e) => { e.preventDefault(); e.stopPropagation(); open ? hide() : show(); }}
 	onkeydown={(e) => (e.key === 'Escape' ? hide() : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open ? hide() : show()))}
-	>?<span class="tip" class:open role="tooltip" {id} bind:this={tip} {style}>{text}</span></span
+	>?<span class="tip" class:open role="tooltip" {id} bind:this={tip} {style}>{tr(text)}</span></span
 >
 
 <style>

@@ -1,4 +1,5 @@
 <script>
+	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -42,23 +43,24 @@
 	};
 	const SKIP = /** @type {Record<string, string>} */ ({ 'someone-watching': 'pominięte: ktoś oglądał przez 2 godziny', 'update-running': 'pominięte: trwała aktualizacja' });
 	const label = (/** @type {string} */ n) => TASKS.find((t) => t.name === n)?.label ?? n;
-	const fmt = (/** @type {Date|null} */ d) => (d && !isNaN(+d) ? d.toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+	const fmt = (/** @type {Date|null} */ d) => (d && !isNaN(+d) ? d.toLocaleString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 	const history = $derived([...(sched?.history ?? [])].reverse().map(hist).slice(0, adv ? 60 : 12));
+	const tr = useTr();
 </script>
 
-<svelte:head><title>Harmonogram · Maszyna · LisekMovie Panel</title></svelte:head>
+<svelte:head><title>{tr("Harmonogram · Maszyna · LisekMovie Panel")}</title></svelte:head>
 
 {#if !data.configured}
-	<p class="mute section">Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.</p>
+	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else}
 	<section class="section">
-		<header><h1>Harmonogram i strażnik</h1><Help text="Zadania, które maszyna robi sama o wybranej porze, nawet gdy panel jest wyłączony, i strażnik, który podnosi serwer, gdy ten padnie." /></header>
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu <code>npm run host-setup -- --root</code>.</p>{/if}
+		<header><h1>{tr("Harmonogram i strażnik")}</h1><Help text="Zadania, które maszyna robi sama o wybranej porze, nawet gdy panel jest wyłączony, i strażnik, który podnosi serwer, gdy ten padnie." /></header>
+		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="shield" size={18} />Strażnik serwera</h2><Help text="Gdy serwer LisekMovie się wyłączy z błędem, system uruchamia go ponownie po 15 sekundach. Jeśli padnie tyle razy w 10 minut, ile prób ustawisz, strażnik przestaje próbować (żeby nie kręcić się w kółko) i panel wysyła alarm." /></div>
+			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Strażnik serwera")}</h2><Help text="Gdy serwer LisekMovie się wyłączy z błędem, system uruchamia go ponownie po 15 sekundach. Jeśli padnie tyle razy w 10 minut, ile prób ustawisz, strażnik przestaje próbować (żeby nie kręcić się w kółko) i panel wysyła alarm." /></div>
 			{#if !S.ready && data.root}
-				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę…</p>
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Pytam maszynę…")}</p>
 			{:else if wd}
 				{#if gaveUp}
 					<Verdict compact v={{ level: 'bad', title: 'Strażnik przestał uruchamiać serwer', text: 'Serwer padał raz za razem. Zobacz log serwera w Przeglądzie i uruchom go ręcznie, gdy przyczyna zniknie.' }} />
@@ -72,7 +74,7 @@
 						<Confirm action="?/watchdog" icon="shield" label={wd.on ? 'Zmień liczbę prób' : 'Włącz strażnika'} primary={!wd.on} fields={{ on: 'on', tries }} blocked={noRoot}
 							text="System sam uruchomi serwer ponownie 15 sekund po awarii. Po podanej liczbie awarii w 10 minut przestanie próbować i panel wyśle alarm. Zmiana działa od razu, bez restartu serwera.">
 							{#snippet extra()}
-								<label class="row">Liczba prób w 10 minut<select bind:value={tries}>{#each [3, 5, 10] as n}<option value={String(n)}>{n}</option>{/each}</select></label>
+								<label class="row">{tr("Liczba prób w 10 minut")}<select bind:value={tries}>{#each [3, 5, 10] as n}<option value={String(n)}>{tr(n)}</option>{/each}</select></label>
 							{/snippet}
 						</Confirm>
 						{#if wd.on}<Confirm action="?/watchdog" icon="x" label="Wyłącz strażnika" fields={{ on: 'off' }} blocked={noRoot} text="Po awarii serwer zostanie wyłączony, dopóki ktoś go nie uruchomi." />{/if}
@@ -82,9 +84,9 @@
 		</article>
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="calendar" size={18} />Zadania o stałej porze</h2><Help text="Maszyna robi je sama (timery systemd), także gdy panel jest wyłączony. Zadania, które przerywają oglądanie, czekają do 2 godzin, aż nikt nie ogląda (okno serwisowe)." /></div>
+			<div class="hd"><h2><Icon name="calendar" size={18} />{tr("Zadania o stałej porze")}</h2><Help text="Maszyna robi je sama (timery systemd), także gdy panel jest wyłączony. Zadania, które przerywają oglądanie, czekają do 2 godzin, aż nikt nie ogląda (okno serwisowe)." /></div>
 			{#if !S.ready && data.root}
-				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />Pytam maszynę…</p>
+				<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Pytam maszynę…")}</p>
 			{:else if sched?.error}
 				<Verdict compact v={{ level: 'bad', title: 'Nie udało się odczytać harmonogramu', text: sched.error }} />
 			{:else}
@@ -95,24 +97,24 @@
 						<li class="task">
 							<div class="top">
 								<div>
-									<strong>{t.label}</strong>{#if t.interrupts}<span class="int" title="Przerywa oglądanie"><Icon name="pause" size={14} /></span>{/if}
-									<p class="small mute">{t.text}</p>
+									<strong>{tr(t.label)}</strong>{#if t.interrupts}<span class="int" title={tr("Przerywa oglądanie")}><Icon name="pause" size={14} /></span>{/if}
+									<p class="small mute">{tr(t.text)}</p>
 								</div>
 								<div class="state">
-									{#if cur?.spec}<Status s="ok" text={specText(cur.spec)} />{:else}<span class="small mute">wyłączone</span>{/if}
-									{#if cur?.next && cur?.spec}<span class="small mute">następnie: {fmt(new Date(cur.next.replace(/ [A-Z]{2,5}$/, '')))}</span>{/if}
+									{#if cur?.spec}<Status s="ok" text={specText(cur.spec)} />{:else}<span class="small mute">{tr("wyłączone")}</span>{/if}
+									{#if cur?.next && cur?.spec}<span class="small mute">{tr("następnie:")} {tr(fmt(new Date(cur.next.replace(/ [A-Z]{2,5}$/, ''))))}</span>{/if}
 								</div>
 							</div>
-							{#if cur?.last}{@const h = hist(cur.last)}<p class="small">Ostatnio: {fmt(h.at)} · {#if h.skipped}<span class="mute">{SKIP[h.skipped] ?? h.skipped}</span>{:else if h.ok}<span class="okc">udało się</span>{:else}<span class="badc">nie udało się</span>{/if}{#if adv && h.text}{' '}<span class="mono small mute">{h.text}</span>{/if}</p>{/if}
+							{#if cur?.last}{@const h = hist(cur.last)}<p class="small">{tr("Ostatnio:")} {tr(fmt(h.at))} · {#if h.skipped}<span class="mute">{tr(SKIP[h.skipped] ?? h.skipped)}</span>{:else if h.ok}<span class="okc">{tr("udało się")}</span>{:else}<span class="badc">{tr("nie udało się")}</span>{/if}{#if adv && h.text}{tr(' ')}<span class="mono small mute">{tr(h.text)}</span>{/if}</p>{/if}
 							{#if data.actionsEnabled && e}
 								<div class="acts">
 									<Confirm action="?/set" icon="calendar" label={cur?.spec ? 'Zmień termin' : 'Włącz'} small fields={{ name: t.name }} blocked={noRoot}
 										text={`${t.label}: maszyna zrobi to sama o wybranej porze. ${t.text}`} interrupts={t.interrupts ? 'Tylko wtedy, gdy nikt nie ogląda (maszyna czeka do 2 godzin).' : null}>
 										{#snippet extra()}
-											<fieldset class="days"><legend class="small">Dni (żaden zaznaczony = codziennie)</legend>
-												{#each DAYS as [d, n]}<label class="day"><input type="checkbox" name="day" value={d} bind:group={e.days} />{n}</label>{/each}
+											<fieldset class="days"><legend class="small">{tr("Dni (żaden zaznaczony = codziennie)")}</legend>
+												{#each DAYS as [d, n]}<label class="day"><input type="checkbox" name="day" value={d} bind:group={e.days} />{tr(n)}</label>{/each}
 											</fieldset>
-											<label class="row">Godzina<input type="time" name="time" bind:value={e.time} required /></label>
+											<label class="row">{tr("Godzina")}<input type="time" name="time" bind:value={e.time} required /></label>
 										{/snippet}
 									</Confirm>
 									{#if cur?.spec}<Confirm action="?/remove" icon="x" label="Wyłącz" small fields={{ name: t.name }} blocked={noRoot} text={`${t.label} nie będzie się już robić samo. Możesz to zrobić ręcznie w odpowiedniej zakładce.`} />{/if}
@@ -122,18 +124,18 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if form?.actError}<p class="err small">{form.actError}</p>{/if}
+			{#if form?.actError}<p class="err small">{tr(form.actError)}</p>{/if}
 		</article>
 
 		{#if history.length}
 			<article class="card">
-				<div class="hd"><h2><Icon name="clock" size={18} />Historia</h2></div>
+				<div class="hd"><h2><Icon name="clock" size={18} />{tr("Historia")}</h2></div>
 				<div class="card flat tbl">
 					<table class="stack">
-						<thead><tr><th>Kiedy</th><th>Zadanie</th><th>Wynik</th>{#if adv}<th>Szczegóły</th>{/if}</tr></thead>
+						<thead><tr><th>{tr("Kiedy")}</th><th>{tr("Zadanie")}</th><th>{tr("Wynik")}</th>{#if adv}<th>{tr("Szczegóły")}</th>{/if}</tr></thead>
 						<tbody>
 							{#each history as h}
-								<tr><td data-l="Kiedy" class="small">{fmt(h.at)}</td><td data-l="Zadanie">{label(h.name)}</td><td data-l="Wynik">{#if h.skipped}<Status s="skipped" text={SKIP[h.skipped] ?? h.skipped} />{:else if h.ok}<Status s="ok" text="udało się" />{:else}<Status s="bad" text="nie udało się" />{/if}</td>{#if adv}<td data-l="Szczegóły" class="mono small mute">{h.text}</td>{/if}</tr>
+								<tr><td data-l="Kiedy" class="small">{tr(fmt(h.at))}</td><td data-l="Zadanie">{tr(label(h.name))}</td><td data-l="Wynik">{#if h.skipped}<Status s="skipped" text={SKIP[h.skipped] ?? h.skipped} />{:else if h.ok}<Status s="ok" text="udało się" />{:else}<Status s="bad" text="nie udało się" />{/if}</td>{#if adv}<td data-l="Szczegóły" class="mono small mute">{tr(h.text)}</td>{/if}</tr>
 							{/each}
 						</tbody>
 					</table>

@@ -30,7 +30,7 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h) {
 }
 
 export function load({ locals }) {
-	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density };
+	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref };
 	if (!locals.user) return { user: null, ...prefs };
 	const { collector, updater, host } = app();
 	const s = collector.get();

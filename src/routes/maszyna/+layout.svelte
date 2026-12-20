@@ -1,4 +1,5 @@
 <script>
+	import { useTr } from '#lib/i18n.js';
 	import { page } from '$app/state';
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
@@ -31,12 +32,13 @@
 		}
 		return c;
 	});
+	const tr = useTr();
 </script>
 
-<nav class="sub" aria-label="Maszyna">
+<nav class="sub" aria-label={tr("Maszyna")}>
 	{#each TABS as [href, label, icon]}
 		{@const c = count[href]}
-		<a {href} class:on={page.url.pathname === href} aria-current={page.url.pathname === href ? 'page' : undefined}><Icon name={icon} size={16} />{label}{#if c}<span class="badge" class:warn={!c.bad} aria-label="{c.n} do sprawdzenia">{c.n}</span>{/if}</a>
+		<a {href} class:on={page.url.pathname === href} aria-current={page.url.pathname === href ? 'page' : undefined}><Icon name={icon} size={16} />{tr(label)}{#if c}<span class="badge" class:warn={!c.bad} aria-label={tr(`${c.n} do sprawdzenia`)}>{tr(c.n)}</span>{/if}</a>
 	{/each}
 </nav>
 {@render children()}
