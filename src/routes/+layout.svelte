@@ -58,7 +58,16 @@
 	const title = $derived(
 		page.url.pathname.startsWith('/app/') ? 'Aplikacja' : page.url.pathname.startsWith('/run/') ? 'Uruchomienie testów' : (current?.[1] ?? 'LisekMovie Panel')
 	);
-	const alertCount = $derived(data.alerts?.list?.length ?? 0);
+	const alertCount = $derived(data.alerts?.count ?? 0);
+	const unreadAlerts = $derived(/** @type {any[]} */ (data.alerts?.list ?? []).filter((/** @type {any} */ a) => !a.read));
+	const readAlerts = $derived(/** @type {any[]} */ (data.alerts?.list ?? []).filter((/** @type {any} */ a) => a.read));
+	let showRead = $state(false);
+	/** Mark bell alerts read or unread, then reload the counts. @param {string[]} keys @param {boolean} read */
+	async function markAlerts(keys, read) {
+		if (!keys.length) return;
+		await fetch('/api/alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys, read }) });
+		await invalidateAll();
+	}
 	const moreCount = $derived(NAV.filter(([h]) => !PHONE.includes(h)).reduce((n, [h]) => n + (data.alerts?.badges?.[h] ?? 0), 0));
 	const moreBad = $derived(NAV.some(([h]) => !PHONE.includes(h) && data.alerts?.worst?.[h] === 'bad'));
 	/** @param {string} href */
@@ -202,12 +211,22 @@
 					</button>
 					{#if bell}
 						<div id="bell-pop" class="pop rise" role="dialog" aria-label={tr("Powiadomienia")}>
-							<header><b>{tr("Do sprawdzenia")}</b><button class="ghost icon" aria-label={tr("Zamknij")} onclick={() => (bell = false)}><Icon name="x" size={16} /></button></header>
-							{#each data.alerts.list as a}
-								<a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{tr(a.title)}</b><span>{tr(a.text)}</span></span></a>
+							<header><b>{tr("Do sprawdzenia")}</b><span class="hb">{#if unreadAlerts.length}<button class="ghost sm" onclick={() => markAlerts(unreadAlerts.map((a) => a.key), true)}><Icon name="checkAll" size={15} />{tr("Oznacz wszystkie jako przeczytane")}</button>{/if}<button class="ghost icon" aria-label={tr("Zamknij")} onclick={() => (bell = false)}><Icon name="x" size={16} /></button></span></header>
+							{#each unreadAlerts as a (a.key)}
+								<div class="ntw"><a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{tr(a.title)}</b><span>{tr(a.text)}</span></span></a><button class="ghost icon mk" title={tr("Oznacz jako przeczytane")} aria-label={tr("Oznacz jako przeczytane")} onclick={() => markAlerts([a.key], true)}><Icon name="check" size={16} /></button></div>
 							{:else}
-								<p class="empty"><Icon name="ok" size={20} />{tr("Nic nie wymaga uwagi.")}</p>
+								<p class="empty"><Icon name="ok" size={20} />{tr(readAlerts.length ? "Wszystko przeczytane." : "Nic nie wymaga uwagi.")}</p>
 							{/each}
+							{#if readAlerts.length}
+								<button class="ghost sm rd" aria-expanded={showRead} onclick={() => (showRead = !showRead)}><Icon name={showRead ? 'chevronDown' : 'chevron'} size={15} />{tr(`Przeczytane (${readAlerts.length})`)}</button>
+								{#if showRead}
+									<p class="xs mute rdn">{tr("Problem wraca na listę, gdy się pogorszy albo zmieni.")}</p>
+									{#each readAlerts as a (a.key)}
+										<div class="ntw read"><a class="nt lvl-{a.level}" href={a.href}><span class="ni"><Icon name={a.level} size={16} /></span><span><b>{tr(a.title)}</b><span>{tr(a.text)}</span></span></a><button class="ghost icon mk" title={tr("Oznacz jako nieprzeczytane")} aria-label={tr("Oznacz jako nieprzeczytane")} onclick={() => markAlerts([a.key], false)}><Icon name="undo" size={16} /></button></div>
+									{/each}
+									<button class="ghost sm rd" onclick={() => markAlerts(readAlerts.map((a) => a.key), false)}>{tr("Przywróć wszystkie")}</button>
+								{/if}
+							{/if}
 						</div>
 					{/if}
 				</div>
@@ -303,6 +322,14 @@
 	.pop header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 10px; }
 	.nt { display: flex; gap: 12px; padding: 10px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink); }
 	.nt:hover { background: var(--surface-2); }
+	.ntw { display: flex; align-items: flex-start; gap: 2px; }
+	.ntw .nt { flex: 1; min-width: 0; }
+	.ntw .mk { flex: 0 0 auto; margin-top: 6px; color: var(--ink-2); }
+	.ntw.read { opacity: 0.6; }
+	.pop .hb { display: flex; align-items: center; gap: 4px; }
+	.pop .sm { font-size: var(--t-sm); padding: 6px 8px; min-height: 0; gap: 6px; }
+	.pop .rd { margin: 6px 4px 2px; }
+	.pop .rdn { padding: 0 10px; }
 	.nt > span:last-child { display: flex; flex-direction: column; font-size: var(--t-sm); }
 	.nt > span:last-child span { color: var(--ink-2); }
 	.ni { color: var(--ci); padding-top: 2px; }

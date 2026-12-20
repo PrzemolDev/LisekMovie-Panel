@@ -86,6 +86,7 @@ The panel has no default password. A three-step wizard guides you:
 - The top of the page has one sentence: **"Stan projektu: wszystko działa"** (all good) or **"… wymaga uwagi"** (something needs attention), with a plain list.
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
 - The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
+- **The bell** (top right) lists what needs a look. Click ✓ next to an item, or **Oznacz wszystkie jako przeczytane** (Mark all as read), and it stops counting in the bell, the menu badges and the tab title. It comes back by itself if the problem gets worse or changes into another one; **Przeczytane** (Read) shows the hidden ones with a button to restore them. Each person has their own read list.
 - **Language:** the panel shows Polish or English, following the language of your system. To choose yourself: **Ustawienia → Wygląd → Język** (Settings → Appearance → Language), or on a phone the **Więcej / More** menu.
 - **Prosty / Zaawansowany** (Simple / Advanced, top right): simple shows the essentials, advanced adds technical details.
 - The page refreshes by itself. The time of the last update is shown under the menu.

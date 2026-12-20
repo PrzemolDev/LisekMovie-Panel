@@ -55,6 +55,12 @@ CREATE TABLE IF NOT EXISTS invites (
   used_at INTEGER,
   used_by TEXT
 );
+CREATE TABLE IF NOT EXISTS alert_reads (
+  user_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,

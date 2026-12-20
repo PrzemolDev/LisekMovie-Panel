@@ -31,6 +31,7 @@ import MoonIcon from '@lucide/svelte/icons/moon';
 import SunIcon from '@lucide/svelte/icons/sun';
 import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
 import LanguagesIcon from '@lucide/svelte/icons/languages';
+import CheckCheckIcon from '@lucide/svelte/icons/check-check';
 import MonitorIcon from '@lucide/svelte/icons/monitor';
 import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
 import MenuIcon from '@lucide/svelte/icons/menu';
@@ -122,6 +123,7 @@ export const ICONS = {
 	sun: SunIcon,
 	themeAuto: SunMoonIcon,
 	language: LanguagesIcon,
+	checkAll: CheckCheckIcon,
 	desktop: MonitorIcon,
 	phone: SmartphoneIcon,
 	menu: MenuIcon,

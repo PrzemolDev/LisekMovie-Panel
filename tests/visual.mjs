@@ -125,6 +125,22 @@ try {
 				}
 			}
 		}
+		if (theme === 'dark') {
+			// Bell: mark everything as read, the count goes away; restore brings it back.
+			await page.setViewportSize(VIEWS[0][1]);
+			await page.goto(base + '/');
+			const pip = '.bellw .badge.pip';
+			if (await page.locator(pip).count()) {
+				await page.click('.bellw > button');
+				await page.screenshot({ path: `${outDir}/bell-open.png` });
+				await page.click('#bell-pop header button:has-text("Oznacz wszystkie")');
+				await page.waitForSelector(pip, { state: 'detached', timeout: 5000 }).catch(() => problems.push('bell: "mark all as read" left the count'));
+				await page.click('#bell-pop button.rd');
+				await page.screenshot({ path: `${outDir}/bell-read.png` });
+				await page.click('#bell-pop button:has-text("Przywróć wszystkie")');
+				await page.waitForSelector(pip, { timeout: 5000 }).catch(() => problems.push('bell: "restore all" did not bring the count back'));
+			} else problems.push('bell: expected alerts from the mock data');
+		}
 		if (theme === 'light') {
 			// Language switch in Settings: the page changes language at once, without a reload, and back.
 			await page.setViewportSize(VIEWS[0][1]);

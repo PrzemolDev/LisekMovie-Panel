@@ -1,12 +1,13 @@
 import { app } from '#lib/server/app.js';
 import { hostReport } from '#lib/server/host.js';
+import { readAlertKeys, alertKey } from '#lib/server/alert-reads.js';
 
 /** Which tab each kind of problem belongs to. */
 const WHERE = /** @type {Record<string, string>} */ ({ ci: '/ci', version: '/wydania', release: '/wydania', health: '/zdrowie', access: '/ustawienia' });
 
 /** Alerts shown the same way everywhere: sidebar and phone badges, the bell and the tab title. */
-function alerts(/** @type {any} */ snap, /** @type {any} */ h) {
-	/** @type {{level: string, title: string, text: string, href: string, where: string}[]} */
+function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<string>} */ read = new Set()) {
+	/** @type {{level: string, title: string, text: string, href: string, where: string, key?: string, read?: boolean}[]} */
 	const list = [];
 	for (const a of snap.attention ?? []) {
 		if (a.level !== 'bad' && a.level !== 'warn') continue;
@@ -17,16 +18,23 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h) {
 		const r = hostReport(h.status, h);
 		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
 	}
+	for (const x of list) {
+		x.key = alertKey(x);
+		x.read = read.has(x.key);
+	}
+	// Unread first; a problem marked as read stays in the bell (greyed) but no longer counts.
+	list.sort((a, b) => Number(a.read) - Number(b.read));
+	const unread = list.filter((x) => !x.read);
 	// One list, so the sidebar, the phone bar, the bell and the tab title always show the same numbers.
 	/** @type {Record<string, number>} */
 	const badges = {};
 	/** @type {Record<string, string>} */
 	const worst = {};
-	for (const x of list) {
+	for (const x of unread) {
 		badges[x.where] = (badges[x.where] ?? 0) + 1;
 		if (x.level === 'bad' || !worst[x.where]) worst[x.where] = x.level === 'bad' ? 'bad' : worst[x.where] ?? 'warn';
 	}
-	return { list, badges, worst, bad: list.some((x) => x.level === 'bad') };
+	return { list, count: unread.length, badges, worst, bad: unread.some((x) => x.level === 'bad') };
 }
 
 export function load({ locals }) {
@@ -35,7 +43,7 @@ export function load({ locals }) {
 	const { collector, updater, host } = app();
 	const s = collector.get();
 	const u = updater.get();
-	const al = alerts(s, host.get());
+	const al = alerts(s, host.get(), readAlertKeys(app().db, locals.user.id));
 	return {
 		user: locals.user,
 		...prefs,
