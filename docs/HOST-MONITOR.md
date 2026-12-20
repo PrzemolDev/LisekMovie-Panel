@@ -18,7 +18,7 @@ watches and closes it 15 seconds after the last one leaves; the agent stops when
 after an hour). The 24 h charts still use one sample a minute.
 
 Reading the system service's log needs the machine user in the `adm` or `systemd-journal` group
-(Ubuntu's first user usually is). If the log stays empty: `sudo usermod -aG systemd-journal lemon`.
+(Ubuntu's first user usually is). If the log stays empty: `sudo usermod -aG systemd-journal lisek`.
 
 ## How it connects
 
@@ -45,13 +45,13 @@ Reading the system service's log needs the machine user in the `adm` or `systemd
 1. WireGuard must be on, and you must be able to log in to the machine with `ssh user@address`.
 2. In the panel's `.env`:
    ```
-   LISEK_HOST_SSH=lemon@192.168.1.20
+   LISEK_HOST_SSH=lisek@192.168.1.20
    # optional:
    # LISEK_HOST_SSH_PORT=22
-   # LISEK_HOST_NAME=thinkpad-t450s
+   # LISEK_HOST_NAME=media-server
    ```
 3. In the panel folder run `npm run host-setup`. It asks for the machine's password once (ssh's prompt)
-   and ends with a line like `✔ Działa. thinkpad: CPU 4%, RAM 31%, ...`.
+   and ends with a line like `✔ Działa. media-server: CPU 4%, RAM 31%, ...`.
 4. Restart the panel. For restart and update buttons `PANEL_ACTIONS=1` must be on in `.env`.
 
 Run `npm run host-setup` again after a panel update that changes the agent; it replaces the agent and this copy's key line.
@@ -85,7 +85,7 @@ small helper, `/usr/local/libexec/lisek-panel-root` (`deploy/host-agent/lisek-pa
 root), and one sudoers line that allows the machine user to run **only that file**:
 
 ```
-lemon ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root
+lisek ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root
 ```
 
 The helper has its own allowlist and checks every argument again:

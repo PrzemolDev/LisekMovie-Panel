@@ -39,7 +39,7 @@ mkdirSync(dataDir, { recursive: true });
 let target = process.env.LISEK_HOST_SSH?.trim() || '';
 if (!target) {
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
-	target = (await rl.question('Użytkownik i adres maszyny (np. lemon@192.168.1.20): ')).trim();
+	target = (await rl.question('Użytkownik i adres maszyny (np. lisek@192.168.1.20): ')).trim();
 	rl.close();
 	if (!/^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$/.test(target)) fail('To nie wygląda jak użytkownik@adres.');
 	appendFileSync(envFile, `\n# Server machine for the "Maszyna" tab (docs/HOST-MONITOR.md)\nLISEK_HOST_SSH=${target}\n`);

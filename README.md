@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Every LisekMovie app, build and release on one page.</strong><br />
-  Internal status and management panel for the LisekMovie project · SvelteKit · SQLite · GitHub API
+  Status and management panel for the LisekMovie project · SvelteKit · SQLite · GitHub API
 </p>
 
 <p align="center">
@@ -20,7 +20,6 @@
 
 <p align="center">
   <a href="docs/USER-GUIDE.md">User guide</a> ·
-  <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="docs/DEPLOY-VPS.md">VPS</a> ·
@@ -51,22 +50,6 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Security**: login required (argon2id password, TOTP 2FA, one-time recovery codes, first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
 
 The repository list (by default the server, Desktop, Android, iOS and the 10 metadata plugins of `LisekMovieApp`) is edited in Settings; nothing about the repositories is hard-coded.
-
-## Screenshots
-
-<p align="center">
-  <img src="docs/assets/screens/overview.jpg" alt="Overview: one sentence with the project state, app cards, recent events" width="72%" />
-  <img src="docs/assets/screens/phone.jpg" alt="Overview on a phone" width="24%" />
-</p>
-<p align="center">
-  <img src="docs/assets/screens/app.jpg" alt="App page: CI, versions, what is waiting for a release" width="32%" />
-  <img src="docs/assets/screens/ci.jpg" alt="Tests (CI): every run explained, GitHub cancellations told apart from real errors" width="32%" />
-  <img src="docs/assets/screens/releases.jpg" alt="Versions and releases: notes, files, SHA-256, compare" width="32%" />
-</p>
-<p align="center">
-  <img src="docs/assets/screens/run.jpg" alt="Failed run: what broke in plain words, re-run buttons, copy for Claude" width="49%" />
-  <img src="docs/assets/screens/ci-stats.jpg" alt="CI statistics: most common failure reasons, pass rate and average time per workflow" width="49%" />
-</p>
 
 ## Quick start
 
@@ -114,7 +97,7 @@ npx playwright install chromium && npm run test:visual   # every page in a brows
 npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
 ```
 
-Look: one design system in `src/app.css` (tokens, dark and light theme, density), Inter with tabular numbers, Lucide icons, components in `src/lib/components/`.
+Look: one design system in `src/app.css` (tokens, dark and light theme, density) with the same palette as the LisekMovie apps (black, `#1a1a1a` cards, brand gold `#bda24d`; see [LisekMovie-Desktop `docs/DESIGN_TOKENS.md`](https://github.com/LisekMovieApp/LisekMovie-Desktop/blob/main/docs/DESIGN_TOKENS.md)), the system UI font with tabular numbers, Lucide icons, components in `src/lib/components/`.
 
 Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build and the visual check (no console errors, nothing wider than a phone screen, touch targets, readable names for every control; screenshots kept as a CI artifact).
 
@@ -132,4 +115,4 @@ How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, c
 
 ## License
 
-Private, internal project. All rights reserved.
+[MIT](LICENSE).

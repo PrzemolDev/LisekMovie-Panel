@@ -16,7 +16,7 @@ test('typed lines: backspace, Ctrl+U, arrows and Ctrl+C', () => {
 	assert.deepEqual(typeKeys('', 'top\x1b[A\x1b[B\r').done, ['top']);
 	assert.deepEqual(typeKeys('', 'sleep 9\x03').done, ['sleep 9 ^C']);
 	assert.equal(typeKeys('', 'cd /v').line, 'cd /v');
-	assert.equal(plainText('\x1b[01;32mlemon@vm\x1b[00m:~$ \x1b]0;title\x07ok\r\n'), 'lemon@vm:~$ ok\n');
+	assert.equal(plainText('\x1b[01;32mlisek@vm\x1b[00m:~$ \x1b]0;title\x07ok\r\n'), 'lisek@vm:~$ ok\n');
 });
 
 test('settings: off by default, limits clamped', () => {
@@ -50,7 +50,7 @@ test('session: own ssh with a terminal, lines in the audit log, passwords never 
 		const log = [];
 		let t = 1_800_000_000_000;
 		const { made, spawnImpl } = fakeSpawn();
-		const T = createTerminals({ dataDir: dir, config: /** @type {any} */ ({ configured: true, target: 'lemon@192.168.1.20', port: 22, key: '/x/host_key', knownHosts: '/x/kh', name: 'test' }), audit: (...a) => log.push(a), spawnImpl, env: { PANEL_TERMINAL: '1', PANEL_TERMINAL_MINUTES: '15' }, now: () => t });
+		const T = createTerminals({ dataDir: dir, config: /** @type {any} */ ({ configured: true, target: 'lisek@192.168.1.20', port: 22, key: '/x/host_key', knownHosts: '/x/kh', name: 'test' }), audit: (...a) => log.push(a), spawnImpl, env: { PANEL_TERMINAL: '1', PANEL_TERMINAL_MINUTES: '15' }, now: () => t });
 		const s = T.open({ id: 1, name: 'Przemol' }, 120, 30);
 		const c = made[0];
 		assert.ok(c.args.includes('-tt') && !c.args.includes('-T'));
@@ -58,7 +58,7 @@ test('session: own ssh with a terminal, lines in the audit log, passwords never 
 		assert.equal(c.args.at(-1), 'term 120 30');
 		assert.equal(T.get(s.id, 2), null, 'another user cannot attach');
 		T.input(s, 'df -h\r');
-		c.stdout.write('[sudo] password for lemon: ');
+		c.stdout.write('[sudo] password for lisek: ');
 		await new Promise((r) => setImmediate(r));
 		T.input(s, 'tajne-haslo');
 		T.input(s, '\r');
@@ -75,7 +75,7 @@ test('session: own ssh with a terminal, lines in the audit log, passwords never 
 		const rec = T.recordings()[0];
 		const raw = readFileSync(join(dir, 'terminal', rec.file), 'utf8');
 		assert.doesNotMatch(raw, /tajne-haslo/);
-		assert.match(T.recording(rec.file) ?? '', /password for lemon/);
+		assert.match(T.recording(rec.file) ?? '', /password for lisek/);
 		assert.equal(T.recording('../panel.db'), null);
 		assert.ok(log.some((a) => a[1] === 'Terminal: koniec' && /koniec czasu/.test(a[3])));
 		assert.equal(T.forUser(1), null);

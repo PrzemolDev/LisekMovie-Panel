@@ -43,11 +43,11 @@ test('cleanup catalog: labels, safety and root flags; media is never an item', (
 });
 
 test('folder kinds', () => {
-	assert.equal(folderKind('/home/lemon/lisek/target/release'), 'build');
+	assert.equal(folderKind('/home/lisek/lisek/target/release'), 'build');
 	assert.equal(folderKind('/var/log/journal'), 'logs');
 	assert.equal(folderKind('/usr/lib'), 'system');
 	assert.equal(folderKind('/mnt/dysk/Filmy'), 'media');
-	assert.equal(folderKind('/home/lemon/notes'), 'other');
+	assert.equal(folderKind('/home/lisek/notes'), 'other');
 });
 
 test('disk forecast: needs 3 h of data, then days until full', () => {

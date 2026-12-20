@@ -19,11 +19,11 @@ const status = (o = {}) => ({
 
 test('config: needs user@host, key and known_hosts live in the data folder', () => {
 	assert.equal(hostConfig('/d', {}).configured, false);
-	assert.equal(hostConfig('/d', { LISEK_HOST_SSH: 'lemon@192.168.1.20' }).configured, true);
-	assert.equal(hostConfig('/d', { LISEK_HOST_SSH: 'lemon@x; rm -rf /' }).configured, false);
-	const a = sshArgs(hostConfig('/d', { LISEK_HOST_SSH: 'lemon@h' }), 'status');
+	assert.equal(hostConfig('/d', { LISEK_HOST_SSH: 'lisek@192.168.1.20' }).configured, true);
+	assert.equal(hostConfig('/d', { LISEK_HOST_SSH: 'lisek@x; rm -rf /' }).configured, false);
+	const a = sshArgs(hostConfig('/d', { LISEK_HOST_SSH: 'lisek@h' }), 'status');
 	assert.ok(a.includes('BatchMode=yes') && a.includes('StrictHostKeyChecking=accept-new'));
-	assert.deepEqual(a.slice(-2), ['lemon@h', 'status']);
+	assert.deepEqual(a.slice(-2), ['lisek@h', 'status']);
 });
 
 test('report: healthy machine; CPU temperature beats other sensors', () => {
@@ -44,7 +44,7 @@ test('report: service down, full disk, on battery', () => {
 
 test('ssh errors in plain words', () => {
 	assert.match(explainSsh('ssh: connect to host 10.0.0.1 port 22: Connection timed out', 255), /WireGuard/);
-	assert.match(explainSsh('lemon@h: Permission denied (publickey).', 255), /host-setup/);
+	assert.match(explainSsh('lisek@h: Permission denied (publickey).', 255), /host-setup/);
 	assert.match(explainSsh('Host key verification failed.', 255), /innym kluczem/);
 });
 
