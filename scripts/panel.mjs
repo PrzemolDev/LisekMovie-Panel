@@ -3,11 +3,13 @@
 // It downloads a newer panel when it was installed with `git clone`, installs what's missing, builds when
 // the code changed, and starts the panel on http://localhost only. When the panel asks for it (button
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
+// A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { answers, createSafeUpdate } from './panel-update.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
@@ -25,6 +27,7 @@ if (!existsSync('.env')) {
 	say('Utworzono plik .env. Wpisz w nim swój token GitHuba (GITHUB_TOKEN=...), żeby panel miał większy limit zapytań.');
 }
 process.loadEnvFile('.env');
+const safe = createSafeUpdate(root, process.env.DATA_DIR || 'data');
 
 /** Newest modification time of any file under a folder. @param {string} dir */
 function newest(dir) {
@@ -35,13 +38,22 @@ function newest(dir) {
 	}
 	return t;
 }
-const run = (/** @type {string[]} */ args) => {
-	// npm.cmd needs a shell on Windows; the arguments are fixed words from this file, passed as one command line.
-	const r = process.platform === 'win32' ? spawnSync(`${npm} ${args.join(' ')}`, { stdio: 'inherit', shell: true }) : spawnSync(npm, args, { stdio: 'inherit' });
-	if (r.status !== 0) {
-		console.error(`\nNie udało się: npm ${args.join(' ')}. Przewiń wyżej, żeby zobaczyć błąd.`);
-		process.exit(1);
+/** A step of preparing the panel that failed; `detail` is the end of the program's own message. */
+class StepError extends Error {
+	/** @param {'install'|'build'} stage @param {string} command @param {string} detail */
+	constructor(stage, command, detail) {
+		super(`Nie udało się: npm ${command}. Przewiń wyżej, żeby zobaczyć błąd.`);
+		this.stage = stage;
+		this.detail = detail;
 	}
+}
+const run = (/** @type {'install'|'build'} */ stage, /** @type {string[]} */ args) => {
+	/** @type {import('node:child_process').SpawnSyncOptionsWithStringEncoding} */
+	const o = { stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
+	// npm.cmd needs a shell on Windows; the arguments are fixed words from this file, passed as one command line.
+	const r = process.platform === 'win32' ? spawnSync(`${npm} ${args.join(' ')}`, { ...o, shell: true }) : spawnSync(npm, args, o);
+	if (r.stderr) process.stderr.write(r.stderr);
+	if (r.status !== 0) throw new StepError(stage, args.join(' '), r.stderr || r.error?.message || '');
 };
 
 const git = (/** @type {string[]} */ args) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -50,7 +62,7 @@ const git = (/** @type {string[]} */ args) => spawnSync('git', args, { encoding:
  * Download a newer panel from GitHub, if it was installed with git. Never fatal: offline is fine.
  * @param {boolean} [asked] the button in Ustawienia was clicked: PANEL_AUTO_UPDATE=0 turns off only updates on start
  */
-function update(asked = false) {
+async function update(asked = false) {
 	if (!existsSync('.git') || (!asked && process.env.PANEL_AUTO_UPDATE === '0')) return;
 	const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout?.trim() || 'main';
 	say('Sprawdzam, czy jest nowsza wersja panelu…');
@@ -62,12 +74,24 @@ function update(asked = false) {
 	}
 	const behind = Number(git(['rev-list', '--count', `HEAD..origin/${branch}`]).stdout?.trim()) || 0;
 	if (!behind) return console.log('  Masz najnowszą wersję.');
+	if (!asked && safe.isBad(git(['rev-parse', `origin/${branch}`]).stdout?.trim())) {
+		console.log('  Najnowsza wersja ostatnio się nie uruchomiła, więc zostaję przy działającej. Poprawiona pobierze się sama.');
+		return;
+	}
 	// Line-ending-only differences (Windows) don't count as your own changes.
 	if (git(['diff', '--quiet', '--ignore-cr-at-eol', 'HEAD']).status !== 0) {
 		console.log(`  Jest nowa wersja (zmian: ${behind}), ale w folderze panelu są zmienione pliki, więc nie aktualizuję automatycznie.`);
 		return;
 	}
-	const p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+	const from = safe.head();
+	let p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+	if (p.status !== 0 && git(['diff', '--quiet', 'HEAD']).status !== 0) {
+		// Only line endings differ (checked above), but git still refuses to overwrite such files: refresh them.
+		git(['reset', '--hard', '--quiet', 'HEAD']);
+		p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+	}
+	if (p.status === 0) await safe.pulled(from, safe.head());
+	else safe.pullFailed(p.stderr || '');
 	console.log(p.status === 0 ? `  Pobrano nową wersję (zmian: ${behind}).` : `  Nie udało się pobrać nowej wersji: ${(p.stderr || '').trim()}`);
 }
 
@@ -75,17 +99,36 @@ function update(asked = false) {
 function prepare() {
 	if (!existsSync('node_modules') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
 		say('Instaluję potrzebne biblioteki (tylko za pierwszym razem, ok. 1 minuty)…');
-		run(['ci', '--no-audit', '--no-fund']);
+		safe.keepLibraries();
+		run('install', ['ci', '--no-audit', '--no-fund']);
 	}
 	const changed = Math.max(newest('src'), statSync('vite.config.js').mtimeMs, statSync('package.json').mtimeMs);
 	if (!existsSync('build/index.js') || changed > statSync('build/index.js').mtimeMs) {
 		say('Buduję panel…');
-		run(['run', 'build']);
+		run('build', ['run', 'build']);
 	}
 }
 
-update();
-prepare();
+/** Prepare the panel; when a freshly downloaded version cannot be built, go back to the one that worked. */
+function prepareOrGoBack() {
+	try {
+		prepare();
+	} catch (e) {
+		if (!(e instanceof StepError)) throw e;
+		console.error('\n' + e.message);
+		if (!safe.goBack(e.stage, e.detail)) process.exit(1);
+		say('Nowa wersja się nie zbudowała. Wracam do poprzedniej, która działała…');
+		try {
+			prepare();
+		} catch (e2) {
+			console.error('\n' + /** @type {Error} */ (e2).message);
+			process.exit(1);
+		}
+	}
+}
+
+await update();
+prepareOrGoBack();
 
 const port = process.env.PORT || '3000';
 // Locally the panel listens only on this computer, never on the network.
@@ -117,25 +160,59 @@ say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go 
 
 /** @type {import('node:child_process').ChildProcess} */
 let child;
+/** Someone is closing the panel: a stop now is not a failed start. */
+let stopping = false;
 function startServer() {
-	child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
-		stdio: 'inherit',
+	let errors = '';
+	let alive = true;
+	let undoing = false;
+	const me = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
+		stdio: ['inherit', 'inherit', 'pipe'],
 		env: { BODY_SIZE_LIMIT: '40M', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_SUPERVISED: '1' }
 	});
-	child.on('exit', (code) => {
-		if (code === 75) {
+	child = me;
+	me.stderr?.on('data', (d) => {
+		process.stderr.write(d);
+		errors = (errors + d).slice(-4000);
+	});
+	/** A new version that did not start: put the old one back and start it. */
+	const undo = () => {
+		if (!safe.goBack('start', errors)) return false;
+		say('Nowa wersja się nie uruchomiła. Wracam do poprzedniej, która działała…');
+		prepareOrGoBack();
+		startServer();
+		return true;
+	};
+	me.on('exit', async (code) => {
+		alive = false;
+		if (stopping) return process.exit(code ?? 0);
+		if (undoing || (code !== 75 && safe.read().pending)) {
+			if (undo()) return;
+		} else if (code === 75) {
 			say('Aktualizuję panel na prośbę z Ustawień…');
-			update(true);
-			prepare();
+			await update(true);
+			prepareOrGoBack();
 			say(`Panel działa: ${origin}`);
 			return startServer();
 		}
 		process.exit(code ?? 0);
 	});
+	const probe = `http://${host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '[::1]' : host.includes(':') ? `[${host}]` : host}:${port}/login`;
+	answers(probe, () => alive).then((ok) => {
+		if (ok) safe.healthy();
+		else if (alive && safe.read().pending) {
+			errors += '\nPanel nie odpowiedział w 90 sekund od startu.';
+			undoing = true;
+			me.kill();
+		}
+	});
 }
 startServer();
 if (!process.env.PANEL_NO_BROWSER) setTimeout(openBrowser, 2500);
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(/** @type {NodeJS.Signals} */ (s)));
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {
+	stopping = true;
+	child.kill(/** @type {NodeJS.Signals} */ (s));
+});
 
 function openBrowser() {
 	const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', origin]] : process.platform === 'darwin' ? ['open', [origin]] : ['xdg-open', [origin]];

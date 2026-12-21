@@ -5,6 +5,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import CopyText from '#lib/components/CopyText.svelte';
+	import Verdict from '#lib/components/Verdict.svelte';
 	import { ago, when } from '#lib/format.js';
 	import { setPref, ADVANCED_ADDS } from '#lib/prefs.js';
 	import { invalidateAll } from '$app/navigation';
@@ -236,14 +238,39 @@
 		{:else if data.update.mode === 'zip'}
 			<p>{tr("Ten panel został pobrany jako ZIP, więc nie umie zaktualizować się sam. Pobierz nowy ZIP i rozpakuj go w to samo miejsce (folder")} <code>{tr("data")}</code> {tr("i plik")} <code>{tr(".env")}</code> {tr("zostaw), albo zainstaluj panel przez")} <code>{tr("git clone")}</code>{tr(", wtedy aktualizacja będzie jednym przyciskiem. Zobacz instrukcję docs/USER-GUIDE.md, część „Updating the panel”.")}</p>
 		{:else}
+			{#if data.update.last && !data.update.last.ok}
+				<div class="upd">
+					<Verdict compact v={{ level: 'warn', title: data.update.last.title, text: data.update.last.text, next: data.update.last.returned ? 'Panel działa normalnie. Nic nie musisz robić.' : undefined }}>
+						<CopyText text={`Aktualizacja LisekMovie Panel z ${data.update.last.from || '?'} do ${data.update.last.to || '?'} nie udała się (${data.update.last.text}). Szczegóły:\n\n${data.update.last.detail}`} label="Skopiuj dla Claude’a" />
+					</Verdict>
+					<p class="small mute">{tr(when(data.update.last.at))}</p>
+					{#if adv && data.update.last.detail}<details><summary class="small">{tr("Szczegóły")}</summary><pre class="log">{data.update.last.detail}</pre></details>{/if}
+				</div>
+			{:else if data.update.last?.ok}<p class="small mute">{tr("Ostatnia aktualizacja się udała")}: {tr(when(data.update.last.at))}</p>{/if}
 			{#if data.update.error}<p class="err" role="alert">{tr(data.update.error)}</p>{/if}
 			{#if form?.updateError}<p class="err" role="alert">{tr(form.updateError)}</p>{/if}
 			{#if data.update.behind > 0}
 				<p><Status s="warn" text="Jest nowsza wersja panelu" />: {tr(data.update.behind)} {tr(data.update.behind === 1 ? 'zmiana' : 'zmian')}.</p>
 				<ul class="small">{#each data.update.changes.slice(0, 15) as c (c.sha)}<li>{tr(c.message)} <span class="mute">({tr(ago(c.date))})</span></li>{/each}</ul>
-				{#if data.update.canRestart}
-					<form method="POST" action="?/applyUpdate" use:enhance={() => { updating = true; return async ({ update }) => { await update({ invalidateAll: false }); waitForRestart(); }; }}>
-						<button class="primary">{tr("Zaktualizuj i uruchom ponownie")}</button>
+				{#if data.update.why}
+					<div class="upd">
+						<Verdict compact v={{ level: 'warn', title: data.update.why.title, text: data.update.why.text, next: data.update.why.fix ? (data.update.canRestart ? 'Kliknij „Zrób kopię i zaktualizuj”. Panel najpierw skopiuje te zmiany, więc nic nie zginie.' : 'Zrób kopię tych plików i pokaż je Claude’owi albo koledze.') : undefined }}>
+							{#if data.update.why.fix && data.update.canRestart}
+								<Confirm action="?/fixUpdate" icon="wrench" primary label="Zrób kopię i zaktualizuj" okText="Kopia zrobiona. Panel pobiera nową wersję."
+									text="Panel skopiuje zmiany z tego komputera do folderu data/panel-changes, wróci do czystej wersji z GitHuba, pobierze nową i uruchomi się ponownie. Panel zniknie na 1–2 minuty. Serwer LisekMovie działa dalej, a konto, ustawienia i dziennik zostają."
+									onDone={(r) => { if (r?.type === 'success') { updating = true; waitForRestart(); } }} />
+							{/if}
+						</Verdict>
+						{#if data.update.block.files.length + data.update.block.untracked.length}
+							<details><summary class="small">{tr("Które pliki")}</summary>
+								<ul class="small mono">{#each [...data.update.block.files, ...data.update.block.untracked].slice(0, 40) as f}<li>{f}</li>{/each}</ul>
+							</details>
+						{/if}
+					</div>
+				{:else if data.update.canRestart}
+					{#if data.update.held}<p class="small mute">{tr("Ta wersja już raz się tu nie uruchomiła. Panel sam poczeka na poprawioną, ale możesz spróbować jeszcze raz: gdy znowu się nie uda, wróci do obecnej.")}</p>{/if}
+					<form method="POST" action="?/applyUpdate" use:enhance={() => { updating = true; return async ({ result, update }) => { await update({ invalidateAll: result.type !== 'success' }); if (result.type === 'success') waitForRestart(); else updating = false; }; }}>
+						<button class:primary={!data.update.held}>{tr(data.update.held ? 'Spróbuj jeszcze raz' : 'Zaktualizuj i uruchom ponownie')}</button>
 					</form>
 				{:else}
 					<p>{tr("Panel nie został uruchomiony przez")} <code>{tr("start-panel.bat")}</code> / <code>{tr("npm run panel")}</code>{tr(", więc nie może uruchomić się ponownie sam. Zamknij go i uruchom jeszcze raz przez")} <code>{tr("start-panel.bat")}</code>{tr(": zaktualizuje się przy starcie.")}</p>
@@ -425,6 +452,8 @@
 </section>
 
 <style>
+	.upd { margin: 12px 0; }
+	.upd .log { max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 	.roles { margin: 8px 0 14px; padding-left: 20px; color: var(--ink-2); }
 	.roles li { margin: 4px 0; }
 	.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
