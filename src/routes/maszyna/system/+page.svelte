@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -16,9 +20,9 @@
 	const adv = $derived(data.mode === 'advanced');
 	// Streamed from the machine: the page shows at once, these fill in.
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
-	const A = later(() => apt);
+	const A = later(() => data.apt);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
-	const PW = later(() => power);
+	const PW = later(() => data.power);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
 	const J = later(() => data.job);
 	/** @type {any} */
@@ -100,6 +104,13 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("System maszyny")}</h1><Help text="System operacyjny laptopa, na którym działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['download','Aktualizacje systemu',apt?.packages?.length],
+			['shield','Aktualizacje bezpieczeństwa',apt?.packages ? sec.length : null],
+			['database','Kopie ustawień',mb?.files?.length]
+		]}/>
+	{/if}
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">

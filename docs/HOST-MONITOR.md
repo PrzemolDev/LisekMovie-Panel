@@ -316,3 +316,30 @@ the root helper, also run there: `sudo rm /etc/sudoers.d/lisek-panel /usr/local/
 With notifications on (Settings), the panel reports: machine unreachable for 3 minutes (and back),
 server process stopped (and back), a disk at 90% or more, CPU at 95 °C or more, running on battery,
 and a failed update. Each problem is sent once, not every minute.
+
+## Device history and SMART (agent 11)
+
+Select the new layout in Maszyna to see GPU, drive and volume charts. The switch
+back to the classic layout is saved in this browser. Switching layouts does not
+change data collection. A connection to the server port is not a viewer count.
+
+Install Python 3 on the Linux host and update the agent with `npm run host-setup`
+from the panel directory. The agent reads Linux sysfs and local mounted filesystems.
+NVIDIA engine readings require nvidia-smi and a supported driver. Intel RC6 is an
+estimate of activity. Missing sensors are shown as unavailable.
+
+For optional cached SMART data on Debian with systemd, copy
+`deploy/host-agent/setup-smart.sh` to the server, review it and run
+`bash setup-smart.sh` as the SSH user used by the panel. This one-time setup
+uses sudo. It installs smartmontools if missing and enables lisek-smart.timer.
+The system service checks drives every five minutes and writes selected health
+fields to `/run/lisek-smart/health.json` for the user's primary group. The agent
+ignores cached readings older than 15 minutes. A missing reading does not mean
+the drive passed a health check. To stop the timer run
+`sudo systemctl disable --now lisek-smart.timer` on the server.
+
+SQLite stores the last sample in each five-minute interval for nine days and
+each hourly interval for 400 days. Per-volume forecasts need at least 30 points
+over three hours. Device history uses a hash of the Linux machine ID. When
+cloning a server, give each installation its own machine ID. Reusing the same
+mount point can join volume histories across drive replacements.

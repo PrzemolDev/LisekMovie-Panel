@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -16,9 +20,9 @@
 	const adv = $derived(data.mode === 'advanced');
 	// Streamed from the machine: the page shows at once, these fill in.
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
-	const B = later(() => backups);
+	const B = later(() => data.backups);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
-	const E = later(() => env);
+	const E = later(() => data.env);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
 	const J = later(() => data.job);
 	/** @type {{ readonly value: any, readonly ready: boolean }} */
@@ -69,6 +73,13 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Serwer LisekMovie")}</h1><Help text="Wersja serwera, kopie bazy danych (filmy, konta, postępy oglądania) i ustawienia serwera. Każda zmiana zapisuje się w dzienniku zdarzeń." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['server','Proces serwera',data.service ? (data.service.running ? 'działa':'nie działa') : null],
+			['database','Kopie bazy danych',B.ready && !backups.error ? backups.files?.length : null],
+			['clock','Ostatnia kopia',newest?.at ? ago(newest.at) : null]
+		]}/>
+	{/if}
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc większość przycisków jest wyłączona. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
@@ -89,7 +100,7 @@
 					<form method="POST" action="?/check" use:enhance={() => { showLog = false; return async ({ update }) => update({ reset: false }); }}>
 						<button disabled={!!noRoot || !!updating}><Icon name="search" size={16} />{tr("Sprawdź, czy jest nowsza wersja")}</button>
 					</form>
-					<a class="btn ghost" href="/maszyna"><Icon name="download" size={16} />{tr("Aktualizacja i jej log")}</a>
+					<a class="btn ghost" href="/maszyna#zarzadzanie"><Icon name="download" size={16} />{tr("Aktualizacja i jej log")}</a>
 				</div>
 				<p class="small mute">{tr("Sprawdzanie trwa kilkanaście sekund i niczego nie zmienia.")}</p>
 			{/if}

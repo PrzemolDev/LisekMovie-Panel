@@ -1,4 +1,10 @@
 <script>
+	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
+	import MachineTiles from '#lib/components/MachineTiles.svelte';
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -99,6 +105,16 @@
 	}
 	const UPD = /** @type {Record<string, string>} */ ({ never: 'jeszcze nie uruchamiana z panelu', running: 'trwa', done: 'zakończona', lost: 'przerwana (np. maszyna się wyłączyła)' });
 	const tr = useTr();
+	let metric = $state(0);
+	const metrics = $derived([
+		{ key:'cpu', icon:'cpu', label:'Procesor', unit:'%', value:cpuNow, color:'gold', limit:data.limits.cpu },
+		{ key:'mem', icon:'ram', label:'Pamięć RAM', unit:'%', value:memNow, color:'run', limit:data.limits.mem },
+		{ key:'gpu', icon:'zap', label:s?.gpus?.length > 1 ? 'GPU 0' : 'Grafika', unit:'%', value:fresh?.gpu ?? s?.gpus?.[0]?.busy, color:'ok', limit:95 },
+		{ key:'temp', icon:'temp', label:'Temperatura', unit:'°C', value:tempNow, color:'warn', limit:data.limits.temp },
+		{ key:'tx', icon:'up', label:'Wysyłanie', unit:'', value:fresh?.tx ?? last?.tx, color:'run', limit:undefined },
+		{ key:'disk', icon:'disk', label:'Najpełniejszy dysk', unit:'%', value:r?.disks?.length ? fullest : null, color:'gold', limit:data.limits.disk }
+	]);
+	const chosen = $derived(metrics[metric]);
 </script>
 
 <svelte:head><title>{tr("Maszyna · LisekMovie Panel")}</title></svelte:head>
@@ -129,6 +145,13 @@
 			<p class="small mute">{tr("Szczegóły i jak to cofnąć:")} <code>{tr("docs/HOST-MONITOR.md")}</code>.</p>
 		</div>
 	{:else}
+		 {#if modern() && s}
+			<MachineFacts items={[
+				['server','Proces serwera',s.service.running ? 'działa' : 'nie działa'],
+				['activity','API LisekMovie',data.probe?.checkedAt ? (data.probe.ok ? 'odpowiada' : 'brak odpowiedzi')+' · '+ago(data.probe.checkedAt) : null],
+				['clock','Czas pracy',uptime(s.uptime)]
+			]}/>
+		{/if}
 		<Verdict hero v={{ level: r.level === 'ok' ? r.items[0].level : r.level, title: r.items[0].title, text: r.items[0].text }}>
 			{#if r.items[0].href}<a class="btn primary" href={r.items[0].href}>{tr(r.items[0].fixLabel ?? 'Napraw')}<Icon name="chevron" size={16} /></a>{/if}
 		</Verdict>
@@ -150,6 +173,42 @@
 		<header><h2>{tr("Teraz")}</h2>
 			{#if fresh}<span class="chip lvl-ok"><span class="pulse"></span>{tr("na żywo, co sekundę")}</span>{:else if lvErr}<span class="chip lvl-warn"><Icon name="warn" size={14} />{tr(lvErr)}</span>{:else}<span class="chip"><Icon name="spinner" size={14} class="spin" />{tr("łączę na żywo…")}</span>{/if}
 		</header>
+		{#if modern()}
+			<div class="meters">
+				{#each metrics as m,i}
+					<button class:chosen={i===metric} style:--paint={'var(--'+m.color+'-ink)'} aria-pressed={i===metric} onclick={()=>metric=i}>
+						<span><Icon name={m.icon} size={16}/> {tr(m.label)}</span>
+						<b>{m.value == null ? '—' : m.key === 'tx' ? rate(m.value) : Math.round(m.value)+m.unit}</b>
+						{#if m.key !== 'disk'}<Spark mini points={lvSeries(x => m.key === 'mem' ? (x.mem?.total ? 100*(1-x.mem.available/x.mem.total) : null) : x[m.key])} label={m.label}/>
+						{:else}<span class="bar"><span style:width={fullest+'%'}></span></span>{/if}
+					</button>
+				{/each}
+			</div>
+			<div class="plots">
+				<div class="card chart" style:--paint={'var(--'+chosen.color+'-ink)'}>
+					<h3>{tr(chosen.label)} {chosen.unit}</h3>
+					<nav class="ranges" aria-label={tr("Zakres wykresów")}>
+						{#each data.ranges as range}
+							<a href="?zakres={range.key}" data-sveltekit-noscroll data-sveltekit-replacestate class:on={data.range === range.key} aria-current={data.range===range.key?'true':undefined}>{tr(range.label)}</a>
+						{/each}
+					</nav>
+					{#key chosen.key + data.range}
+						<Spark points={series(chosen.key)} label={chosen.label} unit={chosen.unit} max={chosen.unit==='%' ? 100 : chosen.key==='temp' ? 110 : undefined} limit={chosen.limit} gap={data.historyGap} fmt={chosen.key==='tx' ? rate : undefined}/>
+					{/key}
+				</div>
+				<div class="card stream">
+					<h3><Icon name="film"/>{tr('Odtwarzanie')}</h3>
+					<p>{tr('Połączenia z serwerem')} · <strong>{s.system?.clients ?? '—'}</strong></p>
+					<p class="mute">{tr('Liczba połączeń nie określa liczby widzów.')}</p>
+					{#if data.today}
+						<strong>{tr('Dziś')}</strong>
+						<p>{data.today.plays} {tr('odtworzeń')} · {data.today.active_users} {tr('osób')}</p>
+					{/if}
+					<p>{tr('Pobieranie')} · {rate(fresh?.rx ?? last?.rx)}</p>
+					<a href="/zgodnosc">{tr('Serwer LisekMovie')} →</a>
+				</div>
+			</div>
+		{:else}
 		<div class="grid-4">
 			{#each r.disks as d}
 				<Gauge icon="disk" label="Dysk {d.mount === '/' ? 'systemowy' : d.mount}" value={d.pct} warn={data.limits.disk} bad={data.limits.diskBad}
@@ -199,10 +258,14 @@
 				<Spark mini points={lvSeries((x) => x.tx)} label="Wysyłanie, ostatnia minuta" />
 			</article>
 		</div>
+		{/if}
 	</section>
 
-	<section class="section">
-		<header><h2>{tr("Serwer LisekMovie")}</h2><Help text="Program serwera, z którym łączą się aplikacje. „Działa” znaczy, że proces jest uruchomiony. Czy odpowiada aplikacjom, widać w zakładce Serwer." /></header>
+	 {#if modern()}
+		<DeviceCharts status={s} {fresh} history={data.devices} gap={data.historyGap} range={data.ranges.find((/** @type {any} */ r)=>r.key===data.range)?.label ?? '24 h'}/>
+	{/if}
+	<section class="section" id="zarzadzanie">
+		<header><h2>{tr(modern() ? 'Zarządzanie serwerem' : 'Serwer LisekMovie')}</h2><Help text="Program serwera, z którym łączą się aplikacje. „Działa” znaczy, że proces jest uruchomiony. Czy odpowiada aplikacjom, widać w zakładce Serwer." /></header>
 		<div class="card svc">
 			<div class="row">
 				{#if s.service.running}<Status s="ok" text="działa" />{:else}<Status s="bad" text="nie działa" />{/if}
@@ -233,6 +296,9 @@
 			{/if}
 			{#if form?.actError}<p class="err small"><Icon name="bad" size={14} />{tr(form.actError)}</p>{/if}
 			{#if data.actionsEnabled}
+				{#if modern() && s.system?.clients > 0}
+					<p class="stale small"><Icon name="warn"/>{tr('Serwer ma otwarte połączenia. Restart może przerwać odtwarzanie.')}</p>
+				{/if}
 				<div class="acts">
 					{#each shownActions as a}
 						<Confirm action="?/act" label={a.label} icon={a.icon} text={a.confirm} interrupts={a.interrupts} fields={{ action: a.key }} danger={!!a.interrupts && !a.key.startsWith('update')} primary={a.key === 'server-start'} blocked={blockedWhy(a.key)} onDone={(res) => res?.type === 'success' && (logTab = a.key.startsWith('update') ? 'update' : 'server')} />
@@ -251,6 +317,7 @@
 		</div>
 	</section>
 
+	{#if !modern()}
 	<section class="section">
 		<header><h2>{tr(data.range === '24h' ? 'Ostatnie 24 godziny' : `Ostatnie ${data.ranges.find((/** @type {any} */ r) => r.key === data.range)?.label}`)}</h2><Help text="Średnie z 5 minut (24 h), z 30 minut (7 dni), z godziny (30 dni) albo dłuższych okresów. Panel zapisuje je tylko wtedy, gdy jest włączony, więc przerwy na wykresie to czas, gdy panel albo maszyna były wyłączone. Dane z 10 minut panel trzyma 15 dni, godzinne ponad rok. Najedź na wykres, żeby zobaczyć wartość." />
 			<nav class="ranges" aria-label={tr("Zakres wykresów")}>
@@ -267,8 +334,13 @@
 		</div>
 	</section>
 
+	{/if}
 	<section class="section">
 		<header><h2>{tr("Wszystko o maszynie")}</h2><Help text="Pełne dane z maszyny, odświeżane co minutę. Prędkości (dysk, sieć, rdzenie) to pomiar z jednej sekundy w chwili sprawdzenia." /></header>
+
+		{#if modern()}
+			<MachineTiles host={h} report={r} limits={data.limits} {adv} {fresh} {uptime} {rate} {mhz}/>
+		{:else}
 		<div class="grid">
 			<div class="card small info">
 				<h3>{tr("Komputer i system")}</h3>
@@ -343,10 +415,25 @@
 				</div>
 			{/if}
 		</div>
+		{/if}
 	</section>
 {/if}
 
 <style>
+	.meters,.plots {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+	.meters button {display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:var(--radius-lg)}
+	.meters button.chosen,.meters button:hover {border-color:var(--paint)}
+	.meters span {font-size:var(--t-sm);color:var(--ink-2)}
+	.meters b {font-size:var(--t-lg);display:block;margin:6px 0}
+	.meters :global(.ico) {color:var(--paint)}
+	.meters :global(path),.chart :global(path){stroke:var(--paint)}
+	.plots {margin-top:14px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+	.chart :global(svg) {height:140px}
+	.chart .ranges {display:flex;flex-wrap:wrap;width:fit-content;margin:6px 0 12px}
+	.chart .ranges a {display:flex;align-items:center;min-height:40px}
+	.stream p {font-size:var(--t-sm);color:var(--ink-2)}
+	@media(max-width:750px){.plots{grid-template-columns:1fr}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 	.ranges { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); margin-left: auto; }
 	.ranges a { padding: 4px 10px; border-radius: 7px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: none; }
 	.ranges a.on { background: var(--gold); color: var(--on-gold); }

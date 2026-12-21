@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr } from '#lib/i18n.js';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -232,6 +236,12 @@
 
 <section class="section" bind:this={box}>
 	<header><h1>{tr("Terminal")}</h1><Help text="Wiersz poleceń maszyny w przeglądarce. Działa jako zwykły użytkownik maszyny (nie root), z limitem czasu. Wszystko, co wpiszesz, zapisuje się w dzienniku panelu (oprócz haseł). To narzędzie dla kogoś, kto wie, co robi: zakładki panelu robią to samo bezpieczniej." /></header>
+	{#if modern() && data.admin && data.advanced}
+		<MachineFacts items={[
+			['lock','Sesja terminala',sessionId && !ended ? 'otwarta' : 'zamknięta'],
+			['server','Usługa',data.unit || null],['log','Zapisy sesji',data.recordings.length]
+		]}/>
+	{/if}
 
 	{#if !data.admin}
 		<Verdict v={{ level: 'info', title: 'Terminal jest tylko dla administratora', text: 'Twoja rola go nie obejmuje. Wszystko, co potrzebne na co dzień, jest w pozostałych zakładkach Maszyny.' }} />

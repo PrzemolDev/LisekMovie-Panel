@@ -1,3 +1,4 @@
+import { deviceHistory } from '#lib/server/devices.js';
 // The server machine: state from the host agent over SSH, history, and two actions (restart, update).
 import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
@@ -9,9 +10,12 @@ export async function load({ depends, url }) {
 	depends('app:host');
 	const { host, actionsEnabled, db } = app();
 	const h = host.get();
+	const { lisek } = app();
+	const api = lisek.get();
+	const stats = lisek.stats();
 	const oldestT = oldest(db);
 	const range = url.searchParams.get('zakres') ?? '24h';
-	const hist = series(db, range in RANGES ? range : '24h', host.history());
+	const hist = series(db, Object.hasOwn(RANGES,range) ? range : '24h', host.history());
 	// Last update failed: read the end of its log and say why.
 	let diagnosis = null;
 	const u = h.status?.update;
@@ -22,10 +26,13 @@ export async function load({ depends, url }) {
 	return {
 		diagnosis,
 		host: h,
+		probe: { ok: api.ok, checkedAt: api.checkedAt, version: api.version },
+		today: !stats.error && api.ok ? stats.daily?.totals ?? null : null,
 		report: h.configured ? hostReport(h.status, h) : null,
-		history: hist.points,
+		history: hist.points.filter(p => p.t >= host.historyStart()),
+		devices: deviceHistory(db,h.status,Object.hasOwn(RANGES,range) ? range : '24h'),
 		historyGap: hist.gap,
-		range: range in RANGES ? range : '24h',
+		range: Object.hasOwn(RANGES,range) ? range : '24h',
 		ranges: Object.entries(RANGES).map(([key, r]) => ({ key, label: r.label, has: key === '24h' || (oldestT != null && oldestT <= Date.now() - r.ms / 3) })),
 		limits: LIMITS,
 		actionsEnabled,

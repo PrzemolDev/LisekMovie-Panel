@@ -1,3 +1,4 @@
+import { deviceHistory } from '#lib/server/devices.js';
 // Disk: how full, when it runs out, what takes the space, and a safe cleanup with a preview.
 // Cleanup removes only fixed, re-creatable things (build files, caches, old logs); never media.
 import { fail } from '@sveltejs/kit';
@@ -22,7 +23,8 @@ export function load({ depends }) {
 	const h = host.get();
 	if (!h.configured) return { configured: false };
 	const r = h.ok ? hostReport(h.status, h) : null;
-	const disks = (r?.disks ?? []).map((/** @type {any} */ d) => ({ ...d, forecast: diskForecast(host.history(), d) }));
+	const history=deviceHistory(app().db,h.status,'24h');
+	const disks = (r?.disks ?? []).map((/** @type {any} */ d) => ({ ...d, forecast: diskForecast((history['mount:'+d.mount] ?? []).map(([t,,diskUsed]) => ({t,diskUsed,diskMount:d.mount})), d) }));
 	let usage = null;
 	if (scans.usage) {
 		const big = leaves(scans.usage.entries).sort((a, b) => b.size - a.size).slice(0, 20).map((e) => ({ ...e, kind: folderKind(e.path) }));
@@ -32,7 +34,7 @@ export function load({ depends }) {
 		usage = { partial: !!scans.usage.partial, big, kinds: Object.entries(kinds).sort((a, b) => b[1] - a[1]) };
 	}
 	const cleanup = scans.cleanup ? { root: !!scans.cleanup.root, items: scans.cleanup.items.map((/** @type {any} */ i) => ({ ...i, ...cleanupInfo(i.id) })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.bytes - a.bytes) } : null;
-	return { configured: true, ok: h.ok, error: h.error, disks, usage, cleanup, scannedAt: scans.at, scanning: scans.running, actionsEnabled, rootHelper: !!h.status?.rootHelper };
+	return { configured: true, ok: h.ok, history, status: h.ok ? {drives:h.status?.drives,disks:h.status?.disks} : null, error: h.error, disks, usage, cleanup, scannedAt: scans.at, scanning: scans.running, actionsEnabled, rootHelper: !!h.status?.rootHelper };
 }
 
 async function scan() {

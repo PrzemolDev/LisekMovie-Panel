@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { invalidateAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
@@ -48,6 +52,7 @@
 	const roots = $derived(data.roots ?? []);
 	const cur = $derived(roots.filter((r) => data.dir === r.path || String(data.dir ?? '').startsWith(r.path + '/')).sort((a, b) => b.path.length - a.path.length)[0] ?? null);
 	const KIND = /** @type {Record<string, [string, string]>} */ ({ media: ['biblioteka', 'film'], upload: ['wgrane', 'upload'], backup: ['kopie', 'database'], extra: ['inne', 'box'] });
+	let search = $state('');
 	const entries = $derived(
 		(list?.entries ?? [])
 			.map((/** @type {string} */ l) => {
@@ -124,6 +129,8 @@
 	const moves = $state({});
 	const days = (/** @type {number} */ t) => Math.floor((Date.now() / 1000 - t) / 86400);
 	const tr = useTr();
+	const visibleEntries = $derived(!modern() || !search.trim() ? entries : entries.filter((/** @type {any} */ e) => e.name.toLowerCase().includes(search.trim().toLowerCase())));
+	$effect(() => { data.dir; search = ''; });
 </script>
 
 <svelte:head><title>{tr("Pliki · Maszyna · LisekMovie Panel")}</title></svelte:head>
@@ -135,6 +142,13 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Pliki")}</h1><Help text="Przeglądanie i porządkowanie plików na maszynie, tylko w dozwolonych folderach: foldery bibliotek (z ustawień serwera), folder na wgrane pliki i kopie bazy. „Usuń” przenosi do kosza w tym samym folderze; panel sam nigdy nic nie kasuje." /></header>
+	{#if modern() && data.configured && data.root}
+		<MachineFacts items={[
+			['folder','Foldery',list?.entries ? entries.filter((/** @type {any} */ e)=>e.dir).length : null],
+			['file','Pliki',list?.entries ? entries.filter((/** @type {any} */ e)=>!e.dir).length : null],
+			['trash','Kosz',trash?.items?.length]
+		]}/>
+	{/if}
 		{#if data.error}<Verdict compact v={{ level: 'bad', title: 'Nie udało się odczytać folderów', text: data.error }} />{/if}
 
 		<div class="roots">
@@ -201,10 +215,15 @@
 					</ul>
 				{/if}
 
+				 {#if modern() && entries.length}
+					<input type="search" aria-label={tr('Szukaj w folderze')} placeholder={tr('Szukaj w folderze')} bind:value={search}/>
+				{/if}
 				{#if !L.ready}
 					<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Czytam folder…")}</p>
 				{:else if list?.error}
 					<Verdict compact v={{ level: 'bad', title: 'Nie udało się otworzyć folderu', text: list.error }} />
+				{:else if entries.length && !visibleEntries.length}
+					<p>{tr('Brak wyników')}</p>
 				{:else if !entries.length}
 					<p class="mute">{tr("Folder jest pusty.")}</p>
 				{:else}
@@ -212,7 +231,7 @@
 						<table class="stack">
 							<thead><tr><th>{tr("Nazwa")}</th><th class="num">{tr("Rozmiar")}</th><th>{tr("Zmieniony")}</th>{#if adv}<th>{tr("Właściciel")}</th>{/if}<th><span class="sr">{tr("Akcje")}</span></th></tr></thead>
 							<tbody>
-								{#each entries as e (e.name)}
+								{#each visibleEntries as e (e.name)}
 									{@const p = `${data.dir}/${e.name}`}
 									<tr>
 										<td data-l="Nazwa">{#if e.dir}<a class="nm" href={href(p)}><Icon name="folder" size={15} />{tr(e.name)}</a>{:else}<span class="nm"><Icon name={e.link ? 'link' : /\.(mkv|mp4|avi|m4v|webm|mov|ts)$/i.test(e.name) ? 'film' : 'file'} size={15} />{tr(e.name)}</span>{/if}</td>

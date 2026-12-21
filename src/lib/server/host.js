@@ -1,3 +1,4 @@
+import { machine, recordDevices } from './devices.js';
 // The machine that runs the LisekMovie server: CPU, RAM, disk, temperatures, the service, updates.
 // The panel connects with SSH and a key that may run only deploy/host-agent/lisek-host-agent.sh
 // (authorized_keys "command=...,restrict"), so the key can't open a shell on that machine.
@@ -11,7 +12,7 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 10;
+export const AGENT_VERSION = 11;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
@@ -167,6 +168,9 @@ export function hostReport(s, conn) {
 	if (!sv.running) items.push({ level: 'bad', title: 'Serwer LisekMovie nie działa', text: sv.manager === 'none' && !sv.pid ? `Nie widać procesu ${sv.name}. Aplikacje nie połączą się z serwerem. Spróbuj „Uruchom serwer ponownie” albo zajrzyj w dziennik.` : `Usługa ${sv.name} ma stan „${sv.state || 'nieznany'}”. Aplikacje nie połączą się z serwerem.` });
 	if (s.update?.state === 'running') items.push({ level: 'info', title: 'Trwa aktualizacja serwera', text: 'Maszyna buduje nową wersję. Do końca może być wolniejsza.' });
 	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Panel sprawdził log i podpowie, co zrobić.`, href: '/maszyna#aktualizacja', fixLabel: 'Pokaż przyczynę i napraw' });
+	for (const d of s.drives ?? []) {
+		if (d.smart === false) items.push({level:'bad',title:'SMART · '+d.name,text:'Dysk zgłasza awarię. Sprawdź kopię danych.',href:'/maszyna/dysk'});
+	}
 	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= LIMITS.diskBad ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
 	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
@@ -176,7 +180,7 @@ export function hostReport(s, conn) {
 	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa (sudo apt upgrade).' });
 	if (sy.rebootRequired) items.push({ level: 'info', title: 'System prosi o ponowne uruchomienie', text: 'Po aktualizacji systemu maszyna powinna zostać kiedyś uruchomiona ponownie. Najlepiej, gdy nikt nie ogląda.' });
 	if (s.batteryHealth?.percent != null && s.batteryHealth.percent < 50) items.push({ level: 'info', title: `Bateria zużyta (${s.batteryHealth.percent}% pierwotnej pojemności)`, text: 'Przy zaniku prądu laptop wytrzyma krócej. Dla serwera to zwykle bez znaczenia.' });
-	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: `Na maszynie jest agent w wersji ${s.agent ?? '?'}, panel potrzebuje ${AGENT_VERSION}. W folderze panelu wpisz „npm run host-setup” (i „npm run host-setup -- --root”), żeby działały wszystkie funkcje.` });
+	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: `Na maszynie jest agent w wersji ${s.agent ?? '?'}, panel potrzebuje ${AGENT_VERSION}. Zaktualizuj agenta w folderze panelu przez „npm run host-setup”.` });
 	const bat = s.power?.batteries?.[0];
 	if (s.power?.ac === false) items.push({ level: 'warn', title: 'Laptop działa na baterii', text: `Ładowarka jest odłączona${bat ? `, bateria ma ${bat.percent}%` : ''}. Gdy bateria się wyczerpie, serwer się wyłączy.` });
 	const level = items.some((i) => i.level === 'bad') ? 'bad' : items.some((i) => i.level === 'warn') ? 'warn' : 'ok';
@@ -193,6 +197,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	const cfg = hostConfig(dataDir, env);
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
+	let hostKey = /** @type {string} */ (getSetting(db, 'device_host', ''));
+	let historyStart = Number(getSetting(db, 'device_history_start', 0));
 	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null, diskUsed?: number|null, diskMount?: string|null, disk?: number|null}[]} */
 	let history = getSetting(db, 'host_history', []);
 	/** @type {Set<(s: any) => void>} */
@@ -254,6 +260,20 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			st.failures = 0;
 			const r = hostReport(s, st);
 			const now = Date.now();
+			const id = machine(s);
+			if (hostKey && hostKey !== id) {
+				history = [];
+				prevNet = null;
+				historyStart = now;
+				setSetting(db,'device_history_start',now);
+				setSetting(db,'host_history',[]);
+			}
+			if(id !== hostKey) {
+				hostKey=id;
+				setSetting(db,'device_host',id);
+			}
+			try { recordDevices(db,s,now); }
+			catch(e) { log('device metrics: '+ /** @type {Error} */(e).message); }
 			let rx = null;
 			let tx = null;
 			if (prevNet && s.net && s.time > prevNet.time && s.net.rx >= prevNet.rx) {
@@ -307,6 +327,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		check,
 		get: () => ({ configured: cfg.configured, target: cfg.target, name: cfg.name, keyExists: existsSync(cfg.key), ...st }),
 		history: () => history,
+		historyStart: () => historyStart,
 		/** @param {(s: any) => void} f */
 		subscribe(f) {
 			subs.add(f);

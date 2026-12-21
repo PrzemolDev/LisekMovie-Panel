@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -17,6 +21,9 @@
 	const sched = $derived(/** @type {any} */ (S.value));
 	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	const byName = $derived(Object.fromEntries((sched?.tasks ?? []).map((/** @type {any} */ t) => [t.name, t])));
+	const nextTime = $derived((sched?.tasks ?? [])
+		.filter((/** @type {any} */ t) => t.spec && t.next && Number.isFinite(Date.parse(t.next.replace(/ [A-Z]{2,5}$/, ''))))
+		.sort((/** @type {any} */ a, /** @type {any} */ b) => Date.parse(a.next.replace(/ [A-Z]{2,5}$/, '')) - Date.parse(b.next.replace(/ [A-Z]{2,5}$/, '')))[0]?.next);
 	const wd = $derived(sched?.watchdog ?? null);
 	const gaveUp = $derived(wd?.result === 'start-limit-hit' || data.service?.result === 'start-limit-hit');
 	let tries = $state('5');
@@ -55,6 +62,13 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Harmonogram i strażnik")}</h1><Help text="Zadania, które maszyna robi sama o wybranej porze, nawet gdy panel jest wyłączony, i strażnik, który podnosi serwer, gdy ten padnie." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['shield','Strażnik serwera',wd ? (gaveUp ? 'nie działa' : wd.on ? 'włączony' : 'wyłączony') : null],
+			['calendar','Włączone zadania',sched?.tasks?.filter((/** @type {any} */ t)=>t.spec).length],
+			['clock','Następny termin',nextTime]
+		]}/>
+	{/if}
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">

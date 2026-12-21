@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
@@ -32,6 +36,13 @@
 
 <section class="section">
 	<header><h1>{tr("Usługi systemowe")}</h1><Help text="Usługi to programy, które system uruchamia sam w tle: serwer LisekMovie, połączenie sieciowe, sprawdzanie aktualizacji i wiele innych. Ta strona pokazuje te, które się wyłączyły z błędem, dlaczego, i co można z nimi zrobić." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['alert','Usługi z błędem',U.ready && !un.error ? un.failed.length : null],
+			['server','Błędy usługi LisekMovie',U.ready && !un.error ? un.failed.filter((/** @type {any} */ u)=>u.isServer).length : null],
+			['layers','Kontenery',D.value?.list?.length]
+		]}/>
+	{/if}
 	{#if !data.configured}
 		<p class="mute">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 	{:else if !U.ready}
@@ -39,7 +50,7 @@
 	{:else if un.error}
 		<p class="err">{tr(un.error)}</p>
 	{:else if !un.failed.length}
-		<Verdict hero v={{ level: 'ok', title: 'Wszystkie usługi działają', text: 'Żadna usługa nie wyłączyła się z błędem. Nic nie musisz robić.' }} />
+		<Verdict hero v={{ level: 'ok', title: 'Brak zgłoszonych awarii usług', text: 'Żadna usługa nie wyłączyła się z błędem. Nic nie musisz robić.' }} />
 	{:else}
 		<Verdict hero v={{ level: un.failed.some((/** @type {any} */ u) => u.isServer) ? 'bad' : 'warn', title: `Usługi z błędem: ${un.failed.length}`, text: 'Niżej każda z nich: do czego służy, dlaczego się wyłączyła i co możesz zrobić.', next: 'Najpierw spróbuj „Uruchom ponownie”. Jeśli usługa jest niepotrzebna (np. drukarki na serwerze), możesz ją wyłączyć.' }} />
 		{#if !un.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma jeszcze pomocnika administratora, więc przyciski niżej są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}

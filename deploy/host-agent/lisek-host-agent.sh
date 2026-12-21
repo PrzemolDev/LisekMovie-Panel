@@ -32,7 +32,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=10
+AGENT_VERSION=11
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -109,6 +109,201 @@ disk_sample() { local b; for b in "$SYS"/block/*; do b=${b##*/}; case "$b" in lo
 net_sample() { awk 'NR>2{ gsub(/:/, " "); print $1, $2, $10 }' /proc/net/dev; }
 
 cpu_sample() { awk '/^cpu /{idle=$5+$6; t=0; for(i=2;i<=NF;i++) t+=$i; print t, idle; exit}' /proc/stat; }
+
+# Enrich the existing JSON stream in one persistent, unprivileged process.
+devices() {
+	if ! command -v python3 >/dev/null; then cat; return; fi
+	python3 -I -u -c "$(cat <<'PYDEV'
+import  hashlib, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+
+root, mode = Path(sys.argv[1]), sys.argv[2]
+live = mode == "live"
+previous = {}
+def text(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+def number(raw, scale=1):
+    m = re.match(r"^(-?[0-9]+(?:\.[0-9]+)?)(?:\s|$)", str(raw).strip())
+    return round(float(m[1])*scale, 2) if m else None
+
+def run(args, timeout=2):
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors="replace", timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+def identity(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:20]
+
+def sensor(dev, *names):
+    for base in (dev/"hwmon", dev.parent/"hwmon"):
+        for name in names:
+            for path in base.glob("hwmon*/"+name):
+                val = text(path)
+                if val:
+                    return val
+    return ""
+
+def nvidia():
+    if not shutil.which("nvidia-smi"):
+        return []
+    try:
+        xml = ET.fromstring(run(["nvidia-smi", "-q", "-x"], 1.5))
+    except ET.ParseError:
+        return []
+    result = []
+    for gpu in xml.findall("gpu"):
+        def field(name, scale=1):
+            return number(gpu.findtext(name), scale)
+        result.append(dict(id=gpu.findtext("uuid") or gpu.get("id"), driver="nvidia",
+            vendor="0x10de", name=gpu.findtext("product_name"), busy=field("utilization/gpu_util"),
+            encode=field("utilization/encoder_util"), decode=field("utilization/decoder_util"),
+            watts=field("gpu_power_readings/power_draw") or field("power_readings/power_draw"),
+            temp=field("temperature/gpu_temp"), mhz=field("clocks/graphics_clock"),
+            maxMhz=field("max_clocks/graphics_clock"), vramUsed=field("fb_memory_usage/used",1048576),
+            vramTotal=field("fb_memory_usage/total",1048576)))
+    return result
+
+def graphics(row, now):
+    old = iter(g for g in row.get("gpus",[]) if g.get("driver") != "nvidia")
+    cards = []
+    for card in sorted((root/"class/drm").glob("card[0-9]*")):
+        dev = (card/"device").resolve()
+        if "-" in card.name or not dev.exists():
+            continue
+        driver = (dev/"driver").resolve().name
+        if driver == "nvidia":
+            continue
+        g = next(old, {})
+        key = dev.name if dev.name != "device" else card.name
+        busy = number(text(dev/"gpu_busy_percent"))
+        rc = number(text(card/"power/rc6_residency_ms") or text(card/"gt/gt0/rc6_residency_ms"))
+        if rc is not None:
+            prior = previous.get(key)
+            if prior and rc >= prior[1] and now > prior[0]:
+                busy = round(max(0,min(100,100-(rc-prior[1])/(now-prior[0])/10)),1)
+            previous[key] = (now,rc)
+        g.update(id=key,busy=busy if busy is not None else g.get("busy"),
+                 temp=number(sensor(dev,"temp1_input"),.001),
+                 watts=number(sensor(dev,"power1_average","power1_input"),.000001))
+        for name,path in [("mhz",card/"gt_act_freq_mhz"),("vramUsed",dev/"mem_info_vram_used"),("vramTotal",dev/"mem_info_vram_total")]:
+            val = number(text(path))
+            if val is not None:
+                g[name]=val
+        cards.append(g)
+    nv = nvidia()
+    if not nv and not live:
+        nv = [g for g in row.get("gpus",[]) if g.get("driver")=="nvidia"]
+    return cards + nv
+
+def smart(d):
+    name = d["name"]
+    dev = (root/"block"/name/"device").resolve()
+    uid = text(root/"block"/name/"wwid") or text(dev/"wwid") or text(dev/"serial")
+    d["id"] = identity(uid or name+str(d.get("model"))+str(d.get("size")))
+    d["temp"] = number(sensor(dev,"temp1_input"),.001)
+    d["smart"] = None
+    try:
+        cached=json.loads(text(Path("/run/lisek-smart/health.json")))
+        sample=cached["drives"].get(name,{})
+        if sample and 0 <= time.time()-cached["time"] <= 900 and sample.get("id",d["id"])==d["id"]:
+            d.update({k:v for k,v in sample.items() if k in ("smart","temp","hours","wear")})
+            return
+    except (ValueError,TypeError,KeyError,AttributeError):
+        pass
+    if not re.fullmatch(r"(?:sd[a-z]+|hd[a-z]+|nvme\d+n\d+|vd[a-z]+)",name):
+        return
+    if shutil.which("smartctl"):
+        raw = run(["smartctl","-n","standby","-j","-H","-A","/dev/"+name],2)
+        try:
+            info=json.loads(raw)
+        except ValueError:
+            info={}
+        d["smart"]=info.get("smart_status",{}).get("passed")
+        d["temp"]=info.get("temperature",{}).get("current", d["temp"])
+        d["wear"]=info.get("nvme_smart_health_information_log",{}).get("percentage_used")
+        d["hours"]=info.get("power_on_time",{}).get("hours")
+    if d["smart"] is None and shutil.which("busctl") and name.startswith("sd"):
+        # UDisks cached properties only. Do not start a self-test or wake disks.
+        base=["busctl","--system","--auto-start=no","get-property","org.freedesktop.UDisks2"]
+        obj=run(base+["/org/freedesktop/UDisks2/block_devices/"+name,"org.freedesktop.UDisks2.Block","Drive"],.6)
+        drive=re.search(r'"(/org/freedesktop/UDisks2/drives/\w+)"',obj)
+        if drive:
+            props=base+[drive[1],"org.freedesktop.UDisks2.Drive.Ata"]
+            if re.match(r"t [1-9]",run(props+["SmartUpdated"],.6)):
+                d["smart"]={"b true":False,"b false":True}.get(run(props+["SmartFailing"],.6).strip())
+                temp=number(run(props+["SmartTemperature"],.6)[2:])
+                if temp and temp>200:
+                    d["temp"]=round(temp-273.15,1)
+
+def mounts(row):
+    seen={d["mount"]:d for d in row["disks"]}
+    paths=set()
+    for entry in text(Path("/proc/self/mountinfo")).splitlines():
+        left,_,right=entry.partition(" - ")
+        fields=left.split()
+        fs=right.split()
+        if len(fields)<6 or len(fs)<2 or not fs[1].startswith("/dev/") or fs[0] in ("squashfs","iso9660","udf"):
+            continue
+        path=re.sub(r"\\([0-7]{3})",lambda m:chr(int(m[1],8)),fields[4])
+        if path not in seen and (fields[2] in paths or "ro" in fields[5].split(",")):
+            continue
+        paths.add(fields[2])
+        try:
+            st=os.statvfs(path)
+        except OSError:
+            continue
+        if st.f_blocks:
+            seen[path]=dict(mount=path,path=path,source=fs[1],size=st.f_blocks*st.f_frsize,
+                            used=(st.f_blocks-st.f_bfree)*st.f_frsize,avail=st.f_bavail*st.f_frsize)
+    row["disks"]=list(seen.values())
+
+def rates(now):
+    result=[]
+    for stat in (root/"block").glob("*/stat"):
+        name=stat.parent.name
+        if name.startswith(("ram","loop","dm-","sr","zram")):
+            continue
+        v=text(stat).split()
+        if len(v)<7:
+            continue
+        counts=(int(v[2]),int(v[6]))
+        last=previous.get(("disk",name))
+        previous[("disk",name)]=(now,counts)
+        if last and now>last[0]:
+            r,w=[max(0,round((x-y)*512/(now-last[0]))) for x,y in zip(counts,last[1])]
+            result.append(dict(name=name,readBps=r,writeBps=w))
+    return result
+
+for line in sys.stdin:
+    try:
+        row=json.loads(line)
+        now=time.monotonic()
+        row["gpus"]=graphics(row,now)
+        if live:
+            row["drives"]=rates(now)
+            row["gpu"]=row["gpus"][0].get("busy") if row["gpus"] else None
+        else:
+            row["machineKey"]=identity(text(Path("/etc/machine-id")) or row["hostname"])
+            mounts(row)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(smart,row["drives"]))
+        print(json.dumps(row,separators=(",",":"),allow_nan=False))
+    except BrokenPipeError:
+        break
+    except Exception:
+        print(line,end="")
+PYDEV
+)" "$SYS" "$1"
+}
+
 
 status() {
 	find_service
@@ -244,14 +439,15 @@ status() {
 		printf '{"name":%s,"driver":%s,"vendor":%s,"busy":%s,"mhz":%s,"maxMhz":%s,"vramUsed":%s,"vramTotal":%s,"temp":null}' \
 			"$(js "$gname")" "$(js "$drv")" "$(js "$vid")" "$(num "$busy")" "$(num "$cur")" "$(num "$mx")" "$(num "$vu")" "$(num "$vt")"
 	done
-	if command -v nvidia-smi >/dev/null 2>&1; then
+	if ! command -v python3 >/dev/null && command -v nvidia-smi >/dev/null 2>&1; then
 		local nn nu nt nmu nmt
 		while IFS=',' read -r nn nu nt nmu nmt; do
+			nmu=${nmu// /}; nmt=${nmt// /}; [[ $nmu =~ ^[0-9]+$ ]] || nmu=0; [[ $nmt =~ ^[0-9]+$ ]] || nmt=0
 			[ -n "$nn" ] || continue
 			[ $first = 1 ] || printf ','
 			first=0
 			printf '{"name":%s,"driver":"nvidia","vendor":"0x10de","busy":%s,"mhz":null,"maxMhz":null,"vramUsed":%s,"vramTotal":%s,"temp":%s}' \
-				"$(js "$(echo "$nn" | sed 's/^ *//')")" "$(num "${nu// /}")" "$(num "$(( ${nmu// /:-0} * 1048576 ))")" "$(num "$(( ${nmt// /:-0} * 1048576 ))")" "$(num "${nt// /}")"
+				"$(js "$(echo "$nn" | sed 's/^ *//')")" "$(num "${nu// /}")" "$(num "$(( nmu * 1048576 ))")" "$(num "$(( nmt * 1048576 ))")" "$(num "${nt// /}")"
 		done < <(nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null)
 	fi
 	printf '],'
@@ -689,12 +885,12 @@ case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
-	status) status ;;
+	status) status | devices status ;;
 	restart) restart ;;
 	update) update ;;
 	logs) logs ;;
 	update-log) printf '{"ok":true,"text":%s}\n' "$(js "$(tail -n 80 "$UPDATE_LOG" 2>/dev/null)")" ;;
-	live) live ;;
+	live) live | devices live ;;
 	follow-logs) follow_logs ;;
 	follow-update) touch "$UPDATE_LOG"; follow tail -n 200 -F "$UPDATE_LOG" ;;
 	version) printf '{"agent":%s}\n' "$AGENT_VERSION" ;;

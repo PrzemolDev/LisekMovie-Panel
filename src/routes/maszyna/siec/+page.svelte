@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -49,7 +53,7 @@
 				? { level: 'bad', title: 'Brak internetu: nie działa tłumaczenie nazw (DNS)', text: 'Maszyna nie zamienia nazw stron na adresy. Sprawdź router i kabel / Wi-Fi.' }
 				: !t.http
 					? { level: 'bad', title: 'Brak internetu', text: 'Nazwy działają, ale żadna strona nie odpowiada. Sprawdź router.' }
-					: { level: 'ok', title: 'Internet działa', text: `Odpowiedź po ${Math.round(t.latencyMs)} ms.${t.mbps != null ? ` Pobieranie: ${t.mbps.toFixed(1)} Mb/s.` : ''}`, next: t.mbps != null && t.mbps < 20 ? 'To mało na oglądanie spoza domu w wysokiej jakości (filmy 4K potrzebują ok. 25 Mb/s w drugą stronę, od maszyny).' : undefined }
+					: { level: 'ok', title: 'Internet działa', text: `Odpowiedź po ${Math.round(t.latencyMs)} ms.${t.mbps != null ? ` Pobieranie: ${t.mbps.toFixed(1)} Mb/s.` : ''}`, next: 'Test mierzy pobieranie. Do oceny oglądania poza domem potrzebny jest pomiar wysyłania z serwera.' }
 	);
 
 	const ports = $derived(
@@ -83,6 +87,13 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Sieć i bezpieczeństwo")}</h1><Help text="Jak maszyna łączy się z siecią i z internetem, co jest na niej otwarte dla innych urządzeń i kto się na nią logował." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['network','Interfejsy',net?.addr ? ifaces.length : null],
+			['shield','Do poprawy',sec?.todo ? todo.length : null],
+			['down','Pobieranie',t?.mbps != null ? t.mbps.toFixed(1)+' Mb/s' : null]
+		]}/>
+	{/if}
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Bez pomocnika administratora część informacji (porty, zapora, logowania) jest niedostępna. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">

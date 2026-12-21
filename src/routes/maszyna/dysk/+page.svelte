@@ -1,4 +1,9 @@
 <script>
+	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
@@ -39,6 +44,13 @@
 
 <section class="section">
 	<header><h1>{tr("Dysk i sprzątanie")}</h1><Help text="Ile miejsca zostało na dyskach maszyny, co je zajmuje i co można bezpiecznie usunąć. Panel usuwa tylko rzeczy, które da się odtworzyć (pliki kompilacji, pamięć podręczną, stare logi). Filmów, seriali i muzyki nigdy nie rusza." /></header>
+	{#if modern() && data.configured && data.ok}
+		<MachineFacts items={[
+			['disk','Wolne miejsce',fullest ? bytes(fullest.avail) : null],
+			['calendar','Do zapełnienia',fullest?.forecast?.days != null ? days(fullest.forecast.days) : null],
+			['trash','Wybrano do usunięcia',total ? bytes(total) : '0 B']
+		]}/>
+	{/if}
 	{#if !data.configured}
 		<p class="mute">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 	{:else if !data.ok}
@@ -71,6 +83,9 @@
 	{/if}
 </section>
 
+{#if modern() && data.ok}
+	<DeviceCharts status={data.status} history={data.history} disksOnly gap={750000} range="24 h"/>
+{/if}
 {#if data.cleanup}
 	<section class="section">
 		<header><h2>{tr("Co można bezpiecznie usunąć")}</h2><Help text="Propozycje sprzątania z rozmiarem. Zaznacz, co chcesz usunąć, i kliknij przycisk na dole. Pozycje oznaczone „bezpieczne” odtworzą się same albo nie są potrzebne. Przy pozostałych przeczytaj opis." /></header>

@@ -1,4 +1,8 @@
 <script>
+	import MachineFacts from '#lib/components/MachineFacts.svelte';
+	import { getContext } from 'svelte';
+	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
+
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -14,13 +18,14 @@
 	const R = later(() => data.result);
 	/** @type {any} */
 	const res = $derived(form?.result ?? R.value);
+	let problemsOnly = $state(false);
 	let busy = $state(false);
 	const list = $derived(/** @type {any[]} */ (res?.list ?? []));
 	const bad = $derived(list.filter((c) => c.level === 'bad').length);
 	const warn = $derived(list.filter((c) => c.level === 'warn').length);
 	const summary = $derived(
-		res?.error && !list.length
-			? { level: 'bad', title: 'Nie udało się sprawdzić maszyny', text: res.error }
+		!list.length || res?.error
+			? { level: 'bad', title: 'Nie udało się sprawdzić maszyny', text: res?.error || 'Brak danych' }
 			: bad
 				? { level: 'bad', title: `Do naprawy: ${bad}${warn ? `, do sprawdzenia: ${warn}` : ''}`, text: 'Najważniejsze są na górze listy. Przy każdym jest, co zrobić.' }
 				: warn
@@ -39,6 +44,12 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Diagnostyka")}</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS." /></header>
+	{#if modern() && data.configured}
+		<MachineFacts items={[
+			['bad','Do naprawy',list.length ? bad : null],['warn','Do sprawdzenia',list.length ? warn : null],
+			['ok','Zaliczone',list.length ? list.filter(c=>c.level==='ok').length : null]
+		]}/>
+	{/if}
 		<div class="acts">
 			<form method="POST" action="?/check" use:enhance={() => { busy = true; return async ({ update }) => { busy = false; await update({ reset: false, invalidateAll: false }); }; }}>
 				<button class="primary" disabled={busy || !R.ready}>{#if busy || !R.ready}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="check" size={16} />{/if}{tr("Sprawdź wszystko")}</button>
@@ -59,8 +70,12 @@
 		{:else}
 			<Verdict hero v={summary} />
 			{#if at}<p class="small mute">{tr("Sprawdzono o")} {tr(at)}.</p>{/if}
+			 {#if modern() && list.length}
+				<label><input type="checkbox" bind:checked={problemsOnly}/> {tr('Tylko problemy')}</label>
+				{#if problemsOnly && !bad && !warn}<p>{tr('Brak wyników')}</p>{/if}
+			{/if}
 			<ul class="list">
-				{#each list as c (c.id)}
+				{#each list.filter(c => !modern() || !problemsOnly || c.level === 'bad' || c.level === 'warn') as c (c.id)}
 					<li class="row lvl-{c.level}">
 						<span class="ic"><Icon name={c.level === 'info' ? 'info' : c.level} size={18} /></span>
 						<div>
