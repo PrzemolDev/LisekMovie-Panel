@@ -64,8 +64,23 @@ export function createServerProbe({ url = process.env.LISEK_SERVER_URL?.trim(), 
 		stats.checkedAt = new Date().toISOString();
 	}
 
+	/** The server said no to the key: do not ask again for a while. */
+	let refusedUntil = 0;
+	/** What plays now, or null when this server does not let an API key see it. @returns {Promise<any[]|null>} */
+	async function sessions() {
+		if (!stats.configured || Date.now() < refusedUntil) return null;
+		try {
+			const r = await getJson('api/admin/dashboard/sessions', { 'X-Lisek-Api-Key': /** @type {string} */ (statsKey) });
+			if ([401, 403, 404].includes(r.status)) refusedUntil = Date.now() + 10 * 60 * 1000;
+			return Array.isArray(r.body?.sessions) ? r.body.sessions : null;
+		} catch {
+			return null;
+		}
+	}
+
 	return {
 		get: () => st,
+		sessions,
 		stats: () => stats,
 		check,
 		start() {

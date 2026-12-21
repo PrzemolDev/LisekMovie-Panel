@@ -144,6 +144,8 @@
 		<summary>{tr("Coś nie działa, ale nie wiem co")}</summary>
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Diagnostyka")}</b> {tr("i kliknij")} <b>{tr("Sprawdź wszystko")}</b>{tr(". Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.")}</li>
+			<li>{tr("Przy problemie, który panel umie naprawić, jest przycisk, np.")} <b>{tr("Uruchom serwer")}</b>{tr(". Najpierw zobaczysz, co panel zrobi i czy ktoś teraz ogląda. Potem panel sam sprawdzi, czy pomogło.")}</li>
+			<li>{tr("Niżej jest")} <b>{tr("Historia awarii")}</b>{tr(": co się psuło, jak długo to trwało i co pomogło.")}</li>
 			<li>{tr("Jeśli nie wiesz, jak to naprawić, kliknij")} <b>{tr("Pobierz raport diagnostyczny")}</b> {tr("i wyślij plik koledze albo wklej go Claude’owi. Hasła i klucze są z niego usunięte.")}</li>
 		</ol>
 	</details>

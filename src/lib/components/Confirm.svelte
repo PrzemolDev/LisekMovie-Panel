@@ -5,6 +5,7 @@
 	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import Icon from './Icon.svelte';
+	import Watching from './Watching.svelte';
 	import { toast } from '#lib/toast.svelte.js';
 	import { page } from '$app/state';
 	import { requiredRole, roleBlock } from '#lib/roles.js';
@@ -19,6 +20,8 @@
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
 	let busy = $state(false);
+	/** While the dialog is open: ask who is watching only then. */
+	let open = $state(false);
 	/** The first text message in an action's answer whose key matches, e.g. repoOk or actError. @param {any} d @param {RegExp} re */
 	const pick = (d, re) => Object.entries(d ?? {}).find(([k, v]) => re.test(k) && typeof v === 'string')?.[1];
 	const id = 'c' + Math.random().toString(36).slice(2, 8);
@@ -47,13 +50,13 @@
 </script>
 
 <span class="cf">
-	<button type="button" class:danger class:primary class:small disabled={disabled || !!why || busy} aria-describedby={why ? id + 'b' : undefined} onclick={() => dlg?.showModal()}>
+	<button type="button" class:danger class:primary class:small disabled={disabled || !!why || busy} aria-describedby={why ? id + 'b' : undefined} onclick={() => { open = true; dlg?.showModal(); }}>
 		{#if busy}<Icon name="spinner" size={16} class="spin" />{:else if icon}<Icon name={icon} size={16} />{/if}{tr(label)}{#if interrupts}<span class="int" title={tr("Przerywa oglądanie")}><Icon name="pause" size={14} /></span>{/if}
 	</button>
 	{#if why}<span class="why" id="{id}b"><Icon name="lock" size={13} />{tr(why)}</span>{/if}
 </span>
 
-<dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
+<dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclose={() => (open = false)} onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
 	<form
 		bind:this={formEl}
 		method="POST"
@@ -76,7 +79,7 @@
 		<h2 id="{id}t">{tr(label)}?</h2>
 		<p>{tr(text)}</p>
 		{@render extra?.()}
-		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>{tr("Przerwa w oglądaniu.")}</b> {tr(interrupts)}</span></p>{/if}
+		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>{tr("Przerwa w oglądaniu.")}</b> {tr(interrupts)}</span></p>{#if open}<Watching />{/if}{/if}
 		{#if totp}
 			{#if withTotp}
 				<label>{tr("Kod z aplikacji 2FA (dodatkowe zabezpieczenie)")}

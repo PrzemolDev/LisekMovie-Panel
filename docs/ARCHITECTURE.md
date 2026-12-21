@@ -37,15 +37,19 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/health.js` | Dependabot alerts and updates, community profile, docs checklist. |
 | `src/lib/server/lisekserver.js` | Probe of the LisekMovie server: version, feature flags, watch statistics. |
 | `src/lib/server/host.js` | Server machine monitor over SSH (key restricted to the agent), 24 h history, restart/update, alerts. Agent: `deploy/host-agent/lisek-host-agent.sh`; setup: `scripts/host-setup.mjs`. See [HOST-MONITOR.md](HOST-MONITOR.md). |
+| `src/lib/server/diagnose.js`, `repair.js`, `cleanup.js` | Diagnostics checks, the repairs behind their buttons (plan, consent, run, check again), disk cleanup shared with the Dysk page. |
+| `src/lib/server/incidents.js` | History of failures on the machine, fed by every look of the monitor. |
+| `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
 | `src/lib/server/notify.js` | Event detection, Discord / webhook (HMAC) / e-mail, quiet hours with a queue. |
-| `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. |
+| `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. Also what blocks an update and the copy made before clearing it. |
 | `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
 | `src/lib/glossary.js`, `format.js`, `notes.js` | Shared by server and browser: glossary and help texts, Polish formatting, release notes to safe blocks. |
 | `src/lib/components/` | UI pieces: `Help` (the **?** tooltip), `Verdict`, `Status`, `Confirm`, `CiChart`, `CopyText`, cards, timeline. |
 | `scripts/panel.mjs` | Launcher for desktops: Node version check, `.env` from the example, `git pull`, install, build when needed, start, restart on exit code 75. |
+| `scripts/panel-update.mjs` | Safe updates for the launcher: keeps the working build and libraries, copies the database, goes back when a new version does not build or start. State in `data/update-state.json`. |
 | `scripts/backup.mjs` | Consistent copy of the SQLite database. |
 | `tools/mock-github.mjs` | Fake GitHub API from fixtures (with ETags and rate-limit headers); `--gh --record` fills missing fixtures through `gh api`. |
-| `tests/` | Unit tests (`node:test`), smoke test against the built panel and the mock, GitHub fixtures. |
+| `tests/` | Unit tests (`node:test`), smoke test against the built panel and the mock, browser tests (`visual`, `passkey`, `repair` with a stand-in machine), GitHub fixtures. |
 | `Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile` | VPS deployment: panel + Caddy (HTTPS) + daily backup. |
 
 ## Routes
@@ -66,7 +70,7 @@ URLs are Polish because they are part of the interface.
 | `/pomoc` | Help and glossary |
 | `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |
 | `/setup`, `/login`, `/logout` | First-run wizard and sign-in |
-| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode` | SSE stream, manual refresh, version compare, simple/advanced mode |
+| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching |
 
 ## Conventions
 
