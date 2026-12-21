@@ -5,6 +5,15 @@ export function machine(s) {
 	return s?.machineKey || s?.hostname || '';
 }
 
+/** Boot partitions (/boot, /boot/efi, /efi). @param {string} mount */
+export const isBoot = (mount) => /^\/(boot|efi)(\/|$)/.test(String(mount));
+
+/** Keep device history when the same machine gets another key. @param {import('node:sqlite').DatabaseSync} db @param {string} from @param {string} to */
+export function renameHost(db, from, to) {
+	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='device_metrics'").get()) return;
+	db.prepare('UPDATE OR IGNORE device_metrics SET host=? WHERE host=?').run(to, from);
+}
+
 /** @param {any} s */
 export function deviceRows(s) {
 	return [

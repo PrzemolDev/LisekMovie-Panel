@@ -1,4 +1,4 @@
-import { machine, recordDevices } from './devices.js';
+import { isBoot, machine, recordDevices, renameHost } from './devices.js';
 // The machine that runs the LisekMovie server: CPU, RAM, disk, temperatures, the service, updates.
 // The panel connects with SSH and a key that may run only deploy/host-agent/lisek-host-agent.sh
 // (authorized_keys "command=...,restrict"), so the key can't open a shell on that machine.
@@ -157,11 +157,14 @@ export function hostReport(s, conn) {
 	const items = [];
 	if (!conn.ok) {
 		items.push({ level: 'bad', title: 'Brak połączenia z maszyną', text: conn.error || 'Jeszcze sprawdzam…' });
-		return { level: /** @type {const} */ ('bad'), items, mem: null, disks: [], temp: null, gpu: null };
+		return { level: /** @type {const} */ ('bad'), items, mem: null, disks: [], bootDisks: [], temp: null, gpu: null };
 	}
 	const mem = s.mem?.total ? Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100) : null;
 	const swap = s.mem?.swapTotal ? Math.round(((s.mem.swapTotal - s.mem.swapFree) / s.mem.swapTotal) * 100) : 0;
-	const disks = (s.disks || []).map((/** @type {any} */ d) => ({ ...d, pct: d.size ? Math.round((d.used / (d.used + d.avail)) * 100) : 0 }));
+	const mounts = (s.disks || []).map((/** @type {any} */ d) => ({ ...d, pct: d.size ? Math.round((d.used / (d.used + d.avail)) * 100) : 0 }));
+	// Boot partitions hold only kernels: they get their own message and never count as the server's disk.
+	const disks = mounts.filter((/** @type {any} */ d) => !isBoot(d.mount));
+	const bootDisks = mounts.filter((/** @type {any} */ d) => isBoot(d.mount));
 	const cpuTemps = (s.temps || []).filter((/** @type {any} */ t) => /coretemp|k10temp|zenpower|cpu|x86_pkg/i.test(t.chip + t.label));
 	const temp = (cpuTemps.length ? cpuTemps : s.temps || []).reduce((/** @type {number|null} */ m, /** @type {any} */ t) => (t.c > 0 && t.c < 150 && (m == null || t.c > m) ? t.c : m), null);
 	const sv = s.service || {};
@@ -169,9 +172,10 @@ export function hostReport(s, conn) {
 	if (s.update?.state === 'running') items.push({ level: 'info', title: 'Trwa aktualizacja serwera', text: 'Maszyna buduje nową wersję. Do końca może być wolniejsza.' });
 	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Panel sprawdził log i podpowie, co zrobić.`, href: '/maszyna#aktualizacja', fixLabel: 'Pokaż przyczynę i napraw' });
 	for (const d of s.drives ?? []) {
-		if (d.smart === false) items.push({level:'bad',title:'SMART · '+d.name,text:'Dysk zgłasza awarię. Sprawdź kopię danych.',href:'/maszyna/dysk'});
+		if (d.smart === false) items.push({level:'bad',title:`Dysk ${d.name} zgłasza awarię (SMART)`,text:'Dysk zgłasza awarię. Sprawdź kopię danych.',href:'/maszyna/dysk'});
 	}
 	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= LIMITS.diskBad ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
+	for (const d of bootDisks) if (d.pct >= LIMITS.disk) items.push({ level: 'warn', title: `Partycja startowa ${d.mount} prawie pełna (${d.pct}%)`, text: 'Mogą się nie udać aktualizacje jądra systemu. Filmy, baza i postęp oglądania są na innym dysku.' });
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
 	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });
@@ -186,7 +190,7 @@ export function hostReport(s, conn) {
 	const level = items.some((i) => i.level === 'bad') ? 'bad' : items.some((i) => i.level === 'warn') ? 'warn' : 'ok';
 	if (!items.length) items.push({ level: 'ok', title: 'Maszyna i serwer działają normalnie', text: 'Nic nie wymaga uwagi.' });
 	const gpu = s.gpus?.[0] ?? null;
-	return { level: /** @type {'ok'|'warn'|'bad'} */ (level), items, mem, swap, disks, temp, gpu };
+	return { level: /** @type {'ok'|'warn'|'bad'} */ (level), items, mem, swap, disks, bootDisks, temp, gpu };
 }
 
 /**
@@ -198,6 +202,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
 	let hostKey = /** @type {string} */ (getSetting(db, 'device_host', ''));
+	let hostName = /** @type {string} */ (getSetting(db, 'device_hostname', ''));
 	let historyStart = Number(getSetting(db, 'device_history_start', 0));
 	/** @type {{t: number, cpu: number, mem: number|null, temp: number|null, rx: number|null, tx: number|null, load: number, gpu?: number|null, diskUsed?: number|null, diskMount?: string|null, disk?: number|null}[]} */
 	let history = getSetting(db, 'host_history', []);
@@ -237,6 +242,9 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			const r = hostReport(s, st);
 			out.push(...edge('service', !s.service?.running, () => ev('host_service', 'bad', `❌ ${name}: serwer LisekMovie nie działa`, `Usługa ${s.service?.name}: ${s.service?.state || 'brak procesu'}.`), () => ev('host_service', 'ok', `✅ ${name}: serwer LisekMovie znowu działa`, '')));
 			for (const d of r.disks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: dysk ${d.mount} zajęty w ${d.pct}%`, 'Zostało mało miejsca.')));
+			for (const d of r.bootDisks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: partycja startowa ${d.mount} zajęta w ${d.pct}%`, 'Mogą się nie udać aktualizacje jądra systemu.')));
+			// No reading (null) changes nothing, so a missed sample does not repeat the alarm.
+			for (const d of s.drives ?? []) if (d.smart != null) out.push(...edge('smart:' + (d.id || d.name), d.smart === false, () => ev('host_warn', 'bad', `💽 ${name}: dysk ${d.name} zgłasza awarię (SMART)`, 'Sprawdź kopię danych.')));
 			out.push(...edge('temp', r.temp != null && r.temp >= LIMITS.tempBad, () => ev('host_warn', 'warn', `🔥 ${name}: procesor ma ${Math.round(/** @type {number} */ (r.temp))}°C`, 'Laptop się przegrzewa.')));
 			out.push(...edge('battery', s.power?.ac === false, () => ev('host_warn', 'warn', `🔋 ${name}: działa na baterii`, 'Ładowarka odłączona.'), () => ev('host_warn', 'ok', `🔌 ${name}: ładowarka znowu podłączona`, '')));
 			// Watchdog (systemd Restart=on-failure): each restart is one message; giving up is an alarm until fixed.
@@ -260,8 +268,13 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			st.failures = 0;
 			const r = hostReport(s, st);
 			const now = Date.now();
+			// An agent without machineKey (older, or one incomplete reading) is still the same machine
+			// when its name matches, so its history must stay.
+			if (!s.machineKey && hostKey && (!hostName || hostName === s.hostname)) s.machineKey = hostKey;
 			const id = machine(s);
-			if (hostKey && hostKey !== id) {
+			if (hostKey && hostKey !== id && hostKey === s.hostname) {
+				renameHost(db, hostKey, id); // the first reading with machineKey after an agent update
+			} else if (hostKey && hostKey !== id) {
 				history = [];
 				prevNet = null;
 				historyStart = now;
@@ -271,6 +284,10 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			if(id !== hostKey) {
 				hostKey=id;
 				setSetting(db,'device_host',id);
+			}
+			if (s.hostname && s.hostname !== hostName) {
+				hostName = s.hostname;
+				setSetting(db, 'device_hostname', hostName);
 			}
 			try { recordDevices(db,s,now); }
 			catch(e) { log('device metrics: '+ /** @type {Error} */(e).message); }

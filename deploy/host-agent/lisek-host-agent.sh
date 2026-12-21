@@ -36,7 +36,7 @@ AGENT_VERSION=11
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
-# systemd unit of the LisekMovie server; empty = find one whose name starts with "lisek"
+# systemd unit of the LisekMovie server; empty = detect the server process or a known server unit
 SERVICE=""
 # process name of the server, used when there is no systemd unit
 PROCESS="lisek-server"
@@ -79,18 +79,47 @@ num() { # a number, or null
 
 # ---- systemd unit ----
 unit_scope() { # prints "user", "system" or nothing
+	if [ -n "${DETECTED_SCOPE:-}" ]; then echo "$DETECTED_SCOPE"; return; fi
 	command -v systemctl >/dev/null 2>&1 || return 0
 	[ -n "$SERVICE" ] || return 0
 	if systemctl --user cat "$SERVICE" >/dev/null 2>&1; then echo user; return; fi
 	if systemctl cat "$SERVICE" >/dev/null 2>&1; then echo system; fi
 }
 find_service() {
-	[ -n "$SERVICE" ] && return
-	command -v systemctl >/dev/null 2>&1 || return
-	local u
-	u=$(systemctl --user list-unit-files --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -i '^lisek' | head -n1)
-	[ -z "$u" ] && u=$(systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -i '^lisek' | head -n1)
-	SERVICE="$u"
+	# Never use a timer's oneshot service for status, logs or restart.
+	case "$SERVICE" in lisek-smart|lisek-smart.service|lisek-panel-*) SERVICE="" ;; esac
+	[ -z "$SERVICE" ] || return 0
+	command -v systemctl >/dev/null 2>&1 || return 0
+	local pid unit scope fallback="" fallback_scope=""
+	# Prefer the running server's unit, including custom LisekMovie unit names.
+	while read -r pid; do
+		[[ "$pid" =~ ^[0-9]+$ ]] || continue
+		unit=$(awk -F/ '$NF ~ /^lisek[A-Za-z0-9@._-]*\.service$/ {print $NF; exit}' "/proc/$pid/cgroup" 2>/dev/null)
+		case "$unit" in ""|lisek-smart.service|lisek-panel-*) continue ;; esac
+		SERVICE="$unit"
+		if grep -q '/user.slice/' "/proc/$pid/cgroup" 2>/dev/null; then DETECTED_SCOPE=user; else DETECTED_SCOPE=system; fi
+		return 0
+	done < <(pgrep -x "$PROCESS" 2>/dev/null)
+	# If stopped, only consider known server units. Prefer active over inactive.
+	local -a args
+	for scope in user system; do
+		args=()
+		if [ "$scope" = user ]; then args=(--user); fi
+		while read -r unit _; do
+			case "$unit" in
+				lisek-server.service|lisekmovie-server.service|lisekmovie.service|lisek.service)
+					if systemctl "${args[@]}" is-active --quiet "$unit" 2>/dev/null; then
+						SERVICE="$unit"
+						DETECTED_SCOPE="$scope"
+						return 0
+					fi
+					if [ -z "$fallback" ]; then fallback="$unit"; fallback_scope="$scope"; fi
+					;;
+			esac
+		done < <(systemctl "${args[@]}" list-unit-files --type=service --no-legend 2>/dev/null)
+	done
+	SERVICE="$fallback"
+	DETECTED_SCOPE="$fallback_scope"
 }
 sc() { # systemctl in the right scope
 	if [ "$SCOPE" = user ]; then systemctl --user "$@"; else systemctl "$@"; fi

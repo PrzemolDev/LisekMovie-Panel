@@ -1,4 +1,5 @@
 // "Sprawdź wszystko": one list of checks in plain words, and the diagnostic report with secrets removed.
+import { isBoot } from './devices.js';
 import tls from 'node:tls';
 import { LIMITS } from './host.js';
 import { app } from './app.js';
@@ -63,7 +64,8 @@ export function checks({ status, diag, units, server, cert }) {
 	for (const k of s.disks ?? []) {
 		const total = k.used + k.avail;
 		const pct = total ? Math.round((k.used / total) * 100) : 0;
-		if (pct >= LIMITS.diskBad) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'bad', title: `Dysk ${k.mount} prawie pełny (${pct}%)`, next: 'Zwolnij miejsce w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk' });
+		if (isBoot(k.mount)) add(pct >= LIMITS.disk ? { id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Partycja startowa ${k.mount} prawie pełna (${pct}%)`, text: 'Mogą się nie udać aktualizacje jądra systemu.' } : { id: 'disk' + k.mount, area: 'Dysk', level: 'ok', title: `Partycja startowa ${k.mount}: zajęte ${pct}%` });
+		else if (pct >= LIMITS.diskBad) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'bad', title: `Dysk ${k.mount} prawie pełny (${pct}%)`, next: 'Zwolnij miejsce w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk' });
 		else if (pct >= LIMITS.disk) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Dysk ${k.mount} zajęty w ${pct}%`, next: 'Warto posprzątać w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk' });
 		else add({ id: 'disk' + k.mount, area: 'Dysk', level: 'ok', title: `Dysk ${k.mount}: zajęte ${pct}%` });
 	}

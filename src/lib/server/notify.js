@@ -15,7 +15,7 @@ export const EVENT_KINDS = {
 	stuck: { label: 'Testy utknęły w kolejce', default: false },
 	host_down: { label: 'Maszyna serwera nie odpowiada (i gdy wraca)', default: true },
 	host_service: { label: 'Serwer LisekMovie na maszynie przestał działać (i gdy wraca)', default: true },
-	host_warn: { label: 'Maszyna: pełny dysk, przegrzanie, praca na baterii, nieudana aktualizacja', default: true }
+	host_warn: { label: 'Maszyna: pełny dysk, awaria dysku, przegrzanie, praca na baterii, nieudana aktualizacja', default: true }
 };
 
 export const DEFAULT_NOTIFY = {

@@ -142,3 +142,7 @@ test('stream: one ssh while watched, lines to every viewer, stops after the last
 	assert.equal(spawned[0].killed, true);
 	assert.equal(s.running(), false);
 });
+
+test('agent selects the server rather than SMART, scheduled jobs or the web service', { skip: process.platform === 'win32' }, () => {
+	execFileSync('bash', ['tests/service-detection.sh']);
+});

@@ -315,7 +315,7 @@ the root helper, also run there: `sudo rm /etc/sudoers.d/lisek-panel /usr/local/
 
 With notifications on (Settings), the panel reports: machine unreachable for 3 minutes (and back),
 server process stopped (and back), a disk at 90% or more, CPU at 95 °C or more, running on battery,
-and a failed update. Each problem is sent once, not every minute.
+a disk that reports a SMART failure, and a failed update. Each problem is sent once, not every minute.
 
 ## Device history and SMART (agent 11)
 
