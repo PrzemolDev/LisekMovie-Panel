@@ -214,7 +214,7 @@ git config credential.https://github.com.username YOUR_GITHUB_NAME
 
 From then on Git uses that account for the panel and stops asking.
 
-To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`.
+To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`. The update button in Settings still works.
 
 ## Backups
 

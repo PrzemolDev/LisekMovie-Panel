@@ -46,9 +46,12 @@ const run = (/** @type {string[]} */ args) => {
 
 const git = (/** @type {string[]} */ args) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
 
-/** Download a newer panel from GitHub, if it was installed with git. Never fatal: offline is fine. */
-function update() {
-	if (!existsSync('.git') || process.env.PANEL_AUTO_UPDATE === '0') return;
+/**
+ * Download a newer panel from GitHub, if it was installed with git. Never fatal: offline is fine.
+ * @param {boolean} [asked] the button in Ustawienia was clicked: PANEL_AUTO_UPDATE=0 turns off only updates on start
+ */
+function update(asked = false) {
+	if (!existsSync('.git') || (!asked && process.env.PANEL_AUTO_UPDATE === '0')) return;
 	const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout?.trim() || 'main';
 	say('Sprawdzam, czy jest nowsza wersja panelu…');
 	const f = git(['fetch', '--quiet', 'origin', branch]);
@@ -122,7 +125,7 @@ function startServer() {
 	child.on('exit', (code) => {
 		if (code === 75) {
 			say('Aktualizuję panel na prośbę z Ustawień…');
-			update();
+			update(true);
 			prepare();
 			say(`Panel działa: ${origin}`);
 			return startServer();
