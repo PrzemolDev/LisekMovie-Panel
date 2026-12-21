@@ -9,6 +9,9 @@ node_modules
 /.svelte-kit
 /build
 
+# The working version kept aside during a panel update
+/.panel-prev
+
 # OS
 .DS_Store
 Thumbs.db

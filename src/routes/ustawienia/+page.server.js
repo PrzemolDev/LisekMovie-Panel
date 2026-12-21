@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
+import { explainBlock } from '#lib/server/update.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
 import { oauthConfig } from '#lib/server/oauth.js';
@@ -35,7 +36,7 @@ export function load({ locals, url }) {
 		writeToken: !!app().writeToken,
 		github: { enabled: !!oauthConfig(), login: /** @type {any} */ (db.prepare('SELECT github_login FROM users WHERE id = ?').get(locals.user?.id ?? -1))?.github_login ?? null },
 		ghMessage: url.searchParams.get('gh')?.slice(0, 300) ?? null,
-		update: app().updater.get(),
+		update: { ...app().updater.get(), why: app().updater.get().block ? explainBlock(/** @type {any} */ (app().updater.get().block)) : null },
 		notify: (() => {
 			const n = notifySettings(db);
 			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
@@ -224,9 +225,29 @@ export const actions = {
 		const { db, updater } = app();
 		const u = updater.get();
 		if (u.mode !== 'git' || !u.canRestart) return fail(400, { updateError: 'Ten panel nie może zaktualizować się sam. Zobacz instrukcję obok.' });
+		// Something changed since the last check would make the restart come back with the old version: say it now.
+		await updater.check();
+		if (u.behind > 0 && u.block) return fail(400, { updateError: explainBlock(u.block).title + '. Zobacz niżej, jak to naprawić.' });
 		audit(db, locals.user?.name ?? '?', 'aktualizacja panelu', `${u.commit ?? '?'} +${u.behind}`, 'restart');
 		updater.restart();
 		return { updating: true };
+	},
+	/** Back up the changes that block the update, take them away and update. */
+	fixUpdate: async ({ locals }) => {
+		const { db, updater } = app();
+		const u = updater.get();
+		if (u.mode !== 'git' || !u.canRestart) return fail(400, { updateError: 'Ten panel nie może zaktualizować się sam. Zobacz instrukcję obok.' });
+		const who = locals.user?.name ?? '?';
+		try {
+			const r = await updater.clearBlock();
+			audit(db, who, 'naprawa aktualizacji panelu', `kopia: ${r.dir}${r.branch ? `, gałąź ${r.branch}` : ''}`, 'ok');
+		} catch (e) {
+			const m = /** @type {Error} */ (e).message;
+			audit(db, who, 'naprawa aktualizacji panelu', u.commit ?? '?', 'błąd: ' + m);
+			return fail(409, { updateError: m });
+		}
+		updater.restart();
+		return { updating: true, updateOk: 'Kopia zrobiona. Panel pobiera nową wersję.' };
 	},
 	notifySave: async ({ request, locals }) => {
 		const { db } = app();
