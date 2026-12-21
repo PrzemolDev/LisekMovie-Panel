@@ -152,7 +152,7 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 
 ## Server machine (optional)
 
-The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
+The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, repair what **Diagnostyka** finds with one click, see the history of failures, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
 
 ## People and roles
 
@@ -205,6 +205,10 @@ From then on the sign-in page has the GitHub button. Only the GitHub account you
 - **Installed with Git** (step 2): every time you start `start-panel.bat`, the panel checks for a newer version, downloads it and rebuilds. While running it also checks every few hours; when it finds one, "Nowa wersja panelu" (new panel version) appears at the top. Open **Ustawienia → Aktualizacja panelu** and click **Zaktualizuj i uruchom ponownie** (update and restart). The page reloads by itself after 1–2 minutes. Account, settings and log stay.
 - **Installed from a ZIP**: close the panel, download the new ZIP and unpack it over the old files. Keep the `data` folder and `.env`. Then start `start-panel.bat`.
 - **On a VPS (Docker)**: in the panel folder run `git pull && docker compose up -d --build`.
+
+**When an update fails.** The panel keeps the last version that worked. If the new one cannot be built, or does not answer within 90 seconds of starting, the panel goes back to the old one by itself and says why in **Ustawienia → Aktualizacja panelu**. It does not download that broken version again on its own; the next one it does. Before every update the panel's database is copied to `data/before-update` (the newest three are kept).
+
+**When changed files block the update.** If files in the panel folder were changed on this computer (by you, an editor or an AI assistant), Git will not overwrite them. The same place then shows which files, and **Zrób kopię i zaktualizuj** (make a copy and update) saves them to `data/panel-changes` before updating, so nothing is lost.
 
 If a GitHub **"Select an account"** window appears when the panel checks for updates (you have several GitHub accounts saved in Windows), run this once in PowerShell in the panel folder:
 

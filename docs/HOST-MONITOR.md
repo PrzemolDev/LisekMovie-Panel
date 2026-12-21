@@ -200,6 +200,41 @@ state, server log, last update and job logs, failed units, the non-secret server
 ports, SSH, package updates, containers and power. Values that look like passwords, tokens, keys,
 cookies or `user:password@` in URLs are replaced with `***` before the file leaves the panel.
 
+### Repairs
+
+A problem the panel can fix has a repair button. It first asks the panel for a plan, which changes
+nothing: what will happen, how long it takes, whether watching is interrupted and whether anyone is
+watching now. After consent the panel does it, checks the machine again and says whether it helped.
+
+| Repair | What it runs | Who |
+| --- | --- | --- |
+| Start / restart the server | `server-start` / `restart`, then waits up to 45 s for `/api/health` | Operator |
+| Restart the database | `unit-restart postgresql.service`, then `pg_isready` | Operator |
+| Repair services | `unit-restart` for each failed unit except the server's own | Operator |
+| Update again, on one core, or after setting local changes aside | `update`, `update-lowmem`, `git-stash` + `update`; chosen from the update log | Operator (`git-stash`: administrator) |
+| Free up space, remove old kernels | `cleanup-scan`, then `clean` for the ticked items | Administrator, 2FA code for system items |
+
+The cleanup offers only files that can be made again, never media; Docker data is listed but not
+ticked. Repairs use the same allowlisted agent commands as the other pages, so neither the agent nor
+the root helper has to be installed again. Each action gets its own audit entry.
+
+### Failure history
+
+The panel looks at the machine once a minute and records when something broke, how long it lasted and
+what helped (the last successful action in the audit log during the failure, or the watchdog): the
+server, a full disk, SMART, overheating, a failed system service, a failed update, a lost connection.
+Stopping, restarting or updating the server from the panel is not a failure. The same thing breaking
+again within 10 minutes counts as one failure; three in 30 days are pointed out as a repeating problem.
+While the panel is off nothing is recorded, so such an end time is marked as approximate. Entries are
+kept for 400 days.
+
+### Who is watching
+
+Every confirmation that interrupts watching shows whether anyone is watching. The panel asks the server
+for its session list (`/api/admin/dashboard/sessions`) with `LISEK_STATS_KEY`. A server that gives this
+list only to a signed-in administrator refuses, and the panel then judges from the open connections and
+the upload rate, and says that it is an estimate. Names and titles are shown from operator up.
+
 ## Files (Maszyna → Pliki)
 
 A simple file manager limited to allowed folders: the library folders from the server's database

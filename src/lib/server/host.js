@@ -168,7 +168,7 @@ export function hostReport(s, conn) {
 	const cpuTemps = (s.temps || []).filter((/** @type {any} */ t) => /coretemp|k10temp|zenpower|cpu|x86_pkg/i.test(t.chip + t.label));
 	const temp = (cpuTemps.length ? cpuTemps : s.temps || []).reduce((/** @type {number|null} */ m, /** @type {any} */ t) => (t.c > 0 && t.c < 150 && (m == null || t.c > m) ? t.c : m), null);
 	const sv = s.service || {};
-	if (!sv.running) items.push({ level: 'bad', title: 'Serwer LisekMovie nie działa', text: sv.manager === 'none' && !sv.pid ? `Nie widać procesu ${sv.name}. Aplikacje nie połączą się z serwerem. Spróbuj „Uruchom serwer ponownie” albo zajrzyj w dziennik.` : `Usługa ${sv.name} ma stan „${sv.state || 'nieznany'}”. Aplikacje nie połączą się z serwerem.` });
+	if (!sv.running) items.push({ level: 'bad', title: 'Serwer LisekMovie nie działa', text: sv.manager === 'none' && !sv.pid ? `Nie widać procesu ${sv.name}. Aplikacje nie połączą się z serwerem. Spróbuj „Uruchom serwer ponownie” albo zajrzyj w dziennik.` : `Usługa ${sv.name} ma stan „${sv.state || 'nieznany'}”. Aplikacje nie połączą się z serwerem.`, href: '/maszyna/diagnostyka', fixLabel: 'Napraw' });
 	if (s.update?.state === 'running') items.push({ level: 'info', title: 'Trwa aktualizacja serwera', text: 'Maszyna buduje nową wersję. Do końca może być wolniejsza.' });
 	else if (s.update?.state === 'done' && s.update.exit !== 0 && s.update.finished && Date.now() / 1000 - s.update.finished < 86400 * 3) items.push({ level: 'warn', title: 'Ostatnia aktualizacja się nie udała', text: `Skrypt zakończył się kodem ${s.update.exit}. Panel sprawdził log i podpowie, co zrobić.`, href: '/maszyna#aktualizacja', fixLabel: 'Pokaż przyczynę i napraw' });
 	for (const d of s.drives ?? []) {
@@ -195,9 +195,9 @@ export function hostReport(s, conn) {
 
 /**
  * Background watcher: asks the machine once a minute, keeps 24 h of history, raises notifications.
- * @param {{ db: import('node:sqlite').DatabaseSync, dataDir: string, run?: typeof sshRun, notify?: (events: any[]) => void, log?: (m: string) => void, env?: NodeJS.ProcessEnv }} deps
+ * @param {{ db: import('node:sqlite').DatabaseSync, dataDir: string, run?: typeof sshRun, notify?: (events: any[]) => void, onCheck?: (m: any) => void, log?: (m: string) => void, env?: NodeJS.ProcessEnv }} deps
  */
-export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}, log = console.log, env = process.env }) {
+export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}, onCheck = () => {}, log = console.log, env = process.env }) {
 	const cfg = hostConfig(dataDir, env);
 	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
 	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
@@ -217,6 +217,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	/** @type {NodeJS.Timeout|undefined} */
 	let timer;
 	let saveCount = 0;
+	/** When the connection was lost. @type {number|null} */
+	let downSince = null;
 
 	/** @param {string} key @param {boolean} on @param {() => any} make @param {() => any} [fixed] */
 	function edge(key, on, make, fixed) {
@@ -266,6 +268,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			st.ok = true;
 			st.error = null;
 			st.failures = 0;
+			downSince = null;
 			const r = hostReport(s, st);
 			const now = Date.now();
 			// An agent without machineKey (older, or one incomplete reading) is still the same machine
@@ -309,10 +312,18 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		} catch (e) {
 			st.ok = false;
 			st.failures++;
+			downSince ??= Date.now();
 			st.error = /** @type {Error} */ (e).message;
 			if (st.failures === 1) log('host: ' + st.error);
 		}
 		st.checkedAt = new Date().toISOString();
+		const restarts = st.ok ? st.status?.service?.restarts : null;
+		const watchdog = restarts != null && prevRestarts != null && restarts > prevRestarts;
+		try {
+			onCheck({ ok: st.ok, downSince: st.failures >= 3 ? downSince : null, status: st.status, report: st.ok ? hostReport(st.status, st) : null, watchdog });
+		} catch (e) {
+			log('incidents: ' + /** @type {Error} */ (e).message);
+		}
 		const ev = events();
 		setSetting(db, 'host_alerted', alerted);
 		if (ev.length) notify(ev);

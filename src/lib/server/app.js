@@ -14,6 +14,7 @@ import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
+import { track } from './incidents.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -34,7 +35,7 @@ function init() {
 	notifier.start();
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
-	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev) });
+	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev), onCheck: (m) => track(db, m) });
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') host.start();
 	// One "is the server up?" sample a minute for the public status page.
@@ -46,7 +47,7 @@ function init() {
 				noteState(db, up);
 			}
 		}, 60e3).unref?.();
-	const updater = createUpdater();
+	const updater = createUpdater({ dataDir });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
 	// First run: no account yet. A one-time code printed in the console protects the

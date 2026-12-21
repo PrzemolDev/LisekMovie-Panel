@@ -4,12 +4,9 @@ import { deviceHistory } from '#lib/server/devices.js';
 import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
-import { cleanupInfo, diskForecast, explainAgent, folderKind, hostReport } from '#lib/server/host.js';
+import { cleanItems, knownItems, needsCode, scan, scans } from '#lib/server/cleanup.js';
+import { cleanupInfo, diskForecast, folderKind, hostReport } from '#lib/server/host.js';
 import { checkReauth } from '#lib/server/reauth.js';
-
-/** Last scan, kept between page loads (a scan of 200 GB takes a while). */
-const G = /** @type {any} */ (globalThis);
-const scans = (G.__lmpDiskScans ??= { usage: null, cleanup: null, at: null, running: false });
 
 /** Disjoint big folders: the deepest listed entries (no listed child), biggest first. @param {{size: number, path: string}[]} entries */
 function leaves(entries) {
@@ -37,19 +34,6 @@ export function load({ depends }) {
 	return { configured: true, ok: h.ok, history, status: h.ok ? {drives:h.status?.drives,disks:h.status?.disks} : null, error: h.error, disks, usage, cleanup, scannedAt: scans.at, scanning: scans.running, actionsEnabled, rootHelper: !!h.status?.rootHelper };
 }
 
-async function scan() {
-	const { host } = app();
-	scans.running = true;
-	try {
-		const [u, c] = await Promise.all([host.call('disk-usage', 600000), host.call('cleanup-scan', 300000)]);
-		if (u?.ok) scans.usage = u;
-		if (c?.ok) scans.cleanup = c;
-		scans.at = new Date().toISOString();
-	} finally {
-		scans.running = false;
-	}
-}
-
 export const actions = {
 	scan: async () => {
 		if (scans.running) return { scanned: true };
@@ -64,30 +48,18 @@ export const actions = {
 		const { host, db, actionsEnabled } = app();
 		if (!actionsEnabled) return fail(403, { err: 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).' });
 		const f = await request.formData();
-		const known = new Map((scans.cleanup?.items ?? []).map((/** @type {any} */ i) => [i.id, i]));
+		const known = knownItems();
 		const ids = f.getAll('id').map(String).filter((id) => known.has(id));
 		if (!ids.length) return fail(400, { err: 'Nic nie zaznaczono.' });
 		const who = locals.user?.name ?? '?';
-		const needsCode = ids.some((id) => known.get(id).root || !cleanupInfo(id).safe);
-		if (needsCode) {
+		if (needsCode(ids)) {
 			const bad = checkReauth(db, locals.user, f.get('totp'));
 			if (bad) {
 				audit(db, who, 'Sprzątanie dysku', ids.join(', '), 'odrzucone: zły kod 2FA');
 				return fail(403, { err: bad });
 			}
 		}
-		/** @type {{id: string, label: string, ok: boolean, msg: string}[]} */
-		const results = [];
-		for (const id of ids) {
-			try {
-				const r = await host.call(`clean ${id}`, 900000);
-				results.push({ id, label: cleanupInfo(id).label, ok: !!r?.ok, msg: r?.ok ? '' : explainAgent(r?.message) });
-				audit(db, who, 'Sprzątanie: ' + cleanupInfo(id).label, id, r?.ok ? `ok (było ${known.get(id).bytes} B)` : 'odmowa: ' + r?.message);
-			} catch (e) {
-				results.push({ id, label: cleanupInfo(id).label, ok: false, msg: /** @type {Error} */ (e).message });
-				audit(db, who, 'Sprzątanie: ' + cleanupInfo(id).label, id, 'błąd: ' + /** @type {Error} */ (e).message);
-			}
-		}
+		const results = await cleanItems(who, ids);
 		await host.check().catch(() => {});
 		await scan().catch(() => {});
 		return { results };

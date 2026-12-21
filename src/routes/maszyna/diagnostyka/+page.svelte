@@ -8,6 +8,8 @@
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Repair from '#lib/components/Repair.svelte';
+	import Incidents from '#lib/components/Incidents.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { later } from '#lib/later.svelte.js';
 	import { roleBlock } from '#lib/roles.js';
@@ -43,7 +45,7 @@
 	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else}
 	<section class="section">
-		<header><h1>{tr("Diagnostyka")}</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS." /></header>
+		<header><h1>{tr("Diagnostyka")}</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS. Gdy panel umie coś naprawić, przy problemie jest przycisk. Najpierw pokaże, co zrobi, i zapyta o zgodę." /></header>
 	{#if modern() && data.configured}
 		<MachineFacts items={[
 			['bad','Do naprawy',list.length ? bad : null],['warn','Do sprawdzenia',list.length ? warn : null],
@@ -68,6 +70,9 @@
 		{#if !R.ready && !form?.result}
 			<p class="mute loading"><Icon name="spinner" size={16} class="spin" />{tr("Sprawdzam maszynę (do 15 sekund)…")}</p>
 		{:else}
+			{#if form?.repair}
+				<div class="done" role="status"><Verdict v={form.repair} /></div>
+			{/if}
 			<Verdict hero v={summary} />
 			{#if at}<p class="small mute">{tr("Sprawdzono o")} {tr(at)}.</p>{/if}
 			 {#if modern() && list.length}
@@ -78,17 +83,19 @@
 				{#each list.filter(c => !modern() || !problemsOnly || c.level === 'bad' || c.level === 'warn') as c (c.id)}
 					<li class="row lvl-{c.level}">
 						<span class="ic"><Icon name={c.level === 'info' ? 'info' : c.level} size={18} /></span>
-						<div>
+						<div class="what">
 							<span class="area small">{tr(c.area)}</span>
 							<strong>{tr(c.title)}</strong>
 							{#if c.text}<p class="small">{tr(c.text)}</p>{/if}
 							{#if c.next}<p class="small next">{tr(c.next)}{#if c.href}{tr(' ')}<a href={c.href}>{tr("Przejdź")}</a>{/if}</p>{/if}
 						</div>
+						{#if c.fix && data.fixes[c.fix]}<Repair fix={c.fix} info={data.fixes[c.fix]} primary={c.level === 'bad'} disabled={busy} />{/if}
 					</li>
 				{/each}
 			</ul>
 		{/if}
 	</section>
+	<Incidents d={data.incidents} />
 {/if}
 
 <style>
@@ -97,7 +104,9 @@
 	.why { display: inline-flex; gap: 6px; align-items: center; font-size: var(--t-xs, 12px); color: var(--ink-3); max-width: 300px; }
 	.loading { display: flex; gap: 8px; align-items: center; margin: 14px 0; }
 	.list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
-	.row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+	.done { margin-bottom: 12px; }
+	.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+	.what { flex: 1 1 260px; min-width: 0; }
 	.row strong { display: block; }
 	.row p { margin: 4px 0 0; }
 	.ic { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--cs); color: var(--ci); }

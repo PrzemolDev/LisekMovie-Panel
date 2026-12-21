@@ -61,10 +61,11 @@ jobs:
       - run: npm run build
       - run: npm run test:visual
       - run: npm run test:passkey
+      - run: npm run test:repair
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: panel-screenshots
-          path: test-results/visual/
+          path: test-results/
           retention-days: 14

@@ -10,6 +10,7 @@
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Watching from '#lib/components/Watching.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Spark from '#lib/components/Spark.svelte';
 	import LiveLog from '#lib/components/LiveLog.svelte';
@@ -199,7 +200,7 @@
 				<div class="card stream">
 					<h3><Icon name="film"/>{tr('Odtwarzanie')}</h3>
 					<p>{tr('Połączenia z serwerem')} · <strong>{s.system?.clients ?? '—'}</strong></p>
-					<p class="mute">{tr('Liczba połączeń nie określa liczby widzów.')}</p>
+					<Watching />
 					{#if data.today}
 						<strong>{tr('Dziś')}</strong>
 						<p>{data.today.plays} {tr('odtworzeń')} · {data.today.active_users} {tr('osób')}</p>

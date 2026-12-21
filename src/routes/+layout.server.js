@@ -18,6 +18,8 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 		const r = hostReport(h.status, h);
 		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
 	}
+	const last = app().updater.get().last;
+	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia#aktualizacja', where: '/ustawienia' });
 	for (const x of list) {
 		x.key = alertKey(x);
 		x.read = read.has(x.key);
@@ -53,6 +55,6 @@ export function load({ locals }) {
 		status: { ready: s.ready, updatedAt: s.updatedAt, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
 		alerts: al,
 		search: (s.repos ?? []).map((/** @type {any} */ r) => ({ label: r.label, hint: r.full_name, href: `/app/${r.full_name}`, icon: r.icon ?? 'box' })),
-		panelUpdate: u.behind > 0 ? u.behind : 0
+		panelUpdate: u.behind > 0 && !u.held ? u.behind : 0
 	};
 }

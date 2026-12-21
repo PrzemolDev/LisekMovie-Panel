@@ -1,11 +1,11 @@
 // "Sprawdź wszystko": one list of checks in plain words, and the diagnostic report with secrets removed.
 import { isBoot } from './devices.js';
 import tls from 'node:tls';
-import { LIMITS } from './host.js';
+import { LIMITS, diagnoseUpdate, unitInfo } from './host.js';
 import { app } from './app.js';
 import { machineRead } from './machine.js';
 
-/** @typedef {{ id: string, area: string, level: 'ok'|'warn'|'bad'|'info', title: string, text?: string, next?: string, href?: string }} Check */
+/** @typedef {{ id: string, area: string, level: 'ok'|'warn'|'bad'|'info', title: string, text?: string, next?: string, href?: string, fix?: string }} Check */
 
 /**
  * Days until the HTTPS certificate of a URL expires, or null when the URL is not https.
@@ -36,12 +36,17 @@ export function certInfo(url) {
 	});
 }
 
+/** Repairs for the causes diagnoseUpdate() knows; the rest needs a person. */
+const UPDATE_FIX = /** @type {Record<string, string>} */ ({ cleanup: 'disk', 'git-stash': 'update-stash', lowmem: 'update-lowmem', retry: 'update' });
+/** The cleanup removes files of the system and of home folders, so it helps only the disks that hold them. @param {string} mount */
+const cleans = (mount) => (/^\/($|home|var)/.test(mount) ? 'disk' : undefined);
+
 /**
  * Turn the machine's answers into checks, worst first.
- * @param {{ status: any, diag: any, units?: any, server?: any, cert?: any }} o
+ * @param {{ status: any, diag: any, units?: any, server?: any, cert?: any, update?: { title: string, text: string, fix: string|null }|null }} o update: why the last server update failed
  * @returns {Check[]}
  */
-export function checks({ status, diag, units, server, cert }) {
+export function checks({ status, diag, units, server, cert, update = null }) {
 	/** @type {Check[]} */
 	const out = [];
 	const add = (/** @type {Check} */ c) => out.push(c);
@@ -50,23 +55,24 @@ export function checks({ status, diag, units, server, cert }) {
 
 	// Server
 	if (s.service) {
-		if (!s.service.running) add({ id: 'service', area: 'Serwer', level: 'bad', title: 'Serwer LisekMovie nie działa', text: `Usługa ${s.service.name} jest wyłączona.`, next: 'Uruchom go w Maszyna → Przegląd albo zobacz przyczynę w Usługi.', href: '/maszyna' });
+		if (!s.service.running) add({ id: 'service', area: 'Serwer', level: 'bad', title: 'Serwer LisekMovie nie działa', text: `Usługa ${s.service.name} jest wyłączona.`, next: s.update?.state === 'running' ? 'Trwa aktualizacja serwera. Poczekaj, aż się skończy.' : 'Kliknij „Uruchom serwer”. Przyczynę zobaczysz w Maszyna → Usługi.', href: '/maszyna/uslugi', fix: s.update?.state === 'running' ? undefined : 'server-start' });
 		else add({ id: 'service', area: 'Serwer', level: 'ok', title: 'Usługa serwera działa' });
 	}
 	if (d) {
 		if (d.http >= 200 && d.http < 300) add({ id: 'http', area: 'Serwer', level: d.httpTime > 2 ? 'warn' : 'ok', title: d.httpTime > 2 ? 'Serwer odpowiada wolno' : 'Serwer odpowiada', text: d.httpTime != null ? `Odpowiedź po ${Math.round(d.httpTime * 1000)} ms (na samej maszynie).` : undefined });
-		else add({ id: 'http', area: 'Serwer', level: 'bad', title: 'Serwer nie odpowiada', text: d.http ? `Na pytanie o stan odpowiedział kodem ${d.http}.` : `Na porcie ${s.system?.port ?? 8096} nikt nie odpowiada.`, next: 'Zobacz log serwera w Maszyna → Przegląd.', href: '/maszyna' });
+		else if (s.service?.running && s.service.seconds != null && s.service.seconds < 45) add({ id: 'http', area: 'Serwer', level: 'warn', title: 'Serwer dopiero się uruchamia', text: 'Włączył się przed chwilą i jeszcze nie odpowiada.', next: 'Poczekaj minutę i sprawdź jeszcze raz.' });
+		else if (s.service?.running !== false) add({ id: 'http', area: 'Serwer', level: 'bad', title: 'Serwer nie odpowiada', text: d.http ? `Na pytanie o stan odpowiedział kodem ${d.http}.` : `Na porcie ${s.system?.port ?? 8096} nikt nie odpowiada.`, next: d.db ? 'Najpierw napraw bazę danych: bez niej serwer nie ruszy.' : 'Zacznij od ponownego uruchomienia serwera. Jego dziennik jest w Maszyna → Przegląd.', href: '/maszyna', fix: d.db || s.update?.state === 'running' ? undefined : 'server-restart' });
 		if (d.db === 0) add({ id: 'db', area: 'Baza danych', level: 'ok', title: 'Baza danych przyjmuje połączenia' });
-		else if (d.db != null) add({ id: 'db', area: 'Baza danych', level: 'bad', title: 'Baza danych nie odpowiada', text: d.db === 2 ? 'PostgreSQL nie przyjmuje połączeń.' : 'PostgreSQL odrzuca połączenia (np. dopiero startuje).', next: 'Zobacz Maszyna → Usługi (postgresql).', href: '/maszyna/uslugi' });
+		else if (d.db != null) add({ id: 'db', area: 'Baza danych', level: 'bad', title: 'Baza danych nie odpowiada', text: d.db === 2 ? 'PostgreSQL nie przyjmuje połączeń.' : 'PostgreSQL odrzuca połączenia (np. dopiero startuje).', next: 'Zacznij od ponownego uruchomienia bazy. Dane zostają nietknięte.', href: '/maszyna/uslugi', fix: 'db-restart' });
 	}
 
 	// Disk and memory
 	for (const k of s.disks ?? []) {
 		const total = k.used + k.avail;
 		const pct = total ? Math.round((k.used / total) * 100) : 0;
-		if (isBoot(k.mount)) add(pct >= LIMITS.disk ? { id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Partycja startowa ${k.mount} prawie pełna (${pct}%)`, text: 'Mogą się nie udać aktualizacje jądra systemu.' } : { id: 'disk' + k.mount, area: 'Dysk', level: 'ok', title: `Partycja startowa ${k.mount}: zajęte ${pct}%` });
-		else if (pct >= LIMITS.diskBad) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'bad', title: `Dysk ${k.mount} prawie pełny (${pct}%)`, next: 'Zwolnij miejsce w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk' });
-		else if (pct >= LIMITS.disk) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Dysk ${k.mount} zajęty w ${pct}%`, next: 'Warto posprzątać w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk' });
+		if (isBoot(k.mount)) add(pct >= LIMITS.disk ? { id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Partycja startowa ${k.mount} prawie pełna (${pct}%)`, text: 'Mogą się nie udać aktualizacje jądra systemu.', next: 'Zwykle wystarczy usunąć stare jądra.', fix: 'boot' } : { id: 'disk' + k.mount, area: 'Dysk', level: 'ok', title: `Partycja startowa ${k.mount}: zajęte ${pct}%` });
+		else if (pct >= LIMITS.diskBad) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'bad', title: `Dysk ${k.mount} prawie pełny (${pct}%)`, next: 'Panel pokaże, co można bezpiecznie usunąć. Więcej w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk', fix: cleans(k.mount) });
+		else if (pct >= LIMITS.disk) add({ id: 'disk' + k.mount, area: 'Dysk', level: 'warn', title: `Dysk ${k.mount} zajęty w ${pct}%`, next: 'Panel pokaże, co można bezpiecznie usunąć. Więcej w Maszyna → Dysk i sprzątanie.', href: '/maszyna/dysk', fix: cleans(k.mount) });
 		else add({ id: 'disk' + k.mount, area: 'Dysk', level: 'ok', title: `Dysk ${k.mount}: zajęte ${pct}%` });
 	}
 	if (s.mem?.total) {
@@ -75,8 +81,13 @@ export function checks({ status, diag, units, server, cert }) {
 	}
 
 	// Services
-	const failed = units?.failed?.length ?? s.system?.failedUnits ?? 0;
-	add(failed ? { id: 'units', area: 'Usługi', level: 'warn', title: `Usługi z błędem: ${failed}`, next: 'Zobacz Maszyna → Usługi.', href: '/maszyna/uslugi' } : { id: 'units', area: 'Usługi', level: 'ok', title: 'Wszystkie usługi systemowe działają' });
+	// The server's own failure is already on the list, with its own repair.
+	const others = units?.failed?.filter((/** @type {any} */ u) => u.unit !== s.service?.name);
+	const failed = others?.length ?? s.system?.failedUnits ?? 0;
+	add(failed ? { id: 'units', area: 'Usługi', level: 'warn', title: `Usługi z błędem: ${failed}`, text: others?.map((/** @type {any} */ u) => unitInfo(u.unit) ?? u.unit).join(', '), next: 'Zacznij od ponownego uruchomienia. Niepotrzebną usługę wyłączysz w Maszyna → Usługi.', href: '/maszyna/uslugi', fix: 'units' } : { id: 'units', area: 'Usługi', level: 'ok', title: 'Wszystkie usługi systemowe działają' });
+
+	// The last server update
+	if (update && s.update?.state === 'done' && s.update.exit !== 0) add({ id: 'update', area: 'Aktualizacja', level: 'warn', title: `Ostatnia aktualizacja serwera się nie udała: ${update.title}`, text: update.text, next: s.service?.running ? 'Serwer działa dalej na poprzedniej wersji.' : undefined, href: '/maszyna#aktualizacja', fix: UPDATE_FIX[update.fix ?? ''] });
 
 	// Network
 	if (d) {
@@ -119,10 +130,12 @@ export async function runChecks() {
 	]);
 	await host.check().catch(() => {});
 	const h = host.get();
+	const u = h.status?.update;
+	const update = h.ok && u?.state === 'done' && u.exit !== 0 ? diagnoseUpdate(await host.text('update-log').catch(() => '')) : null;
 	return {
 		at: new Date().toISOString(),
 		error: h.ok ? (diag.error ?? null) : (h.error ?? 'Brak połączenia z maszyną.'),
-		list: checks({ status: h.status, diag, units: units.error ? null : units, server: lisek?.get?.() ?? null, cert })
+		list: checks({ status: h.status, diag, units: units.error ? null : units, server: lisek?.get?.() ?? null, cert, update })
 	};
 }
 
