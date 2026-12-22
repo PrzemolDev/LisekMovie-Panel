@@ -68,7 +68,7 @@
 	header { display: flex; align-items: baseline; gap: 12px; }
 	h3 { flex: 1; font-size: var(--t-md); font-weight: 600; }
 	.read { font-size: var(--t-sm); white-space: nowrap; }
-	.plot { position: relative; flex: 1; min-height: 170px; cursor: crosshair; touch-action: pan-y; }
+	.plot { position: relative; flex: 1; min-height: 170px; max-height: 340px; cursor: crosshair; touch-action: pan-y; }
 	svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
 	.g { stroke: var(--line); vector-effect: non-scaling-stroke; }
 	.s { fill: none; stroke: var(--p); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
