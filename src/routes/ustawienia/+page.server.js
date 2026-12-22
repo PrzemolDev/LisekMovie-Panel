@@ -68,7 +68,10 @@ const str = (f, k) => String(f.get(k) ?? '').trim();
 export const actions = {
 	invite: async ({ request, locals, url }) => {
 		const { db } = app();
-		const role = roleOf(str(await request.formData(), 'role'));
+		const f = await request.formData();
+		const role = roleOf(str(f, 'role'));
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { inviteError: bad });
 		const code = inviteCode();
 		db.prepare('INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(hashInvite(code), role, locals.user?.name ?? '?', Date.now(), Date.now() + INVITE_HOURS * 3600e3);
 		audit(db, locals.user?.name ?? '?', 'Zaproszenie do panelu', ROLES[role].label, 'ok');

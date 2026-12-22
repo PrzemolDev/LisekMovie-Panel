@@ -5,7 +5,7 @@ import { error, json } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { explainAgent, pathArg } from '#lib/server/host.js';
-import { cleanName, cleanPath } from '#lib/server/files.js';
+import { backupBlock, cleanName, cleanPath } from '#lib/server/files.js';
 import { forgetReads } from '#lib/server/machine.js';
 
 const CHUNK = 32 * 1024 * 1024;
@@ -26,6 +26,8 @@ export async function POST({ url, request, locals }) {
 	const { host, db, actionsEnabled } = app();
 	if (!actionsEnabled) error(403, 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).');
 	const dir = cleanPath(url.searchParams.get('dir'));
+	const no = dir && (await backupBlock(locals.user, [dir]));
+	if (no) error(403, no);
 	if (dir && url.searchParams.has('mkdir')) {
 		const parts = String(url.searchParams.get('mkdir')).split('/').map(cleanName);
 		if (!parts.length || parts.length > 8 || parts.includes(null)) error(400, 'Zła nazwa folderu.');

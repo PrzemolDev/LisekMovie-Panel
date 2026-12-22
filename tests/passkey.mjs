@@ -83,7 +83,10 @@ try {
 	// 3. Invite as a link + QR code.
 	await p.goto(base + '/ustawienia?zakladka=osoby');
 	await p.selectOption('#inv-role', 'viewer');
-	await p.click('button:has-text("Utwórz zaproszenie")');
+	// Making an invite asks for a second check: refused without it, made after the passkey.
+	const plain = await p.request.post(base + '/ustawienia?/invite', { form: { role: 'admin' }, headers: { Origin: base, accept: 'text/html' } });
+	assert.equal(plain.status(), 403, 'no invite without a second check');
+	await p.click('.invite button:has-text("Potwierdź kluczem dostępu")');
 	await p.waitForSelector('.invl .qr svg');
 	const link = (await p.textContent('.lnk'))?.trim() ?? '';
 	assert.match(link, /\/setup\?zaproszenie=[A-Z0-9-]{14}$/, 'invite link carries the code');

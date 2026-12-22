@@ -33,13 +33,19 @@ export async function load({ cookies, url }) {
 }
 
 export const actions = {
-	start: async ({ request, cookies, url }) => {
+	start: async ({ request, cookies, url, getClientAddress }) => {
 		const a = app();
 		const f = await request.formData();
 		const code = String(f.get('code') ?? ''), name = String(f.get('name') ?? '').trim();
 		const pw = String(f.get('password') ?? ''), pw2 = String(f.get('password2') ?? '');
+		const keys = ['ip:' + getClientAddress()];
+		const wait = a.limiter.blocked(keys);
+		if (wait) return fail(429, { name, code, error: `Za dużo nieudanych prób. Spróbuj ponownie za ${wait} min.` });
 		const chk = checkNewAccount(a, code, name);
-		if ('error' in chk) return fail(400, { name, code, error: chk.error });
+		if ('error' in chk) {
+			a.limiter.fail(keys);
+			return fail(400, { name, code, error: chk.error });
+		}
 		const invite = chk.invite;
 		const problem = passwordProblem(pw, name);
 		if (problem) return fail(400, { name, code, error: problem });

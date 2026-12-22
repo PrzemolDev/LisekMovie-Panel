@@ -29,6 +29,8 @@
 	let copied = $state(false);
 	onMount(() => (pk = passkeySupport()));
 	let pkAsking = $state(false);
+	let inviteTotp = $state('');
+	let inviteAsking = $state(false);
 	// Adding a passkey is confirmed with a 2FA code or with a passkey the account already has.
 	/** @param {string} code */
 	async function addPasskey(code) {
@@ -440,10 +442,12 @@
 						</tbody>
 					</table>
 				</div>
-				<form method="POST" action="?/invite{at}" use:enhance={() => async ({ update }) => update({ reset: false })} class="invite">
+				<form method="POST" action="?/invite{at}" use:enhance={() => async ({ update }) => { await update({ reset: false }); inviteTotp = ''; }} class="invite">
 					<label for="inv-role">{tr("Zaproś osobę z rolą")}</label>
 					<select id="inv-role" name="role">{#each data.roles as r}<option value={r.k} selected={r.k === 'viewer'}>{tr(r.label)}</option>{/each}</select>
-					<button class="primary"><Icon name="plus" size={16} />{tr("Utwórz zaproszenie")}</button>
+					<SecondCheck bind:code={inviteTotp} bind:busy={inviteAsking} />
+					<button class="primary" disabled={inviteAsking}><Icon name="plus" size={16} />{tr("Utwórz zaproszenie")}</button>
+					{#if form?.inviteError}<p class="err" role="alert">{tr(form.inviteError)}</p>{/if}
 				</form>
 				{#if form?.inviteCode}
 					<div class="card code">
@@ -497,6 +501,7 @@
 	.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 	.invite { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; }
 	.invite label { margin: 0; flex-basis: 100%; }
+	.invite :global(.second), .invite .err { flex-basis: 100%; margin: 0; }
 	.invite select { width: auto; min-width: 180px; }
 	.code { margin-top: 12px; border-color: var(--gold); }
 	.invl { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin: 10px 0; }

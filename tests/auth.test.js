@@ -54,3 +54,14 @@ test('login limiter blocks after 5 failures', () => {
 	l.reset(['ip:1']);
 	assert.equal(l.blocked(['ip:1']), 0);
 });
+
+test('second check: after 5 wrong codes even the right one has to wait', async () => {
+	const { checkReauth } = await import('../src/lib/server/reauth.js');
+	const db = openDb(':memory:');
+	const secret = auth.newTotpSecret();
+	db.prepare("INSERT INTO users (id, name, pw_hash, totp_secret, created_at) VALUES (77,'limit','h',?,0)").run(secret);
+	const me = { id: 77, name: 'limit' };
+	const code = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate();
+	for (let i = 0; i < 5; i++) assert.match(checkReauth(db, me, 'abcdef') ?? '', /Zły albo już użyty/);
+	assert.match(checkReauth(db, me, code) ?? '', /Za dużo złych kodów/);
+});
