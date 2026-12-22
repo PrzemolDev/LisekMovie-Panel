@@ -301,7 +301,7 @@ try {
 	step('phone');
 
 	// ---- the classic look: a file added during an upload no longer waits for ever ----
-	await p.getByRole('button', { name: 'Wróć do klasycznego widoku' }).click();
+	await p.request.post(`${base}/api/mode`, { data: { look: 'classic' } });
 	await p.goto(`${base}/maszyna/pliki?p=${encodeURIComponent(uploads)}`);
 	const old = p.locator('article input[type=file]');
 	await p.locator('table').first().waitFor();

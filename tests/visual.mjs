@@ -151,15 +151,17 @@ try {
 			} else problems.push('bell: expected alerts from the mock data');
 		}
 		if (theme === 'dark') {
-			// Look switch: the button changes the page at once, the choice survives a reload, and it goes back.
+			// Look switch: the choice in Settings changes every page at once, survives a reload, and it goes back.
 			await page.request.post(base + '/api/mode', { data: { look: 'modern' } });
+			await page.goto(base + '/ustawienia');
+			await page.click('button.choice:has-text("Klasyczny widok")');
+			await page.waitForSelector('.lk', { state: 'detached', timeout: 5000 }).catch(() => problems.push('look: the choice did not bring the classic look'));
 			await page.goto(base + '/ci');
-			await page.click('button:has-text("Wróć do klasycznego widoku")');
-			await page.waitForSelector('.lk', { state: 'detached', timeout: 5000 }).catch(() => problems.push('look: the button did not bring the classic look'));
-			await page.reload();
-			if (await page.locator('.lk').count()) problems.push('look: the classic look did not survive a reload');
-			await page.click('button:has-text("Włącz nowy widok")');
-			await page.waitForSelector('.lk', { timeout: 5000 }).catch(() => problems.push('look: the button did not bring the new look back'));
+			if (await page.locator('.lk').count()) problems.push('look: the classic look did not stay on another page');
+			await page.goto(base + '/ustawienia');
+			await page.click('button.choice:has-text("Nowy widok")');
+			await page.waitForSelector('.lk', { timeout: 5000 }).catch(() => problems.push('look: the choice did not bring the new look back'));
+			await page.goto(base + '/ci'); // the next address must be a new page, not only another #
 			// Old links with a # open the right settings tab; Help search narrows the topics.
 			await page.goto(base + '/ustawienia#konto');
 			await page.waitForURL(/zakladka=konto/, { timeout: 5000 }).catch(() => problems.push('look: /ustawienia#konto did not open the Konto tab'));
