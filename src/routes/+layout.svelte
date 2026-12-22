@@ -22,23 +22,31 @@
 		document.documentElement.lang = data.lang;
 	});
 
-	/** Main sections: [href, label, icon, short label for the phone bar]. */
-	const NAV = [
-		['/', 'Przegląd', 'dashboard', 'Przegląd'],
-		['/ci', 'Testy (CI)', 'ci', 'Testy'],
-		['/wydania', 'Wersje i wydania', 'tag', 'Wydania'],
-		['/aktywnosc', 'Aktywność', 'activity', 'Aktywność'],
-		['/zgodnosc', 'Serwer', 'server', 'Serwer'],
-		['/maszyna', 'Maszyna', 'cpu', 'Maszyna'],
-		['/zdrowie', 'Zdrowie', 'health', 'Zdrowie'],
-		['/pomoc', 'Pomoc', 'help', 'Pomoc'],
-		['/ustawienia', 'Ustawienia', 'settings', 'Ustawienia']
-	];
+	/** Main sections in groups: heading, then [href, label, icon, short label for the phone bar]. */
+	const GROUPS = /** @type {[string, string[][]][]} */ ([
+		['Aplikacje', [
+			['/', 'Przegląd', 'dashboard', 'Przegląd'],
+			['/ci', 'Testy (CI)', 'ci', 'Testy'],
+			['/wydania', 'Wersje i wydania', 'tag', 'Wydania'],
+			['/aktywnosc', 'Aktywność', 'activity', 'Aktywność'],
+			['/zdrowie', 'Zdrowie', 'health', 'Zdrowie']
+		]],
+		['Serwer', [
+			['/zgodnosc', 'Serwer', 'server', 'Serwer'],
+			['/maszyna', 'Maszyna', 'cpu', 'Maszyna']
+		]],
+		['', [
+			['/pomoc', 'Pomoc', 'help', 'Pomoc'],
+			['/ustawienia', 'Ustawienia', 'settings', 'Ustawienia']
+		]]
+	]);
+	const NAV = GROUPS.flatMap(([, list]) => list);
 	const PHONE = ['/', '/ci', '/maszyna', '/zgodnosc'];
 	const PHONE_NAV = PHONE.map((h) => /** @type {string[]} */ (NAV.find(([x]) => x === h)));
 	const EXTRA = [
 		['/maszyna/uslugi', 'Maszyna: usługi systemowe', 'cpu'],
 		['/maszyna/dysk', 'Maszyna: dysk i sprzątanie', 'disk'],
+		['/ustawienia?zakladka=wyglad#wyglad', 'Ustawienia: wygląd, nowy albo klasyczny widok', 'eye'],
 		['/ustawienia?zakladka=powiadomienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
 		['/ustawienia?zakladka=aktualizacja#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
 		['/ustawienia?zakladka=konto#konto', 'Ustawienia: konto i hasło', 'user'],
@@ -58,8 +66,6 @@
 	const modern = $derived(data.look !== 'classic');
 	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href) || (modern && href === '/ustawienia' && page.url.pathname === '/dziennik'));
 	const current = $derived(NAV.find(([h]) => active(h)));
-	// Pages that come in two looks. The machine pages have their own switch.
-	const twoLooks = $derived(page.url.pathname === '/dziennik' || (!!current && !active('/maszyna')));
 	const title = $derived(
 		page.url.pathname.startsWith('/app/') ? 'Aplikacja' : page.url.pathname.startsWith('/run/') ? 'Uruchomienie testów' : (current?.[1] ?? 'LisekMovie Panel')
 	);
@@ -171,11 +177,16 @@
 		<aside class="side" aria-label={tr("Pasek boczny")}>
 			<a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34" /><span>{tr("LisekMovie")} <b>{tr("Panel")}</b></span></a>
 			<nav aria-label={tr("Główne")}>
-				{#each NAV as [href, label, icon]}
-					<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
-						<Icon name={icon} size={18} /><span class="l">{tr(label)}</span>
-						{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'} aria-label={tr(`${badge(href)} do sprawdzenia`)}>{tr(badge(href))}</span>{/if}
-					</a>
+				{#each GROUPS as [name, list]}
+					<div class="grp" class:end={!name} role="group" aria-label={name ? tr(name) : undefined}>
+						{#if name}<p class="lbl" aria-hidden="true">{tr(name)}</p>{/if}
+						{#each list as [href, label, icon]}
+							<a {href} class:on={active(href)} aria-current={active(href) ? 'page' : undefined}>
+								<Icon name={icon} size={18} /><span class="l">{tr(label)}</span>
+								{#if badge(href)}<span class="badge" class:warn={data.alerts.worst[href] !== 'bad'} aria-label={tr(`${badge(href)} do sprawdzenia`)}>{tr(badge(href))}</span>{/if}
+							</a>
+						{/each}
+					</div>
 				{/each}
 			</nav>
 			<div class="foot">
@@ -237,9 +248,6 @@
 				</div>
 			{/if}
 			<main id="tresc" data-mode={data.mode}>
-				{#if twoLooks}
-					<div class="looks"><button onclick={() => setPref({ look: modern ? 'classic' : 'modern' })}><Icon name={modern ? 'compact' : 'dashboard'} size={16} />{tr(modern ? 'Wróć do klasycznego widoku' : 'Włącz nowy widok')}</button></div>
-				{/if}
 				{@render children()}
 			</main>
 		</div>
@@ -290,12 +298,15 @@
 	.logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; text-decoration: none; color: var(--ink); font-weight: 700; font-size: 16px; }
 	.logo b, .logo :global(b) { color: var(--gold); }
 	.logo img { filter: drop-shadow(0 0 8px rgba(189, 162, 77, 0.3)); }
-	.side nav { display: flex; flex-direction: column; gap: 2px; }
+	.side nav { flex: 1 0 auto; display: flex; flex-direction: column; gap: 14px; }
+	.grp { display: flex; flex-direction: column; gap: 2px; }
+	.grp .lbl { margin: 0 12px 4px; }
+	.grp.end { margin-top: auto; }
 	.side nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--t-sm); transition: background 0.15s; }
 	.side nav a:hover { background: var(--surface); color: var(--ink); }
 	.side nav a.on { background: var(--gold-soft); color: var(--gold-ink); font-weight: 600; }
 	.l { flex: 1; }
-	.foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+	.foot { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
 	.side-lbl { margin: 0; display: flex; align-items: center; gap: 6px; }
 	.theme-row { display: flex; align-items: center; justify-content: space-between; }
 	.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; gap: 2px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
@@ -341,7 +352,6 @@
 	.strip a, .strip span { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; text-decoration: none; }
 	.strip .w { color: var(--warn-ink); }
 	main { padding: 24px 32px 64px; max-width: 1320px; width: 100%; }
-	.looks { display: flex; justify-content: flex-end; margin: -8px 0 12px; }
 	main.bare { max-width: none; padding: 0; }
 
 	.tabbar { display: none; }

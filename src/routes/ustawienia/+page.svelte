@@ -137,6 +137,14 @@
 					</div>
 				</div>
 				<div class="opt">
+					<span class="lbl">{tr("Układ stron")}</span>
+					<div class="choices" role="group" aria-label={tr("Układ stron")}>
+						{#each [['modern', 'Nowy widok', 'Najpierw odpowiedź, potem liczby i wykresy', 'dashboard'], ['classic', 'Klasyczny widok', 'Poprzedni wygląd wszystkich stron', 'compact']] as [id, label, text, icon]}
+							<button class="choice" class:on={data.look === id} aria-pressed={data.look === id} onclick={() => setPref({ look: id }, data)}><Icon name={icon} size={18} /><span><b>{tr(label)}</b><span class="xs">{tr(text)}</span></span></button>
+						{/each}
+					</div>
+				</div>
+				<div class="opt">
 					<span class="lbl">{tr("Gęstość")}</span>
 					{#if adv}
 						<div class="choices" role="group" aria-label={tr("Gęstość widoku")}>
