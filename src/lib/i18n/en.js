@@ -3438,4 +3438,5 @@ export const EN = {
 	"Coś poprawiłeś albo kolega dopiero teraz zainstalował serwer? Uruchom program jeszcze raz, niczego nie zepsuje. Pełne sprawdzenie:": "Did you fix something, or was the server installed only now? Run the program again, it breaks nothing. The full check:",
 	"Statystyki oglądania potrzebują klucza z nowego serwera: osoba prowadząca serwer robi go w panelu admina LisekMovie (zakładka API, uprawnienie stats). Program o niego zapyta, można go pominąć i podać później.": "Watch statistics need a key from the new server: the person who runs the server makes it in LisekMovie's admin panel (API tab, stats permission). The program asks for it; you can skip it and give it later.",
 	"Wpisz adres, login i hasło do maszyny. Program zainstaluje na niej to, czego panel potrzebuje, i uruchomi panel ponownie. Hasła panel nie widzi i nie zapisuje.": "Type the machine's address, login and password. The program installs on it what the panel needs and starts the panel again. The panel does not see or save the password.",
+	"Głośność": "Volume",
 };

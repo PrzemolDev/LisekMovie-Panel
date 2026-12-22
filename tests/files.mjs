@@ -138,6 +138,7 @@ try {
 	await p.evaluate(() => { /** @type {HTMLVideoElement} */ (document.querySelector('video')).currentTime = 25; });
 	await p.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 25.2 && !v.seeking; });
 	await p.waitForFunction(() => document.querySelector('video')?.textTracks[0]?.activeCues?.length === 1);
+	assert.equal(await p.evaluate(() => document.querySelector('video')?.volume), 0.5, 'a film starts at half volume');
 	await shot('3-film');
 	await view.getByRole('button', { name: 'Zamknij' }).click();
 	step('a film plays, seeks and shows subtitles');
@@ -155,10 +156,18 @@ try {
 	const webm = readFileSync(join(movies, 'wakacje nad morzem.webm'));
 	await row('Rudy.Ogon.2024.1080p.mkv').locator('.open').click();
 	await p.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 0.3);
+	const volume = () => p.evaluate(() => { const v = /** @type {HTMLVideoElement} */ (document.querySelector('video')); return v.muted ? 0 : v.volume; });
+	const loud = view.getByRole('slider', { name: 'Głośność' });
+	assert.deepEqual([await volume(), await loud.inputValue()], [0.5, '50']);
+	await view.getByRole('button', { name: 'Wycisz' }).click();
+	assert.deepEqual([await volume(), await loud.inputValue()], [0, '0']);
+	await loud.fill('30');
+	assert.equal(await volume(), 0.3, 'moving the slider turns the sound on');
 	const again = p.waitForRequest((r) => r.url().includes('/odtworz') && r.url().includes('t=32'));
-	await view.getByRole('slider').fill('32');
+	await view.getByRole('slider', { name: 'Przewiń film' }).fill('32');
 	await again;
 	await p.waitForFunction(() => /0:3[0-3]/.test(document.querySelector('.ctl')?.textContent ?? '') && (document.querySelector('video')?.currentTime ?? 0) > 0.3);
+	assert.equal(await volume(), 0.3, 'the volume stays after seeking');
 	await p.waitForTimeout(6500); // background refreshes must not close the film
 	assert.equal(await view.locator('video').count(), 1);
 	await shot('4-film-przerabiany');
