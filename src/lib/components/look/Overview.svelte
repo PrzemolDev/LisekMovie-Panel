@@ -46,11 +46,12 @@
 			{#if urgent[0] && action(urgent[0])}<a class="btn primary" href={action(urgent[0])[0]}>{tr(action(urgent[0])[1])}</a>{/if}
 		</Verdict>
 
-		{#if data.cards.length}
-			<Metrics bind:selected={() => shown?.id ?? '', (v) => (picked = v)} items={data.cards.map((/** @type {any} */ c) => ({ ...c, level: c.level ?? (c.tone === 'gold' ? undefined : c.tone), pick: !!c.chart }))} />
-		{/if}
 		<div class="lk-split even">
-			{#if shown}<Trend title={shown.label.replace(' (7 dni)', '')} points={shown.chart.points} fmt={UNIT[shown.chart.unit]} level={shown.tone} />{/if}
+			<!-- The numbers and a low chart together are as tall as the list; next to a longer list the numbers take two rows. -->
+			<div class="nums" class:two={todo.length > 2} style="--cols:{Math.ceil(data.cards.length / 2)}">
+				{#if data.cards.length}<Metrics bind:selected={() => shown?.id ?? '', (v) => (picked = v)} items={data.cards.map((/** @type {any} */ c) => ({ ...c, level: c.level ?? (c.tone === 'gold' ? undefined : c.tone), pick: !!c.chart }))} />{/if}
+				{#if shown}<Trend title={shown.label.replace(' (7 dni)', '')} points={shown.chart.points} fmt={UNIT[shown.chart.unit]} level={shown.tone} />{/if}
+			</div>
 			<section class="card lk-card todo" class:all={all || todo.length <= FEW}>
 				<div class="lk-t"><Icon name="list" /><h3>{tr('Do zrobienia')}</h3>{#if todo.length}<span class="mute small num">{todo.length}</span>{/if}</div>
 				<ul class="lk-list">
@@ -98,6 +99,15 @@
 <style>
 	/* Pairs of cards of the same width and height, filled to the bottom. */
 	@media (min-width: 1101px) { .even { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	.nums { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+	.nums > :global(.ms) { gap: 14px; }
+	.nums > :global(.trend) { flex: 1; }
+	.nums :global(.plot) { min-height: 110px; }
+	@media (min-width: 1101px) {
+		.nums.two > :global(.ms) { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+		.nums.two > :global(.ms > :last-child:nth-child(2n+3)) { grid-column: span 2; }
+	}
+	@media (max-width: 700px) { .nums > :global(.ms > :last-child:nth-child(2n+3)) { grid-column: span 2; } }
 	.todo .lk-list { flex: 1; }
 	.todo > button { margin-top: auto; }
 	/* Shortened, so that long texts do not make this card taller than the chart; the whole text after "show all". */
