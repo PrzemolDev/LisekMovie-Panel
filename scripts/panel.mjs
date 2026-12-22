@@ -5,10 +5,11 @@
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 // A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import { answers, createSafeUpdate } from './panel-update.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -29,6 +30,8 @@ if (!existsSync('.env')) {
 	say('Utworzono plik .env. Wpisz w nim swój token GitHuba (GITHUB_TOKEN=...), żeby panel miał większy limit zapytań.');
 }
 try { chmodSync('.env', 0o600); } catch {}
+/** Names set in the system, not in .env: these always win. */
+const fixed = new Set(Object.keys(process.env));
 process.loadEnvFile('.env');
 const safe = createSafeUpdate(root, process.env.DATA_DIR || 'data');
 
@@ -168,6 +171,8 @@ say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go 
 let child;
 /** Someone is closing the panel: a stop now is not a failed start. */
 let stopping = false;
+/** Stopped to be started again with changed settings. */
+let reloading = false;
 /** This version has worked since the panel was opened, so a sudden stop is a crash, not a wrong setting. */
 let worked = false;
 /** When it crashed lately. @type {number[]} */
@@ -210,6 +215,11 @@ function startServer() {
 	me.on('exit', async (code, signal) => {
 		alive = false;
 		if (stopping) return process.exit(code ?? 0);
+		if (reloading) {
+			reloading = false;
+			say('Zmieniły się ustawienia, uruchamiam panel ponownie…');
+			return startServer();
+		}
 		if (undoing || (code !== 75 && safe.read().pending)) {
 			if (undo()) return;
 		} else if (code === 75) {
@@ -235,6 +245,19 @@ function startServer() {
 	});
 }
 startServer();
+
+// `npm run connect` changes .env and leaves this file: start the server again with the new settings.
+const request = join(process.env.DATA_DIR || 'data', 'restart-request');
+rmSync(request, { force: true });
+setInterval(() => {
+	if (reloading || stopping || !existsSync(request) || child.exitCode !== null || child.signalCode !== null) return;
+	rmSync(request, { force: true });
+	try {
+		for (const [k, v] of Object.entries(parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
+	} catch {}
+	reloading = true;
+	child.kill();
+}, 1000).unref();
 if (!process.env.PANEL_NO_BROWSER) setTimeout(openBrowser, 2500);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {
 	stopping = true;

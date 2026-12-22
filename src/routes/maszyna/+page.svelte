@@ -139,9 +139,8 @@
 			<h2>{tr("Maszyna nie jest jeszcze podłączona")}</h2>
 			<ol>
 				<li>{tr("Upewnij się, że na tym komputerze działa WireGuard (maszyna jest widoczna tylko przez niego).")}</li>
-				<li>{tr("W pliku")} <code>{tr(".env")}</code> {tr("panelu wpisz")} <code>{tr("LISEK_HOST_SSH=użytkownik@adres")}</code>{tr(", np.")} <code>{tr("LISEK_HOST_SSH=lisek@192.168.1.20")}</code>.</li>
-				<li>{tr("W folderze panelu uruchom")} <code>{tr("npm run host-setup")}</code>{tr(". Raz zapyta o hasło do maszyny (wpisujesz je tylko tam, panel go nie zapisuje).")}</li>
-				<li>{tr("Uruchom panel ponownie.")}</li>
+				<li>{tr("W folderze panelu kliknij dwa razy plik")} <b>podlacz-serwer</b> {tr("(na Linuksie wpisz: npm run connect).")}</li>
+				<li>{tr("Wpisz adres, login i hasło do maszyny. Program zainstaluje na niej to, czego panel potrzebuje, i uruchomi panel ponownie. Hasła panel nie widzi i nie zapisuje.")}</li>
 			</ol>
 			<p class="small mute">{tr("Szczegóły i jak to cofnąć:")} <code>{tr("docs/HOST-MONITOR.md")}</code>.</p>
 		</div>

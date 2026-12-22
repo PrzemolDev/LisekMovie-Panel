@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Connects the panel to the machine that runs the LisekMovie server (the "Maszyna" tab).
 //
+// Everything at once, with questions in plain words: `npm run connect` (connect.mjs). This script does single steps:
+//
 //   npm run host-setup                      install or update the agent, allow the panel's key
 //   npm run host-setup -- --new-machine     the server moved to another machine (or its system was installed again):
 //                                           asks for the new address, saves it in .env and installs the agent there
@@ -20,6 +22,7 @@ import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setEnvValue } from './env-file.mjs';
+import { agentInstall, ensureKey, have, payload, rootInstall, terminalInstall } from './host-install.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -94,13 +97,18 @@ function keyBlob(/** @type {string} */ file) {
 }
 if (!cfg.configured) fail(`LISEK_HOST_SSH w .env ma zły format: „${target}” (ma być użytkownik@adres).`);
 
-/** @param {string} msg */
+/** @param {string} msg @returns {never} */
 function fail(msg) {
 	console.error('\n✖ ' + msg);
 	process.exit(1);
 }
-function have(/** @type {string} */ cmd) {
-	return !spawnSync(cmd, ['-V'], { stdio: 'ignore' }).error;
+/** @template T @param {() => T} f @returns {T} */
+function orFail(f) {
+	try {
+		return f();
+	} catch (e) {
+		return fail(/** @type {Error} */ (e).message);
+	}
 }
 if (!have('ssh')) fail('Brak programu ssh. W Windows 10/11: Ustawienia → Aplikacje → Funkcje opcjonalne → dodaj „Klient OpenSSH”.');
 
@@ -145,77 +153,29 @@ echo "Terminal wyłączony na maszynie."
 		if (code === 0) for (const f of [termKey, termKey + '.pub']) rmSync(f, { force: true });
 		process.exit(code);
 	}
-	if (!existsSync(termKey)) {
-		if (!have('ssh-keygen')) fail('Brak programu ssh-keygen (Klient OpenSSH).');
-		const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'lisekmovie-panel-terminal', '-f', termKey], { stdio: 'inherit' });
-		if (r.status !== 0) fail('Nie udało się utworzyć klucza terminala.');
-	}
-	if (process.platform === 'win32') spawnSync('icacls', [termKey, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], { stdio: 'ignore' });
-	const tpub = readFileSync(termKey + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' lisekmovie-panel-terminal';
-	if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ lisekmovie-panel-terminal$/.test(tpub)) fail('Klucz publiczny terminala ma nieoczekiwany format.');
-	const tsh = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-terminal.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
+	const tpub = orFail(() => ensureKey(termKey, 'lisekmovie-panel-terminal'));
 	console.log('Włączam terminal w przeglądarce: osobny klucz, który może tylko otworzyć powłokę jako ten użytkownik (nie root), z limitem czasu.');
 	console.log('W panelu terminal działa dopiero po PANEL_TERMINAL=1 w .env, tylko dla administratora, po haśle i kodzie 2FA.\n');
-	const code = await sshInteractive([cfg.target, 'bash -s'], `set -e
-umask 077
-mkdir -p "$HOME/.lisek-panel" "$HOME/.ssh"
-echo '${tsh}' | base64 -d > "$HOME/.lisek-panel/terminal.sh.new"
-chmod 700 "$HOME/.lisek-panel/terminal.sh.new"
-mv "$HOME/.lisek-panel/terminal.sh.new" "$HOME/.lisek-panel/terminal.sh"
-f="$HOME/.ssh/authorized_keys"
-touch "$f"
-grep -v ' ${tpub.split(' ')[1]} ' "$f" > "$f.tmp" || true
-echo 'command="'"$HOME"'/.lisek-panel/terminal.sh",restrict,pty ${tpub}' >> "$f.tmp"
-cat "$f.tmp" > "$f" && rm -f "$f.tmp"
-chmod 600 "$f"
-echo "Terminal zainstalowany w $HOME/.lisek-panel/terminal.sh"
-`);
+	const code = await sshInteractive([cfg.target, 'bash -s'], terminalInstall(root, tpub));
 	if (code !== 0) fail('Instalacja terminala się nie udała (zobacz komunikat ssh wyżej).');
 	console.log('\n✔ Gotowe. Dopisz PANEL_TERMINAL=1 do pliku .env i uruchom panel ponownie. Wyłączenie: npm run host-setup -- --terminal-off');
 	process.exit(0);
 }
 
 // 1. The panel's own key, readable only by this user.
-if (!existsSync(cfg.key)) {
-	if (!have('ssh-keygen')) fail('Brak programu ssh-keygen (Klient OpenSSH).');
-	const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'lisekmovie-panel', '-f', cfg.key], { stdio: 'inherit' });
-	if (r.status !== 0) fail('Nie udało się utworzyć klucza.');
-	console.log(`Utworzono klucz panelu: ${cfg.key}`);
-}
-if (process.platform === 'win32') {
-	// Windows ssh refuses a key that other users may read ("UNPROTECTED PRIVATE KEY FILE").
-	const user = process.env.USERNAME || '';
-	spawnSync('icacls', [cfg.key, '/inheritance:r', '/grant:r', `${user}:F`], { stdio: 'ignore' });
-}
-const pub = readFileSync(cfg.key + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' lisekmovie-panel';
-if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ lisekmovie-panel$/.test(pub)) fail('Klucz publiczny ma nieoczekiwany format.');
+if (!existsSync(cfg.key)) console.log(`Tworzę klucz panelu: ${cfg.key}`);
+const pub = orFail(() => ensureKey(cfg.key, 'lisekmovie-panel'));
 
 if (args.includes('--root') || args.includes('--allow-restart')) {
 	const s = await sshRun(cfg, 'status').catch((e) => fail(e.message));
 	const svc = s.service?.manager === 'system' ? s.service.name : '';
-	if (svc && !/^[A-Za-z0-9@._-]+$/.test(svc)) fail('Nieoczekiwana nazwa usługi serwera.');
 	const user = cfg.target.split('@')[0];
-	const helper = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-panel-root.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
 	console.log('Instaluję pomocnika root: jeden skrypt z listą dozwolonych operacji (restart usług, aktualizacja serwera, sprzątanie dysku, logi systemowe).');
 	console.log('sudo pozwoli panelowi uruchamiać tylko ten skrypt. ssh zapyta o hasło do maszyny, a potem sudo o hasło użytkownika.\n');
-	const script = [
-		'set -e',
-		't="$HOME/.lisek-panel/root-helper.new"',
-		'[ -s "$t" ]',
-		'sudo install -o root -g root -m 755 -D "$t" /usr/local/libexec/lisek-panel-root; rm -f "$t"',
-		// The server checkout that ~/update.sh updates with sudo (first `cd /path` in it); the helper updates only that folder.
-		`src=$(sed -n 's/^[[:space:]]*cd[[:space:]]\\{1,\\}\\(\\/[A-Za-z0-9._\\/-]*\\).*/\\1/p' ~/update.sh 2>/dev/null | head -n 1) && { [ -f "$src/update-linux.sh" ] || src=''; }`,
-		// No ~/update.sh (a server installed with install-linux.sh has none): keep a folder set by hand; the helper also finds the installation itself.
-		`{ [ -n "$src" ] || src=$(sed -n 's/^SRC_DIR=//p' /etc/lisek-panel/root.conf 2>/dev/null | tail -n 1); true; }`,
-		`{ printf 'SERVICE=%s\\nSRC_DIR=%s\\n' '${svc}' "$src"; grep -v '^SERVICE=\\|^SRC_DIR=' /etc/lisek-panel/root.conf 2>/dev/null || true; } | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
-		'{ [ -n "$src" ] && echo "Aktualizacja serwera z panelu: przez pomocnika, folder $src" || echo "Sposób instalacji serwera pomocnik rozpozna sam (zobaczysz go w Maszyna → Serwer)."; }',
-		`echo '${user} ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root' | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null`,
-		'sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel',
-		'echo OK'
-	].join(' && ');
+	const script = orFail(() => rootInstall(svc, user));
 	// The helper is too long for one command line (Windows allows about 32 000 characters), so it goes
 	// over stdin first; the second ssh has a terminal for sudo's password prompt.
-	const up = await sshInteractive([cfg.target, 'bash -s'], `set -e\numask 077\nmkdir -p "$HOME/.lisek-panel"\necho '${helper}' | base64 -d > "$HOME/.lisek-panel/root-helper.new"\necho "Pomocnik skopiowany na maszynę, teraz instalacja (ssh może zapytać o hasło jeszcze raz)."\n`);
+	const up = await sshInteractive([cfg.target, 'bash -s'], `set -e\numask 077\nmkdir -p "$HOME/.lisek-panel"\necho '${payload(root, 'lisek-panel-root.sh')}' | base64 -d > "$HOME/.lisek-panel/root-helper.new"\necho "Pomocnik skopiowany na maszynę, teraz instalacja (ssh może zapytać o hasło jeszcze raz)."\n`);
 	if (up !== 0) fail('Nie udało się skopiować pomocnika (zobacz komunikat ssh wyżej).');
 	const code = await sshInteractive(['-t', cfg.target, script]);
 	if (code === 0) console.log('\n✔ Pomocnik root zainstalowany. Uruchom panel ponownie.');
@@ -223,24 +183,8 @@ if (args.includes('--root') || args.includes('--allow-restart')) {
 }
 
 // 2. Install the agent and allow the key, in one ssh session (one password prompt).
-// A Windows checkout may have turned LF into CRLF; bash on the machine needs LF.
-const agent = Buffer.from(readFileSync(join(root, 'deploy/host-agent/lisek-host-agent.sh'), 'utf8').replace(/\r\n/g, '\n')).toString('base64');
-const installer = `set -e
-umask 077
-mkdir -p "$HOME/.lisek-panel" "$HOME/.ssh"
-echo '${agent}' | base64 -d > "$HOME/.lisek-panel/agent.sh.new"
-chmod 700 "$HOME/.lisek-panel/agent.sh.new"
-mv "$HOME/.lisek-panel/agent.sh.new" "$HOME/.lisek-panel/agent.sh"
-f="$HOME/.ssh/authorized_keys"
-touch "$f"
-grep -v ' ${pub.split(' ')[1]} ' "$f" > "$f.tmp" || true
-echo 'command="'"$HOME"'/.lisek-panel/agent.sh",restrict ${pub}' >> "$f.tmp"
-cat "$f.tmp" > "$f" && rm -f "$f.tmp"
-chmod 600 "$f"
-echo "Agent zainstalowany w $HOME/.lisek-panel/agent.sh"
-`;
 console.log(`\nInstaluję agenta na ${cfg.target}. Jeśli ssh zapyta o hasło do maszyny, wpisz je (panel go nie widzi i nie zapisuje).\n`);
-const code = await sshInteractive([cfg.target, 'bash -s'], installer);
+const code = await sshInteractive([cfg.target, 'bash -s'], agentInstall(root, pub));
 if (code !== 0) fail('Instalacja się nie udała (zobacz komunikat ssh wyżej). Sprawdź WireGuard, adres i hasło. Jeśli ssh pisze „Host key verification failed”, a to nowa albo przeinstalowana maszyna, uruchom: npm run host-setup -- --new-machine');
 
 // 3. Try the key.

@@ -79,7 +79,16 @@ and the way the server was installed by itself, and history is kept per machine.
 - The LisekMovie server installed with its own installer and running as a service.
 - Useful: `sudo apt install python3 curl lm-sensors smartmontools acl postgresql-client`.
 
-**On the computer with the panel:**
+**On the computer with the panel**, everything at once: double-click `podlacz-serwer.bat` (or `npm run connect`).
+It asks for the address and login, installs the agent, the root helper, the terminal and the missing packages,
+turns sleep off if you agree, saves `.env`, restarts the panel and says what works and what is missing.
+Run it again at any time, for example after the LisekMovie server has been installed. Polish step-by-step guide:
+[PODLACZENIE-SERWERA.md](PODLACZENIE-SERWERA.md).
+
+For its own steps after the first one the program allows a key for this run only. That key is removed at the end and
+expires by itself after two hours. The password goes only into ssh's and sudo's own prompts.
+
+**The same in single steps:**
 
 1. `npm run host-setup -- --new-machine` asks for `user@address` and the server's address, saves them in `.env`
    (old values stay as comments), forgets the old machine's identity and installs the agent. ssh asks for the password.
