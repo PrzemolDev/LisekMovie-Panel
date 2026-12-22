@@ -86,7 +86,7 @@ export function createCollector({ db, gh, log = console.log }) {
 	let snapshot = { ready: false, updatedAt: null, repos: [], attention: [], summary: null, events: [], trouble: null, rate: gh.rate, hasToken: gh.hasToken };
 	/** @type {Map<string, {slowAt: number, pushed: string|null, slow: any}>} */
 	const perRepo = new Map();
-	/** Failed jobs and steps of finished red runs. A finished run never changes, so this is kept. @type {Map<number, {job: string, step: string}[]>} */
+	/** What is known about finished red runs. A finished attempt never changes, so this is kept. @type {Map<number, {attempt: number, noMachine: string[]|null, fails: {job: string, step: string}[]}>} */
 	const failCache = new Map();
 	/** @type {Set<(s: any) => void>} */
 	const listeners = new Set();
@@ -205,6 +205,23 @@ export function createCollector({ db, gh, log = console.log }) {
 		const byWorkflow = {};
 		for (const r of runs) if (r.branch === info.branch && r.event !== 'pull_request') (byWorkflow[r.name] ||= []).push(r);
 
+		// Runs already known to have only missed a machine; a re-run is a new attempt and is checked again.
+		const known = (/** @type {any} */ r) => {
+			const c = failCache.get(r.id);
+			return c?.attempt === r.attempt ? c : null;
+		};
+		/** @param {any} r @param {any[]} jobs */
+		const learn = (r, jobs) => {
+			const noMachine = A.noMachineJobs(r, jobs);
+			failCache.set(r.id, {
+				attempt: r.attempt,
+				noMachine,
+				fails: jobs.filter((/** @type {any} */ j) => A.state(j) === 'bad').map((/** @type {any} */ j) => ({ job: j.name, step: j.failedSteps[0] ?? '' }))
+			});
+			A.settleNoMachine(r, noMachine);
+		};
+		for (const r of runs) A.settleNoMachine(r, known(r)?.noMachine ?? null);
+
 		// For a red or cancelled latest run, load its jobs to say what broke and why.
 		/** @type {Record<string, any>} */
 		const details = {};
@@ -214,7 +231,8 @@ export function createCollector({ db, gh, log = console.log }) {
 			if (stt !== 'bad' && stt !== 'cancelled') continue;
 			try {
 				const jobs = ((await gh.get(`repos/${n}/actions/runs/${last.id}/jobs?per_page=100`)).jobs || []).map(mapJob);
-				details[name] = { jobs, cancel: stt === 'cancelled' ? A.cancelCause(last, wr, jobs) : null };
+				if (stt === 'bad') learn(last, jobs);
+				details[name] = { jobs, cancel: A.state(last) === 'cancelled' ? A.cancelCause(last, wr, jobs) : null };
 			} catch {
 				details[name] = { jobs: null, cancel: stt === 'cancelled' ? A.cancelCause(last, wr, null) : null };
 			}
@@ -224,17 +242,16 @@ export function createCollector({ db, gh, log = console.log }) {
 		// At most 5 new runs per repo per cycle, so the API limit is not eaten at once.
 		let fresh = 0;
 		for (const r of runs) {
-			if (A.state(r) !== 'bad' || failCache.has(r.id) || fresh >= 5) continue;
-			const known = byWorkflow[r.name]?.[0]?.id === r.id ? details[r.name]?.jobs : null;
+			if (A.state(r) !== 'bad' || known(r) || fresh >= 5) continue;
 			try {
-				const jobs = known ?? ((await gh.get(`repos/${n}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []).map(mapJob);
-				if (!known) fresh++;
-				failCache.set(r.id, jobs.filter((/** @type {any} */ j) => A.state(j) === 'bad').map((/** @type {any} */ j) => ({ job: j.name, step: j.failedSteps[0] ?? '' })));
+				const jobs = ((await gh.get(`repos/${n}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []).map(mapJob);
+				fresh++;
+				learn(r, jobs);
 			} catch {
 				break;
 			}
 		}
-		for (const r of runs) if (failCache.has(r.id)) r.fails = failCache.get(r.id);
+		for (const r of runs) if (A.state(r) === 'bad') r.fails = known(r)?.fails;
 
 		const release = s.releases.find((/** @type {any} */ r) => !r.draft && A.parseVersion(r.tag)) ?? null;
 		const versionTags = s.tags.filter((/** @type {string} */ t) => A.parseVersion(t));
@@ -280,7 +297,7 @@ export function createCollector({ db, gh, log = console.log }) {
 			for (const x of r.runs.slice(0, 20)) {
 				const s = A.state(x);
 				if (s === 'run' || s === 'queued' || s === 'skipped') continue;
-				ev.push({ type: 'ci', at: x.updated, repo: r.full_name, label: r.label, title: `Testy „${x.name}”: ${({ ok: 'przeszły', bad: 'nie przeszły', cancelled: 'anulowane' })[/** @type {'ok'|'bad'|'cancelled'} */ (s)]}`, text: `${x.branch} · ${x.title}`, url: x.url, level: s === 'ok' ? 'ok' : s === 'bad' ? 'bad' : 'warn' });
+				ev.push({ type: 'ci', at: x.updated, repo: r.full_name, label: r.label, title: `Testy „${x.name}”: ${({ ok: 'przeszły', bad: 'nie przeszły', cancelled: x.noMachine ? 'niedokończone, GitHub nie miał maszyny' : 'anulowane' })[/** @type {'ok'|'bad'|'cancelled'} */ (s)]}`, text: `${x.branch} · ${x.title}`, url: x.url, level: s === 'ok' ? 'ok' : s === 'bad' ? 'bad' : 'warn' });
 			}
 		}
 		return ev.filter((e) => e.at).sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, 300);

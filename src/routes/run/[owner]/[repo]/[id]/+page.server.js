@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
-import { mapRun } from '#lib/server/collector.js';
-import { cancelCause, jobDetail, runVerdict, state } from '#lib/server/analyze.js';
+import { mapJob, mapRun } from '#lib/server/collector.js';
+import { cancelCause, jobDetail, noMachineJobs, runVerdict, settleNoMachine, state } from '#lib/server/analyze.js';
 import { ACTIONS, actionsFor, runAction } from '#lib/server/actions.js';
 import { audit } from '#lib/server/db.js';
 import { explainWriteError } from '#lib/server/github.js';
@@ -22,7 +22,9 @@ export async function load({ params }) {
 			gh.get(`repos/${n}/actions/runs/${params.id}/jobs?per_page=100`),
 			gh.get(`repos/${n}/actions/runs/${params.id}/artifacts?per_page=100`).catch(() => ({ artifacts: [] }))
 		]);
+		const mapped = (rawJobs.jobs || []).map(mapJob);
 		const run = mapRun(rawRun);
+		settleNoMachine(run, noMachineJobs(run, mapped));
 		const jobs = (rawJobs.jobs || []).map(jobDetail);
 		// Error lines GitHub attached to failed jobs (compiler errors, test names). Max 5 jobs.
 		const failed = jobs.filter((/** @type {any} */ j) => j.state === 'bad').slice(0, 5);
@@ -37,8 +39,7 @@ export async function load({ params }) {
 		failed.forEach((/** @type {any} */ j, /** @type {number} */ i) => (j.annotations = notes[i]));
 		const st = state(run);
 		const same = (r.runs || []).filter((/** @type {any} */ y) => y.name === run.name);
-		const forCause = jobs.map((/** @type {any} */ j) => ({ ...j, stepsDone: !j.neverStarted, runner: j.runner, queuedMinutes: j.queuedMinutes ?? 0, status: 'completed', conclusion: j.state === 'cancelled' ? 'cancelled' : 'success' }));
-		const cause = st === 'cancelled' ? cancelCause(run, same, forCause) : null;
+		const cause = st === 'cancelled' ? cancelCause(run, same, mapped) : null;
 		const artifacts = (rawArtifacts.artifacts || []).map((/** @type {any} */ a) => ({ id: a.id, name: a.name, size: a.size_in_bytes, expired: a.expired, expires: a.expires_at, created: a.created_at }));
 		return { repo: { full_name: n, label: r.label }, run: { ...run, state: st }, jobs, artifacts, cause, verdict: runVerdict(st, jobs, cause), actions: actionsEnabled ? actionsFor(st).map((k) => ({ key: k, ...ACTIONS[k] })) : [], actionsEnabled };
 	} catch (e) {

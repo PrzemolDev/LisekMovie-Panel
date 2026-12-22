@@ -90,3 +90,33 @@ test('collector: while GitHub is silent the time of the last check stays, with t
 	assert.equal(c.get().updatedAt, at);
 	assert.equal(c.get().trouble.why, 'down');
 });
+
+test('collector: a red run whose job only got no machine is a warning, until a re-run really fails', async () => {
+	const { createCollector } = await import('../src/lib/server/collector.js');
+	const db = openDb(':memory:');
+	const n = 'o/r';
+	db.prepare("INSERT INTO repos (full_name, label, kind) VALUES (?, 'Desktop', 'desktop')").run(n);
+	const at = new Date().toISOString();
+	let attempt = 1;
+	const step = (/** @type {string} */ conclusion) => [{ name: 'Run tests', status: 'completed', conclusion }];
+	const get = async (/** @type {string} */ p) => {
+		if (p === `repos/${n}`) return { default_branch: 'main', pushed_at: at };
+		if (p.includes('/actions/runs?')) return { workflow_runs: [{ id: 7, name: 'CI', event: 'push', status: 'completed', conclusion: 'failure', head_branch: 'main', created_at: at, updated_at: at, run_attempt: attempt }] };
+		if (p.includes('/actions/runs/7/jobs')) return { jobs: [
+			{ name: 'linux', status: 'completed', conclusion: 'success', runner_name: 'r', steps: step('success') },
+			attempt === 1 ? { name: 'macos-aarch64', status: 'completed', conclusion: 'cancelled', runner_name: '', steps: [] } : { name: 'macos-aarch64', status: 'completed', conclusion: 'failure', runner_name: 'r', steps: step('failure') }
+		] };
+		throw Object.assign(new Error('x'), { status: 404 });
+	};
+	const c = createCollector({ db, gh: /** @type {any} */ ({ rate: {}, hasToken: true, misses: { count: 0 }, get }), log: () => {} });
+	for (let i = 0; i < 2; i++) { // the second look uses what is remembered
+		await c.refresh();
+		assert.equal(c.get().repos[0].ci.level, 'warn');
+		assert.match(c.get().events.find((/** @type {any} */ e) => e.type === 'ci').title, /niedokończone/);
+	}
+	attempt = 2;
+	await c.refresh();
+	c.stop();
+	assert.equal(c.get().repos[0].ci.level, 'bad');
+	assert.deepEqual(c.get().repos[0].runs[0].fails, [{ job: 'macos-aarch64', step: 'Run tests' }]);
+});

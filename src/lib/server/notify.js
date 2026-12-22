@@ -11,7 +11,7 @@ export const EVENT_KINDS = {
 	ci_failed: { label: 'Testy nie przeszły na głównej gałęzi', default: true },
 	ci_fixed: { label: 'Testy znowu przechodzą', default: true },
 	release: { label: 'Nowa wersja wydana', default: true },
-	ci_cancelled_github: { label: 'GitHub anulował testy (brak maszyny)', default: false },
+	ci_cancelled_github: { label: 'GitHub nie miał maszyny dla testów', default: false },
 	stuck: { label: 'Testy utknęły w kolejce', default: false },
 	host_down: { label: 'Maszyna serwera nie odpowiada (i gdy wraca)', default: true },
 	host_service: { label: 'Serwer LisekMovie na maszynie przestał działać (i gdy wraca)', default: true },
@@ -52,7 +52,7 @@ export const mask = (u) => (u ? u.slice(0, Math.min(36, Math.floor(u.length / 2)
  * What changed between two looks at GitHub, as notification events.
  * `seen` remembers what was already announced, so a restart doesn't repeat anything.
  * @param {any[]} repos collector snapshot repos
- * @param {{wf: Record<string, {id: number, state: string}>, releases: Record<string, string[]>, seeded?: boolean}} seen
+ * @param {{wf: Record<string, {id: number, state: string, bad?: boolean}>, releases: Record<string, string[]>, seeded?: boolean}} seen
  * @param {{queueStuckMinutes: number}} settings
  */
 export function detect(repos, seen, settings, now = Date.now()) {
@@ -74,8 +74,9 @@ export function detect(repos, seen, settings, now = Date.now()) {
 				continue;
 			}
 			if (st === 'run' || st === 'queued') continue;
-			const wasBad = prev?.state === 'bad';
-			seen.wf[key] = { id: x.id, state: st };
+			// A red run followed by one GitHub had no machine for is still to be fixed.
+			const wasBad = prev?.state === 'bad' || !!prev?.bad;
+			seen.wf[key] = { id: x.id, state: st, ...(st === 'cancelled' && wasBad ? { bad: true } : {}) };
 			if (first) continue;
 			if (st === 'bad' && prev?.id !== x.id) {
 				const why = w.detail?.jobs?.find((/** @type {any} */ j) => j.failedSteps?.length);
@@ -84,7 +85,7 @@ export function detect(repos, seen, settings, now = Date.now()) {
 			} else if (st === 'ok' && wasBad) {
 				ev.push({ kind: 'ci_fixed', repo: r.full_name, label: r.label, title: `✅ ${r.label}: testy „${w.name}” znowu przechodzą`, text: `Zmiana: „${x.title}” (${x.sha}).`, url: x.url, level: 'ok' });
 			} else if (st === 'cancelled' && w.detail?.cancel?.cause === 'github') {
-				ev.push({ kind: 'ci_cancelled_github', repo: r.full_name, label: r.label, title: `⚠️ ${r.label}: GitHub anulował testy „${w.name}”`, text: w.detail.cancel.text, url: x.url, level: 'warn' });
+				ev.push({ kind: 'ci_cancelled_github', repo: r.full_name, label: r.label, title: `⚠️ ${r.label}: GitHub nie miał maszyny dla testów „${w.name}”`, text: w.detail.cancel.text, url: x.url, level: 'warn' });
 			}
 		}
 		const tags = (r.releases || []).filter((/** @type {any} */ x) => !x.draft && !x.helper).map((/** @type {any} */ x) => x.tag);

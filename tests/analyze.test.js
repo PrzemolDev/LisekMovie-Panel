@@ -143,7 +143,7 @@ test('runVerdict: failure says what broke, cancel is not an error', () => {
 	assert.match(v.title, /tests/);
 	const c = A.runVerdict('cancelled', [], { cause: 'github', text: 'brak maszyny' });
 	assert.equal(c.level, 'warn');
-	assert.match(c.title, /nie jest błąd/);
+	assert.match(c.title, /to nie błąd/);
 	assert.match(c.next ?? '', /ponownie/);
 	assert.equal(A.runVerdict('ok', jobs, null).level, 'ok');
 });
@@ -288,4 +288,43 @@ test('releaseReadiness: ready only with green tests on the newest commit, bumped
 	assert.equal(r.ready, false);
 	r = A.releaseReadiness({ ...base, ci: { level: 'bad' } });
 	assert.equal(r.level, 'bad');
+});
+
+const job = (/** @type {any} */ o) => ({ name: 'linux', status: 'completed', conclusion: 'success', stepsDone: true, runner: 'r', failedSteps: [], ...o });
+const noRunner = job({ name: 'player tests (macos-aarch64)', conclusion: 'cancelled', stepsDone: false, runner: null });
+
+test('noMachineJobs: a red run counts as "no machine" only when that is its only problem', () => {
+	const red = run({ conclusion: 'failure' });
+	assert.deepEqual(A.noMachineJobs(red, [job({}), noRunner, job({ conclusion: 'skipped', stepsDone: false, runner: null })]), ['player tests (macos-aarch64)']);
+	assert.equal(A.noMachineJobs(red, [noRunner, job({ conclusion: 'failure' })]), null, 'something really failed');
+	assert.equal(A.noMachineJobs(red, [noRunner, job({ conclusion: 'cancelled' })]), null, 'a job was stopped half-way');
+	assert.equal(A.noMachineJobs(red, [job({})]), null);
+	assert.equal(A.noMachineJobs(red, []), null, 'e.g. a broken workflow file');
+	assert.equal(A.noMachineJobs(run({}), [noRunner]), null, 'the run passed');
+});
+
+test('a run without a machine: same words in the verdict, the alert and the release check', () => {
+	const x = A.settleNoMachine(run({ conclusion: 'failure' }), ['player tests (macos-aarch64)']);
+	assert.equal(A.state(x), 'cancelled');
+	const cancel = A.cancelCause(x, [run({ created: '2026-12-18T10:05:00Z' }), x], null);
+	assert.equal(cancel.cause, 'github', 'also when a newer run came soon after');
+	const ci = A.ciVerdict({ CI: [x] }, { CI: { cancel } });
+	assert.equal(ci.level, 'warn');
+	assert.match(ci.title, /nie miał maszyny/);
+	assert.match(ci.next, /Uruchom ponownie nieudane/);
+	assert.doesNotMatch(A.runVerdict('cancelled', [], cancel).next ?? '', /Claude|wydawać/);
+	const checks = A.releaseReadiness({ versions: { code: '1.1.0', release: 'v1.0.0' }, ahead: 1, lastTag: 'v1.0.0', tags: [], commits: [], runs: [x], workflows: [{ name: 'CI', counted: true, latest: x }], ci }).checks;
+	assert.equal(checks.find((c) => c.label === 'Testy')?.level, 'run');
+});
+
+test('notifications: no machine is not a failure, and a fix after it is still announced', async () => {
+	const { detect } = await import('../src/lib/server/notify.js');
+	const look = (/** @type {any} */ latest, /** @type {any} */ cancel = null) => [{ full_name: 'o/r', label: 'Desktop', workflows: [{ name: 'CI', counted: true, latest, detail: { cancel } }], releases: [] }];
+	const seen = { wf: {}, releases: {} };
+	const s = { queueStuckMinutes: 15 };
+	detect(look(run({ id: 1 })), seen, s);
+	assert.deepEqual(detect(look(run({ id: 2, conclusion: 'failure' })), seen, s).map((e) => e.kind), ['ci_failed']);
+	const x = A.settleNoMachine(run({ id: 3, conclusion: 'failure' }), ['mac']);
+	assert.deepEqual(detect(look(x, A.cancelCause(x, [x], null)), seen, s).map((e) => e.kind), ['ci_cancelled_github']);
+	assert.deepEqual(detect(look(run({ id: 4 })), seen, s).map((e) => e.kind), ['ci_fixed']);
 });

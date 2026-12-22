@@ -55,9 +55,12 @@
 	});
 	const pages = $derived(Math.max(1, Math.ceil(sorted.length / PER)));
 	const failing = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'bad'));
+	const unfinished = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'warn'));
 	const verdict = $derived(
 		failing.length
 			? { level: 'bad', title: `Testy nie przechodzą w ${failing.length} z ${data.repoCi.length} aplikacji`, text: failing.map((/** @type {any} */ r) => `${r.label}: ${r.title.toLowerCase()}`).join(' · ') }
+			: unfinished.length
+				? { level: 'warn', title: `Testy niedokończone w ${unfinished.length} z ${data.repoCi.length} aplikacji`, text: `${unfinished.map((/** @type {any} */ r) => r.label).join(', ')}: nic się nie zepsuło, wystarczy uruchomić testy ponownie.` }
 			: data.stats.running
 				? { level: 'run', title: 'Testy przechodzą, część właśnie trwa', text: `${data.stats.running} ${plural(data.stats.running, 'uruchomienie trwa', 'uruchomienia trwają', 'uruchomień trwa')} teraz. Panel sam pokaże wynik.` }
 				: { level: 'ok', title: 'Testy przechodzą we wszystkich aplikacjach', text: 'Ostatnie automatyczne testy na głównych gałęziach przeszły. Nic nie musisz robić.' }
@@ -185,7 +188,7 @@
 
 {#if data.look === 'classic'}
 	<p class="lede">{tr("CI to automatyczne testy i budowanie programu po każdej zmianie kodu.")} <b>{tr("Anulowane")}</b> {tr("nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.")}</p>
-	<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
+	<Verdict hero v={verdict}>{#if failing.length || unfinished.length}<a class="btn primary" href="/app/{(failing[0] ?? unfinished[0]).full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
 
 	<section class="section">
 		<div class="grid-4">
@@ -225,7 +228,7 @@
 			['bad', 'Prawdziwe błędy', data.stats.bad, data.stats.bad ? 'bad' : 'ok'],
 			['spinner', 'Trwa teraz', data.stats.running, 'run']
 		]} />
-		<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
+		<Verdict hero v={verdict}>{#if failing.length || unfinished.length}<a class="btn primary" href="/app/{(failing[0] ?? unfinished[0]).full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
 
 		<div class="lk-h"><h2>{tr("Ostatnie 14 dni")}</h2></div>
 		<Metrics bind:selected={metric} items={[
