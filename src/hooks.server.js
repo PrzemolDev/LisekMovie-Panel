@@ -67,5 +67,8 @@ export async function handle({ event, resolve }) {
 
 /** Start the database and the GitHub checks as soon as the server starts, not on the first visit. */
 export function init() {
-	if (!building) app();
+	if (building) return;
+	app();
+	// The server has closed its connections: leave, or the background checks would keep the program alive for ever.
+	/** @type {any} */ (process).once('sveltekit:shutdown', () => process.exit(0));
 }

@@ -51,6 +51,13 @@ try {
 	for (let i = 0; i < 3; i++) await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base }, body: 'code=WRONG&name=a' });
 	r = await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base }, body: 'code=SMOKE12345&name=a' });
 	assert.equal(r.status, 429, 'setup codes cannot be tried without end');
+	// Asked to close, it closes (Windows has no such signal: it ends the program at once).
+	if (process.platform !== 'win32') {
+		const closed = new Promise((done) => procs[1].once('exit', done));
+		procs[1].kill('SIGTERM');
+		const code = await Promise.race([closed, new Promise((done) => setTimeout(() => done('still running'), 8000).unref())]);
+		assert.equal(code, 0, 'closes when asked to');
+	}
 	console.log('smoke: OK');
 } finally {
 	await Promise.all(procs.map((p) => p.exitCode !== null || p.signalCode !== null ? null : new Promise((res) => { p.once('exit', res); p.kill('SIGKILL'); })));

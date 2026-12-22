@@ -191,7 +191,8 @@ function startServer() {
 	let undoing = false;
 	const me = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['inherit', 'inherit', 'pipe'],
-		env: { BODY_SIZE_LIMIT: '40M', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_LAN: lan ? '1' : '0', PANEL_SUPERVISED: '1' }
+		// Open pages keep a connection for live updates: when closing, wait for them only a moment.
+		env: { BODY_SIZE_LIMIT: '40M', SHUTDOWN_TIMEOUT: '3', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_LAN: lan ? '1' : '0', PANEL_SUPERVISED: '1' }
 	});
 	child = me;
 	me.stderr?.on('data', (d) => {
