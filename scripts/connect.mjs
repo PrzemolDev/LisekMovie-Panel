@@ -132,6 +132,8 @@ if (/HOST IDENTIFICATION HAS CHANGED|Host key verification failed/i.test(knock.s
 	renameSync(cfg.knownHosts, cfg.knownHosts + '.old');
 } else if (/Permission denied/i.test(knock.stderr || '') && !/password|keyboard-interactive/i.test(knock.stderr)) {
 	stop('Maszyna nie przyjmuje logowania hasłem. Poproś kolegę, żeby włączył je na chwilę (PasswordAuthentication yes w ustawieniach ssh). Po podłączeniu można je znowu wyłączyć.');
+} else if (/kex_exchange_identification|Connection (closed|reset)/i.test(knock.stderr || '')) {
+	stop('Maszyna przerwała połączenie, zanim można było wpisać hasło. Poczekaj minutę i spróbuj jeszcze raz. Jeśli to się powtarza, poproś kolegę, żeby uruchomił maszynę ponownie i sprawdził, czy nie blokuje Twojego komputera (firewall, fail2ban).');
 }
 
 // `expiry-time`: should the end of this program never come, the key stops working by itself.

@@ -22,7 +22,8 @@ export function ensureKey(file, comment) {
 		if (r.status !== 0) throw new Error('Nie udało się utworzyć klucza.');
 	}
 	// Windows ssh refuses a key that other users may read ("UNPROTECTED PRIVATE KEY FILE").
-	if (process.platform === 'win32') spawnSync('icacls', [file, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], { stdio: 'ignore' });
+	// /reset first: the second call alone keeps rights that were given to someone by name.
+	if (process.platform === 'win32') for (const args of [['/reset'], ['/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`]]) spawnSync('icacls', [file, ...args], { stdio: 'ignore' });
 	const pub = readFileSync(file + '.pub', 'utf8').trim().split(/\s+/).slice(0, 2).join(' ') + ' ' + comment;
 	if (!/^ssh-ed25519 [A-Za-z0-9+/=]+ [a-z-]+$/.test(pub)) throw new Error('Klucz publiczny ma nieoczekiwany format.');
 	return pub;

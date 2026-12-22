@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { envText, parseTarget, report } from '../scripts/connect-text.mjs';
-import { allowKey, dropKey, rootInstall } from '../scripts/host-install.mjs';
+import { allowKey, dropKey, ensureKey, rootInstall } from '../scripts/host-install.mjs';
 
 test('address: what people really paste', () => {
 	assert.deepEqual(parseTarget(' 192.168.1.20 '), { user: '', host: '192.168.1.20', port: 22 });
@@ -57,4 +57,20 @@ test('authorized_keys: other keys stay, a repeated run leaves one line, and the 
 
 test('the script for the machine is valid bash', { skip: process.platform === 'win32' }, () => {
 	assert.equal(spawnSync('bash', ['-n', 'deploy/host-agent/prepare-machine.sh']).status, 0);
+});
+
+test('Windows: a key that others may read is closed again', { skip: process.platform !== 'win32' }, () => {
+	const dir = mkdtempSync(join(tmpdir(), 'lmp-acl-'));
+	try {
+		const key = join(dir, 'k');
+		ensureKey(key, 'lisekmovie-panel');
+		const usable = () => spawnSync('ssh-keygen', ['-y', '-f', key], { stdio: 'ignore' }).status === 0;
+		assert.equal(usable(), true);
+		execFileSync('icacls', [key, '/grant', '*S-1-1-0:R'], { stdio: 'ignore' });
+		ensureKey(key, 'lisekmovie-panel');
+		assert.doesNotMatch(execFileSync('icacls', [key], { encoding: 'utf8' }), /Everyone|Wszyscy/);
+		assert.equal(usable(), true);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

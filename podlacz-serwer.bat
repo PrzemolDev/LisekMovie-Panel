@@ -9,5 +9,7 @@ if errorlevel 1 (
   exit /b 1
 )
 node --disable-warning=ExperimentalWarning scripts\connect.mjs
+set rc=%errorlevel%
 echo.
 pause
+exit /b %rc%

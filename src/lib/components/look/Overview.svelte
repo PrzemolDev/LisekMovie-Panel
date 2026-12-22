@@ -52,7 +52,7 @@
 				{#if data.cards.length}<Metrics bind:selected={() => shown?.id ?? '', (v) => (picked = v)} items={data.cards.map((/** @type {any} */ c) => ({ ...c, level: c.level ?? (c.tone === 'gold' ? undefined : c.tone), pick: !!c.chart }))} />{/if}
 				{#if shown}<Trend title={shown.label.replace(' (7 dni)', '')} points={shown.chart.points} fmt={UNIT[shown.chart.unit]} level={shown.tone} />{/if}
 			</div>
-			<section class="card lk-card todo" class:all={all || todo.length <= FEW}>
+			<section class="card lk-card todo" class:all={all || todo.length <= FEW} class:open={all}>
 				<div class="lk-t"><Icon name="list" /><h3>{tr('Do zrobienia')}</h3>{#if todo.length}<span class="mute small num">{todo.length}</span>{/if}</div>
 				<ul class="lk-list">
 					{#each all ? todo : todo.slice(0, FEW) as a}
@@ -104,6 +104,8 @@
 	.nums > :global(.trend) { flex: 1; }
 	.nums :global(.plot) { min-height: 110px; }
 	@media (min-width: 1101px) {
+		/* The whole list scrolls inside its card, so the chart stays low. */
+		.todo.open .lk-list { flex: none; max-height: 330px; overflow-y: auto; }
 		.nums.two > :global(.ms) { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 		.nums.two > :global(.ms > :last-child:nth-child(2n+3)) { grid-column: span 2; }
 	}
