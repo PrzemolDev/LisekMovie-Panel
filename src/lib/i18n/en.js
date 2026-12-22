@@ -3429,6 +3429,5 @@ export const EN = {
 	"Zobacz w Maszynie": "See in Machine",
 	"maszyna nie odpowiada": "machine not answering",
 	"Maszyna zapisze kopię całej bazy danych do jednego pliku w {0}. Serwer działa dalej, nikt nic nie zauważy. Potrzeba co najmniej 500 MB wolnego miejsca.": "The machine saves a copy of the whole database to one file in {0}. The server keeps running and nobody will notice. At least 500 MB of free space is needed.",
-	"Baza wróci do stanu z {0}. Wszystko, co zmieniło się później (nowe konta, obejrzane odcinki, postęp), zniknie. Najpierw panel zrobi kopię obecnej bazy, więc to da się cofnąć. Jeśli przywracanie się nie uda, baza zostanie taka jak teraz.": "The database goes back to how it was on {0}. Everything changed later (new accounts, watched episodes, progress) disappears. The panel first makes a copy of the current database, so this can be undone. If the restore fails, the database stays as it is now.",
 	"Numer wpisany w pliku programu ({0}). To wersja, którą będzie miało następne wydanie.": "The number written in the program's file ({0}). It is the version the next release will have.",
 };
