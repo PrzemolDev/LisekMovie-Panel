@@ -189,8 +189,17 @@ try {
 	await open.locator('button', { hasText: 'potwierdź kluczem dostępu' }).click();
 	await page.locator('.done').filter({ hasText: /Pomogło: dysk był zajęty w 97%/ }).waitFor({ timeout: 70000 });
 	await page.goto(base + '/maszyna/dysk');
+	// Ticked while a new check runs, which then puts the items in other rows: the tick must stay with its item,
+	// or the wrong thing would be deleted.
+	const offered = (/** @type {number} */ n) => page.waitForFunction((n) => document.querySelectorAll('input[name=id]').length === n && !(/** @type {any} */ (document.querySelector('form[action="?/scan"] button')).disabled), n);
+	set({ cleaned: [] });
 	await page.click('form[action="?/scan"] button');
+	await offered(5);
+	set({ cleaned: ['cargo-dev:src/server/target', 'journal', 'autoremove'] });
+	await page.click('form[action="?/scan"] button', { noWaitAfter: true });
 	await page.check('input[name=id][value=docker]');
+	await offered(2);
+	assert.deepEqual(await page.locator('input[name=id]:checked').evaluateAll((l) => l.map((/** @type {any} */ e) => e.value)), ['docker'], 'the tick stays with the item');
 	await page.click('button:has-text("Usuń zaznaczone")');
 	await shot('4-disk-page-passkey', true);
 	await useKey.click();
