@@ -161,7 +161,10 @@
 		<summary>{tr("Pliki na maszynie: wgrywanie, porządki i kosz")}</summary>
 		<ol>
 			<li><b>{tr("Maszyna → Pliki")}</b> {tr("pokazuje tylko dozwolone foldery: foldery bibliotek z ustawień serwera, folder")} <b>{tr("Wgrane pliki")}</b> {tr("i kopie bazy. Nigdzie indziej panel nie zajrzy.")}</li>
-			<li>{tr("Żeby dodać film: wejdź do folderu, kliknij")} <b>{tr("Wgraj pliki")}</b> {tr("albo przeciągnij pliki z komputera. Pasek pokazuje postęp. Największy plik to 50 GB.")}</li>
+			<li>{tr("Żeby dodać film: przeciągnij go na stronę albo kliknij")} <b>{tr("Wybierz filmy")}</b>{tr(". Panel zaproponuje bibliotekę i nazwę, a po potwierdzeniu wyśle plik na maszynę. Największy plik to 50 GB.")}</li>
+			<li>{tr("W trakcie możesz chodzić po panelu, wstrzymać wgrywanie i je wznowić. Po zerwaniu połączenia panel dokończy plik od miejsca przerwania. Prędkość zależy od sieci domowej, a gdy maszyna jest gdzie indziej, od wysyłania w Twoim internecie.")}</li>
+			<li>{tr("Kliknij folder, żeby do niego wejść, a plik, żeby go otworzyć: obrazki, filmy, muzykę, napisy i teksty. Filmy, których przeglądarka nie zna, maszyna przerabia na żywo, więc to tylko podgląd.")}</li>
+			<li>{tr("Podgląd trzeba raz włączyć. W folderze panelu uruchom po kolei:")} <code>npm run host-setup</code>, <code>npm run host-setup -- --root</code>.</li>
 			<li><b>{tr("Do kosza")}</b> {tr("niczego nie kasuje: plik trafia do ukrytego kosza w tym samym folderze i serwer przestaje go widzieć. W sekcji")} <b>{tr("Kosz")}</b> {tr("kliknij")} <b>{tr("Przywróć")}</b>{tr(", a wróci na stare miejsce. Pliki z biblioteki wyrzuca tylko administrator, z zaznaczonym potwierdzeniem i kodem 2FA.")}</li>
 			<li><b>{tr("Usuń na zawsze")}</b> {tr("to jedyne prawdziwe usuwanie. Panel nigdy nie opróżnia kosza sam.")}</li>
 			<li>{tr("Jeśli serwer nie widzi wgranego filmu, kliknij")} <b>{tr("Sprawdź uprawnienia")}</b>{tr(". Gdy „Serwer może tu czytać” to „nie”, kliknij")} <b>{tr("Napraw uprawnienia")}</b>.</li>

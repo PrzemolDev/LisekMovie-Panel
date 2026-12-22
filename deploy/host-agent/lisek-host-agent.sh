@@ -23,6 +23,8 @@
 #   fs-roots, fs-ls P, fs-mkdir P, fs-rename P N, fs-move P D, fs-trash P WHO, fs-trash-list, fs-untrash R ID,
 #   fs-purge R ID, fs-perm check|fix P, fs-get P (stream), fs-put D N OFFSET (stdin), fs-put-done D N SIZE
 #                                            file manager in allowed folders (P = "p" + base64url path)
+#   fs-read P OFFSET LENGTH, fs-probe P, fs-seek P SECONDS, fs-play P SECONDS   look at a file in the browser (read-only)
+#   lib-has P, lib-types                     what the server knows about a path / libraries with their type
 #   lib-scan P, lib-scans                    queue a library scan for a folder (like the server's Scan button) / recent scans
 #   mb-list, mb-verify NAME, mb-backup [FOLDER], mb-restore NAME   machine settings backups (backup/restore are jobs)
 #   sched-list, sched-set NAME WHEN, sched-del NAME, watchdog on|off [N]   schedules and watchdog
@@ -32,7 +34,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=11
+AGENT_VERSION=12
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -909,8 +911,8 @@ git_stash() {
 read -r VERB ARG1 ARG2 ARG3 ARG4 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
 [ -z "${ARG4:-}" ] || { reply false "too many arguments"; exit 2; }
 # a third argument only for uploads, a second only for the commands that take one
-case "$VERB" in fs-put|fs-put-done) [[ "${ARG3:-}" =~ ^[0-9]{1,15}$ ]] || { reply false "bad argument"; exit 2; } ;; *) [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
-case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put|fs-put-done|fs-put-abort) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in fs-put|fs-put-done|fs-read) [[ "${ARG3:-}" =~ ^[0-9]{1,15}$ ]] || { reply false "bad argument"; exit 2; } ;; *) [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put|fs-put-done|fs-put-abort|fs-read|fs-play|fs-seek) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
@@ -933,12 +935,13 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list|lib-scans) root "$VERB" ;;
-	fs-ls|fs-mkdir|lib-scan) root "$VERB" "$ARG1" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list|lib-scans|lib-types) root "$VERB" ;;
+	fs-ls|fs-mkdir|lib-scan|lib-has|fs-probe) root "$VERB" "$ARG1" ;;
 	fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put-abort) root "$VERB" "$ARG1" "$ARG2" ;;
 	fs-put) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-put "$ARG1" "$ARG2" "$ARG3" ;;
 	fs-put-done) root "$VERB" "$ARG1" "$ARG2" "$ARG3" ;;
 	fs-get) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-get "$ARG1" 2>/dev/null ;;
+	fs-read|fs-play|fs-seek) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" "$VERB" "$ARG1" "$ARG2" ${ARG3:+"$ARG3"} 2>/dev/null ;;
 	mb-verify) root "$VERB" "$ARG1" ;;
 	mb-backup) if [ -n "$ARG1" ]; then job "$VERB" "$VERB" "$ARG1"; else job "$VERB" "$VERB"; fi ;;
 	mb-restore) job "$VERB" "$VERB" "$ARG1" ;;

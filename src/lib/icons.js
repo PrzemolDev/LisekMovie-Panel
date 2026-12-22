@@ -88,6 +88,14 @@ import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 import SkipForwardIcon from '@lucide/svelte/icons/skip-forward';
 import PlusIcon from '@lucide/svelte/icons/plus';
 import MinusIcon from '@lucide/svelte/icons/minus';
+import ImageIcon from '@lucide/svelte/icons/image';
+import MusicIcon from '@lucide/svelte/icons/music';
+import FileTextIcon from '@lucide/svelte/icons/file-text';
+import MaximizeIcon from '@lucide/svelte/icons/maximize';
+import PencilIcon from '@lucide/svelte/icons/pencil';
+import TvIcon from '@lucide/svelte/icons/tv';
+import Volume2Icon from '@lucide/svelte/icons/volume-2';
+import VolumeXIcon from '@lucide/svelte/icons/volume-x';
 
 /** @type {Record<string, any>} */
 export const ICONS = {
@@ -182,4 +190,12 @@ export const ICONS = {
 	skipped: SkipForwardIcon,
 	plus: PlusIcon,
 	minus: MinusIcon,
+	image: ImageIcon,
+	music: MusicIcon,
+	text: FileTextIcon,
+	fullscreen: MaximizeIcon,
+	pencil: PencilIcon,
+	tv: TvIcon,
+	sound: Volume2Icon,
+	muted: VolumeXIcon,
 };

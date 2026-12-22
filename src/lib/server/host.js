@@ -12,18 +12,18 @@ import { getSetting, setSetting } from './db.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 11;
+export const AGENT_VERSION = 12;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
 	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore',
-	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort', 'lib-scan', 'lib-scans'];
+	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort', 'lib-scan', 'lib-scans', 'lib-has', 'lib-types', 'fs-read', 'fs-probe', 'fs-seek', 'fs-play'];
 /** Commands that take a second argument. */
-const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort'];
+const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort', 'fs-play', 'fs-seek'];
 /** Commands that take three (folder, name, byte count). */
-const THREE_ARGS = ['fs-put', 'fs-put-done'];
+const THREE_ARGS = ['fs-put', 'fs-put-done', 'fs-read'];
 
 /** A file path for the agent: "p" + base64url (names may have spaces and Polish letters). @param {string} path */
 export const pathArg = (path) => 'p' + Buffer.from(String(path), 'utf8').toString('base64url');
@@ -511,6 +511,11 @@ export function explainAgent(msg) {
 	if (m.startsWith('invalid value')) return 'Ta wartość jest niepoprawna dla tego ustawienia.';
 	if (m.startsWith('SRC_DIR not set')) return 'Pomocnik nie zna folderu serwera. W folderze panelu: npm run host-setup -- --root.';
 	if (m === 'no-root-helper' || /sudo: a password is required|sudo: .*not allowed/.test(m)) return 'Na maszynie nie ma jeszcze pomocnika root, więc tego nie da się zrobić z panelu. Raz w folderze panelu: npm run host-setup -- --root (zapyta o hasło sudo).';
+	if (m === 'no ffmpeg') return 'Na maszynie nie ma programu ffmpeg, a bez niego panel nie odtworzy filmu. Na maszynie: sudo apt install ffmpeg.';
+	if (m === 'not a media file') return 'Tego pliku nie da się odtworzyć: jest uszkodzony albo to nie film.';
+	if (m === 'server cannot read') return 'Serwer nie ma prawa czytać tego pliku. Użyj „Sprawdź uprawnienia” w tym folderze.';
+	if (m === 'mkdir failed') return 'Nie udało się utworzyć folderu. Dysk może być pełny albo tylko do odczytu.';
+	if (m === 'already exists') return 'Taka nazwa już tu jest.';
 	if (m === 'protected unit') return 'Tej usługi panel nie wyłącza: bez niej maszyna albo połączenie z nią przestałyby działać.';
 	if (m === 'no such unit') return 'Na maszynie nie ma takiej usługi.';
 	return m;

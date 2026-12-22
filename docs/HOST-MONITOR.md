@@ -275,6 +275,21 @@ machine backups inside it are never shown) and any `EXTRA_DIRS` (`:`-separated).
 `/etc/lisek-panel/root.conf`. Paths travel as `p` + base64url, so names with spaces, Polish letters or
 shell characters are safe; the helper resolves symlinks and refuses anything outside those folders.
 
+- The new look (`Files.svelte`; the classic one is `Classic.svelte`, same data and actions) opens with a drop
+  field for files and whole folders. Before anything is sent, a window proposes the library and a name the
+  server's scanner understands (`src/lib/media-names.js`: `Title (Year)/`, `Show/Season 01/Show S01E02`),
+  reuses folders that exist, and leaves out films that are already there. "Another folder" keeps names.
+- Uploads (`src/lib/uploads.svelte.js`) live in the browser tab, not in the page: they go on while other panel
+  pages are open, can be paused, retry after a lost connection and, after a reload, continue when the same file
+  is chosen again (`?have=SIZE` asks the helper how much it has). Each library is scanned once, after its last
+  file, and the page asks (`lib-has`) until the server shows the film.
+- **Opening files** (operator, never backups; agent 12 and helper 11, so run `npm run host-setup` and
+  `npm run host-setup -- --root` once after the update). Pictures, sound, text and films the browser knows are
+  read in ranges (`fs-read`) and served with `Content-Security-Policy: sandbox` and `nosniff`; SVG and HTML are
+  never shown. Other films go through ffmpeg on the machine (`fs-play`): H.264 is repacked without loss,
+  anything else is converted to 720p at low priority. ffmpeg runs as the server's user, never root, may open
+  only local files, stops when the viewer closes, and at most two people can use it at once.
+- Several files can be moved or put in the trash together, with one confirmation; the audit log has a line each.
 - Browse, **Wgraj pliki** or drag and drop (32 MB chunks with progress, resumable by offset; the
   largest file is `UPLOAD_MAX`, default 50 GB; refused when less than 1 GB would be left free),
   **Pobierz**, **Nowy folder**, **Zmień nazwę**, **Przenieś** (operator).
