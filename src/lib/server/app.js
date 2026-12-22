@@ -59,7 +59,7 @@ function init() {
 		setupCode = process.env.PANEL_SETUP_CODE || randomBytes(5).toString('hex').toUpperCase();
 		const msg = `Kod pierwszego uruchomienia panelu: ${setupCode}\nWpisz go na stronie panelu, żeby założyć konto. Ten plik zniknie po założeniu konta.\n`;
 		try {
-			writeFileSync(codeFile, msg);
+			writeFileSync(codeFile, msg, { mode: 0o600 });
 		} catch {}
 		console.log('\n' + '='.repeat(60) + '\n  ' + msg.replace(/\n/g, '\n  ') + '='.repeat(60) + '\n');
 	}
