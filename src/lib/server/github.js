@@ -12,15 +12,21 @@ export class GitHubError extends Error {
 }
 
 /**
- * @param {{ token?: string, apiUrl?: string, db: import('node:sqlite').DatabaseSync, fetchImpl?: typeof fetch, maxParallel?: number }} opts
+ * @param {{ token?: string, apiUrl?: string, db: import('node:sqlite').DatabaseSync, fetchImpl?: typeof fetch, maxParallel?: number, timeoutMs?: number }} opts
  */
-export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fetchImpl = fetch, maxParallel = 6 }) {
+export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fetchImpl = fetch, maxParallel = 6, timeoutMs = 20_000 }) {
 	const base = apiUrl.replace(/\/$/, '') + '/';
 	const rate = { remaining: /** @type {number|null} */ (null), limit: /** @type {number|null} */ (null), reset: /** @type {number|null} */ (null), used: 0, saved: 0 };
 	const getCache = db.prepare('SELECT etag, body FROM cache WHERE url = ?');
 	const putCache = db.prepare(
 		'INSERT INTO cache (url, etag, body, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET etag = excluded.etag, body = excluded.body, fetched_at = excluded.fetched_at'
 	);
+
+	/** How many answers were missing because GitHub did not answer or the limit ran out, and why the last one. */
+	const misses = { count: 0, why: /** @type {'down'|'limit'} */ ('down') };
+	const miss = (/** @type {'down'|'limit'} */ why) => { misses.count++; misses.why = why; };
+	/** After a request that hung, the others do not wait too: they use saved data at once for a short while. */
+	let pauseUntil = 0;
 
 	// Simple semaphore so 14 repos don't open 140 connections at once.
 	let active = 0;
@@ -54,10 +60,16 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		if (cached?.etag && !o.fresh) headers['If-None-Match'] = cached.etag;
 
 		await slot();
+		/** @type {Response} */
 		let res;
+		let text = '';
 		try {
-			res = await fetchImpl(url, { headers });
+			if (Date.now() < pauseUntil) throw new Error('paused');
+			res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+			text = await res.text(); // GitHub can also go silent in the middle of an answer
 		} catch (e) {
+			if (/** @type {any} */ (e)?.name === 'TimeoutError') pauseUntil = Date.now() + 30_000;
+			miss('down');
 			if (cached) return decode(cached.body, o.raw);
 			throw new GitHubError('Brak połączenia z GitHubem', 0);
 		} finally {
@@ -70,14 +82,16 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		}
 		rate.used++;
 		if (!res.ok) {
-			// When limited, old data is better than nothing.
-			if (cached && (res.status === 403 || res.status === 429)) return decode(cached.body, o.raw);
-			const msg = await res.text().then((t) => { try { return String(JSON.parse(t).message || ''); } catch { return ''; } }, () => '');
+			if (res.status >= 500) miss('down');
+			else if (res.status === 429 || (res.status === 403 && rate.remaining === 0)) miss('limit');
+			// When limited or when GitHub has a failure, old data is better than nothing.
+			if (cached && (res.status === 403 || res.status === 429 || res.status >= 500)) return decode(cached.body, o.raw);
+			let msg = '';
+			try { msg = String(JSON.parse(text).message || ''); } catch {}
 			throw new GitHubError(describe(res.status), res.status, msg);
 		}
-		const body = await res.text();
-		putCache.run(key, res.headers.get('etag'), body, Date.now());
-		return decode(body, o.raw);
+		putCache.run(key, res.headers.get('etag'), text, Date.now());
+		return decode(text, o.raw);
 	}
 
 	/**
@@ -96,7 +110,10 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 				Authorization: `Bearer ${t}`,
 				'Content-Type': 'application/json'
 			},
-			body: payload ? JSON.stringify(payload) : undefined
+			body: payload ? JSON.stringify(payload) : undefined,
+			signal: AbortSignal.timeout(timeoutMs)
+		}).catch(() => {
+			throw new GitHubError('GitHub nie odpowiedział. Zanim spróbujesz jeszcze raz, sprawdź na GitHubie, czy to się nie wykonało', 0);
 		});
 		readRate(res);
 		const text = await res.text();
@@ -119,7 +136,7 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		rate.reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
 	}
 
-	return { get, post, rate, hasToken: !!token };
+	return { get, post, rate, misses, hasToken: !!token };
 }
 
 /** @param {string} body @param {boolean|undefined} raw */

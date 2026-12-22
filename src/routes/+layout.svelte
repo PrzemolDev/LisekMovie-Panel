@@ -199,7 +199,7 @@
 				<span class="conn" title={tr(live ? 'Strona odświeża się sama' : 'Brak połączenia na żywo; dane mogą być starsze')}>
 					<span class="dot" class:live aria-hidden="true"></span>
 					<span class="ct">
-						{#if data.status?.updatedAt}{tr(live ? 'Połączono' : 'Bez połączenia')} · {tr(ago(data.status.updatedAt, now))}{:else}{tr("Pobieram dane z GitHuba…")}{/if}
+						{#if data.status?.trouble}{tr(data.status.trouble === 'limit' ? 'Limit GitHuba' : 'GitHub nie odpowiada')}{#if data.status.updatedAt} · {tr('dane sprzed')} {tr(ago(data.status.updatedAt, now).replace(/ temu$/, ''))}{/if}{:else if data.status?.updatedAt}{tr(live ? 'Połączono' : 'Bez połączenia')} · {tr(ago(data.status.updatedAt, now))}{:else}{tr("Pobieram dane z GitHuba…")}{/if}
 						{#if data.mode === 'advanced' && data.status?.rate?.remaining != null}<span class="rate"> {tr("· limit")} {tr(data.status.rate.remaining)}/{tr(data.status.rate.limit)}</span>{/if}
 					</span>
 				</span>

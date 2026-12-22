@@ -39,3 +39,54 @@ test('explainWriteError: plain words for refused actions', async () => {
 	assert.match(explainWriteError(401), /wygasł/);
 	assert.match(explainWriteError(403, ''), /Read and write/);
 });
+
+test('GitHub that hangs: saved data after the time limit, the next requests do not wait, and it is counted', async (t) => {
+	const db = openDb(':memory:');
+	let hang = false;
+	let calls = 0;
+	const f = fakeFetch();
+	const gh = createGitHub({
+		db, apiUrl: 'https://api.test', timeoutMs: 50,
+		fetchImpl: /** @type {any} */ ((url, o) => {
+			calls++;
+			return hang ? new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))) : f.fn(url, o);
+		})
+	});
+	// The time limit alone does not keep Node running (a real, open connection does).
+	const alive = setTimeout(() => {}, 5000);
+	t.after(() => clearTimeout(alive));
+	await gh.get('repos/a/b');
+	assert.equal(gh.misses.count, 0);
+	hang = true;
+	assert.deepEqual(await gh.get('repos/a/b'), { ok: true });
+	assert.deepEqual(await gh.get('repos/a/b'), { ok: true });
+	assert.equal(calls, 2, 'the third request did not wait for a silent GitHub');
+	assert.deepEqual(gh.misses, { count: 2, why: 'down' });
+	await assert.rejects(gh.get('repos/a/new'), /Brak połączenia/);
+});
+
+test('a failure at GitHub (5xx) keeps the saved data and is counted', async () => {
+	const f = fakeFetch();
+	let broken = false;
+	const gh = createGitHub({ db: openDb(':memory:'), apiUrl: 'https://api.test', fetchImpl: /** @type {any} */ ((u, o) => (broken ? new Response('oops', { status: 502 }) : f.fn(u, o))) });
+	await gh.get('repos/a/b');
+	broken = true;
+	assert.deepEqual(await gh.get('repos/a/b'), { ok: true });
+	assert.equal(gh.misses.count, 1);
+});
+
+test('collector: while GitHub is silent the time of the last check stays, with the reason', async () => {
+	const { createCollector } = await import('../src/lib/server/collector.js');
+	const gh = { rate: {}, hasToken: true, misses: { count: 0, why: 'down' }, get: async () => { throw Object.assign(new Error('x'), { status: 404 }); } };
+	const c = createCollector({ db: openDb(':memory:'), gh: /** @type {any} */ (gh), log: () => {} });
+	await c.refresh();
+	const at = c.get().updatedAt;
+	assert.ok(at);
+	assert.equal(c.get().trouble, null);
+	let n = 0;
+	Object.defineProperty(gh.misses, 'count', { get: () => n++ }); // one more missing answer each time it is read
+	await c.refresh();
+	c.stop();
+	assert.equal(c.get().updatedAt, at);
+	assert.equal(c.get().trouble.why, 'down');
+});
