@@ -163,6 +163,7 @@ panel, click **Dołącz do panelu** under the login form, type the code and set 
 2FA. Roles: **Podgląd** (looks only), **Operator** (safe actions such as restarting or updating the
 server, a database backup, security updates), **Administrator** (everything; the most important actions
 ask for the 2FA code). Changing a role or removing a person also asks for your 2FA code.
+A passkey on your account works in place of the code everywhere.
 
 ## Opening the panel from a phone or another computer
 

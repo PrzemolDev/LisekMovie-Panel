@@ -10,6 +10,7 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Gauge from '#lib/components/Gauge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SecondCheck from '#lib/components/SecondCheck.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago, bytes } from '#lib/format.js';
 
@@ -19,6 +20,9 @@
 	let scanning = $state(false);
 	let cleaning = $state(false);
 	let confirmOpen = $state(false);
+	let code = $state('');
+	let codeReady = $state(false);
+	let asking = $state(false);
 	/** @type {string[]} */
 	let picked = $state([]);
 	const items = $derived(data.cleanup?.items ?? []);
@@ -98,7 +102,7 @@
 		{#if !items.length}
 			<p class="mute">{tr("Nie ma nic do sprzątnięcia.")}</p>
 		{:else}
-			<form method="POST" action="?/clean" use:enhance={() => { cleaning = true; return async ({ update }) => { await update({ reset: false }); cleaning = false; confirmOpen = false; picked = []; }; }}>
+			<form method="POST" action="?/clean" use:enhance={() => { cleaning = true; return async ({ update }) => { await update({ reset: false }); cleaning = false; code = ''; confirmOpen = false; picked = []; }; }}>
 				<div class="items">
 					{#each items as i}
 						<label class="item card">
@@ -119,10 +123,10 @@
 						<div class="confirm card">
 							<p><b>{tr("Usunąć")} {tr(picked.length)} {tr(picked.length === 1 ? 'pozycję' : 'pozycji')} {tr("i zwolnić ok.")} {tr(bytes(total))}?</b></p>
 							<p class="small">{tr("Serwer LisekMovie działa dalej, nikt nie zauważy przerwy. Usuniętych rzeczy nie da się przywrócić, ale wszystkie odtworzą się same albo nie są potrzebne.")}</p>
-							{#if needsCode}<label class="small code">{tr("Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)")}<input name="totp" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456" /></label>{/if}
+							{#if needsCode}<SecondCheck bind:code bind:ready={codeReady} bind:busy={asking} disabled={cleaning} label="Kod z aplikacji 2FA (dodatkowe zabezpieczenie przy sprzątaniu systemu)" />{/if}
 							<p class="small mute">{tr("Ta czynność zostanie zapisana w dzienniku zdarzeń.")}</p>
 							<div class="row">
-								<button class="danger" disabled={cleaning}><Icon name={cleaning ? 'spinner' : 'trash'} size={16} class={cleaning ? 'spin' : ''} />{tr(cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń')}</button>
+								<button class="danger" disabled={cleaning || asking || (needsCode && !codeReady)}><Icon name={cleaning ? 'spinner' : 'trash'} size={16} class={cleaning ? 'spin' : ''} />{tr(cleaning ? 'Sprzątam… (może potrwać kilka minut)' : 'Tak, usuń')}</button>
 								<button type="button" onclick={() => (confirmOpen = false)} disabled={cleaning}>{tr("Anuluj")}</button>
 							</div>
 						</div>
@@ -172,7 +176,6 @@
 	.confirm { border-color: var(--danger-line); max-width: 560px; margin-top: 10px; }
 	.confirm p { margin: 4px 0; }
 	.row { display: flex; gap: 8px; margin-top: 8px; }
-	.code { display: grid; gap: 4px; max-width: 260px; margin: 6px 0; }
 	.usage { display: grid; gap: 16px; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); align-items: start; }
 	@media (max-width: 760px) { .usage { grid-template-columns: 1fr; } }
 	table { width: 100%; border-collapse: collapse; }

@@ -11,6 +11,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SecondCheck from '#lib/components/SecondCheck.svelte';
 	import Tasks from './Tasks.svelte';
 	import { accept, hints } from '#lib/terminal-hints.js';
 	import { KEYS, MORE_KEYS, danger, explain, explainError, findTasks, screenState } from '#lib/terminal-guide.js';
@@ -20,6 +21,10 @@
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
+	/** The second check when opening a session. */
+	let code = $state('');
+	let codeReady = $state(false);
+	let asking = $state(false);
 	const tr = useTr();
 	const t = $derived(data.term);
 	const ready = $derived(t.enabled && t.key && t.configured && data.actionsEnabled);
@@ -356,12 +361,12 @@
 				<li>{tr("Sesja kończy się po")} {tr(t.minutes)} {tr("min albo po")} {tr(t.idleMinutes)} {tr("min bez pisania.")}</li>
 				<li>{tr("Każda wpisana linia trafia do dziennika zdarzeń, a cały przebieg do zapisu sesji. Hasła wpisywane po „password:” nie są zapisywane.")}</li>
 			</ul>
-			<form method="POST" action="?/unlock" use:enhance={() => async ({ update }) => update({ reset: true })}>
+			<form method="POST" action="?/unlock" use:enhance={() => async ({ update }) => { await update({ reset: true }); code = ''; }}>
 				<input type="hidden" name="cols" value={cols} />
 				<input type="hidden" name="rows" value={rows} />
-				<label>{tr("Twoje hasło do panelu")}<input name="password" type="password" autocomplete="current-password" required /></label>
-				<label>{tr("Kod z aplikacji 2FA")}<input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{'{6,7}'}" placeholder="123456" required /></label>
-				<button class="primary"><Icon name="terminal" size={16} />{tr("Otwórz terminal")}</button>
+				{#if data.hasPassword}<label>{tr("Twoje hasło do panelu")}<input name="password" type="password" autocomplete="current-password" required /></label>{/if}
+				<SecondCheck bind:code bind:ready={codeReady} bind:busy={asking} label="Kod z aplikacji 2FA" />
+				<button class="primary" disabled={asking || !codeReady}><Icon name="terminal" size={16} />{tr("Otwórz terminal")}</button>
 			</form>
 			{#if form?.error}<p class="small badc" role="alert">{tr(form.error)}</p>{/if}
 		</article>

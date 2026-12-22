@@ -3,10 +3,9 @@
 <script>
 	import { deserialize, enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
 	import { useTr } from '#lib/i18n.js';
 	import { requiredRole, roleBlock } from '#lib/roles.js';
-	import { passkeyConfirm, passkeySupport } from '#lib/passkey-client.js';
+	import SecondCheck from './SecondCheck.svelte';
 	import { toast } from '#lib/toast.svelte.js';
 	import { bytes } from '#lib/format.js';
 	import Icon from './Icon.svelte';
@@ -15,8 +14,6 @@
 	let { fix, info, primary = false, disabled = false } = $props();
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
-	/** @type {HTMLFormElement|undefined} */
-	let formEl = $state();
 	/** @type {any} */
 	let p = $state(null);
 	let error = $state('');
@@ -30,10 +27,8 @@
 	const items = $derived(/** @type {any[]} */ (p?.items ?? []));
 	const total = $derived(items.filter((i) => picked.includes(i.id)).reduce((s, i) => s + i.bytes, 0));
 	const needCode = $derived(items.some((i) => i.code && picked.includes(i.id)));
-	const withTotp = $derived(page.data.confirmWith?.totp ?? true);
-	let supported = $state(false);
-	onMount(() => (supported = passkeySupport() === 'ok'));
-	const canPasskey = $derived(!!page.data.confirmWith?.passkey && supported);
+	let ready = $state(false);
+	let asking = $state(false);
 
 	async function open() {
 		const mine = ++ask;
@@ -55,16 +50,6 @@
 			if (mine === ask) error = 'Panel nie dostał odpowiedzi. Sprawdź połączenie i spróbuj ponownie.';
 		}
 	}
-	async function withPasskey() {
-		error = '';
-		busy = true;
-		const r = await passkeyConfirm();
-		busy = false;
-		if (!r.ok) return (error = r.error ?? '');
-		code = r.token;
-		// The hidden field takes the token on the next frame.
-		requestAnimationFrame(() => formEl?.requestSubmit());
-	}
 	const tr = useTr();
 </script>
 
@@ -75,7 +60,6 @@
 
 <dialog bind:this={dlg} aria-labelledby="{id}t" oncancel={(e) => busy && e.preventDefault()} onclose={() => ask++} onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
 	<form
-		bind:this={formEl}
 		method="POST"
 		action="/maszyna/diagnostyka?/repair"
 		use:enhance={() => {
@@ -121,12 +105,7 @@
 				<p class="time"><Icon name="ok" size={15} />{tr('Oglądanie nie zostanie przerwane.')}</p>
 			{/if}
 			{#if needCode}
-				{#if withTotp}
-					<label class="code">{tr('Kod z aplikacji 2FA (dodatkowe zabezpieczenie)')}
-						<input name="totp" bind:value={code} inputmode="numeric" autocomplete="one-time-code" required={!code.startsWith('pk:')} pattern={code.startsWith('pk:') ? undefined : '[0-9 ]{6,7}'} placeholder="123456" /></label>
-				{:else}<input type="hidden" name="totp" value={code} />{/if}
-				{#if canPasskey}<button type="button" onclick={withPasskey} disabled={busy}><Icon name="key" size={16} />{tr(withTotp ? 'albo potwierdź kluczem dostępu' : 'Potwierdź kluczem dostępu')}</button>
-				{:else if !withTotp}<p class="note warn">{tr('To konto potwierdza ważne akcje kluczem dostępu, a ta przeglądarka albo adres go nie obsługuje. Otwórz panel przez http://localhost albo HTTPS.')}</p>{/if}
+				<SecondCheck bind:code bind:ready bind:busy={asking} disabled={busy} />
 			{/if}
 			<p class="audit"><Icon name="log" size={14} />{tr('Zapisze się w dzienniku zdarzeń: kto, co i kiedy.')}</p>
 		{:else if !error}
@@ -136,7 +115,7 @@
 		{#if busy}<p class="load" role="status"><Icon name="spinner" size={16} class="spin" />{tr('Naprawiam i sprawdzam, czy pomogło. Nie zamykaj tej strony…')}</p>{/if}
 		<div class="btns">
 			<button type="button" onclick={() => dlg?.close()} disabled={busy}>{tr(p && !p.blocked ? 'Anuluj' : 'Zamknij')}</button>
-			{#if p && !p.blocked}<button class="primary" disabled={busy || (items.length > 0 && !picked.length) || (needCode && !withTotp && !code)}><Icon name={busy ? 'spinner' : 'check'} size={16} class={busy ? 'spin' : ''} />{tr(busy ? 'Naprawiam…' : 'Zgadzam się, napraw')}</button>{/if}
+			{#if p && !p.blocked}<button class="primary" disabled={busy || (items.length > 0 && !picked.length) || asking || (needCode && !ready)}><Icon name={busy ? 'spinner' : 'check'} size={16} class={busy ? 'spin' : ''} />{tr(busy ? 'Naprawiam…' : 'Zgadzam się, napraw')}</button>{/if}
 		</div>
 	</form>
 </dialog>
@@ -170,6 +149,5 @@
 	.note.warn { background: var(--warn-soft); }
 	.note.bad { background: var(--bad-soft); }
 	.note :global(.ico) { flex: none; margin-top: 2px; }
-	.code { margin-top: 12px; max-width: 280px; }
 	.btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
 </style>

@@ -10,10 +10,11 @@ import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import * as OTPAuth from 'otpauth';
+import { DatabaseSync } from 'node:sqlite';
 
 const dir = mkdtempSync(join(tmpdir(), 'lmp-terminal-'));
 const MOCK = 5781, PANEL = 5790;
-const base = `http://127.0.0.1:${PANEL}`;
+const base = `http://localhost:${PANEL}`; // a passkey needs a host name, not an IP address
 const outDir = 'test-results/terminal';
 mkdirSync(outDir, { recursive: true });
 const data = join(dir, 'data'), home = join(dir, 'home'), bin = join(dir, 'bin');
@@ -193,6 +194,48 @@ try {
 
 	await p.click('button:has-text("Zakończ")');
 	await p.waitForSelector('input[name=totp]');
+	await p.setViewportSize({ width: 1440, height: 1000 });
+
+	// A passkey instead of the 2FA code. Without one on the account there is no button for it.
+	const useKey = p.locator('button', { hasText: 'potwierdź kluczem dostępu' });
+	assert.equal(await useKey.count(), 0);
+	const cdp = await ctx.newCDPSession(p);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+	const next = setupAt + 60000; // the codes before this one are used up
+	if (Date.now() < next - 29000) await p.waitForTimeout(next - 29000 - Date.now());
+	await p.goto(base + '/ustawienia?zakladka=konto');
+	await p.fill('.addkey input[name=totp]', totp.generate({ timestamp: Math.max(next, Date.now()) }));
+	await p.click('.addkey button.primary');
+	await p.waitForSelector('.keys li');
+	await p.goto(base + '/maszyna/terminal');
+	await useKey.click();
+	assert.ok(await p.evaluate(() => document.activeElement?.getAttribute('name') === 'password'), 'an empty password is asked for before the passkey');
+	await p.fill('input[name=password]', 'wrong-password-123');
+	await useKey.click();
+	await p.waitForSelector('[role=alert]:has-text("się nie zgadza")');
+	await p.fill('input[name=password]', PASSWORD);
+	await p.screenshot({ path: `${outDir}/unlock.png`, fullPage: true });
+	await p.setViewportSize({ width: 390, height: 844 });
+	await p.screenshot({ path: `${outDir}/unlock-phone.png`, fullPage: true });
+	await p.setViewportSize({ width: 1440, height: 1000 });
+	await useKey.click();
+	await state('Gotowy na polecenie');
+	await p.click('button:has-text("Zakończ")');
+	await p.waitForSelector('.unlock');
+	// An account that has only passkeys: no password field, the passkey alone opens the terminal.
+	const db = new DatabaseSync(join(data, 'panel.db'));
+	db.exec("PRAGMA busy_timeout = 3000; UPDATE users SET pw_hash = '', totp_secret = ''");
+	db.close();
+	await p.goto(base + '/maszyna/terminal');
+	assert.equal(await p.locator('.unlock input[name=password], .unlock input[name=totp]').count(), 0);
+	assert.ok(await p.locator('.unlock button.primary').isDisabled(), 'nothing to send before the passkey');
+	const r = await p.request.post(base + '/maszyna/terminal?/unlock', { form: { password: '', totp: '' }, headers: { Origin: base, 'x-sveltekit-action': 'true' } });
+	assert.match(await r.text(), /"type":"failure"/, 'an empty password never opens an account without one');
+	await p.locator('button', { hasText: 'Potwierdź kluczem dostępu' }).click();
+	await state('Gotowy na polecenie');
+	await p.click('button:has-text("Zakończ")');
+	await p.waitForSelector('.unlock');
 	assert.deepEqual(errors, [], 'no errors in the browser');
 	await browser.close();
 	console.log('terminal: OK, screenshots in ' + outDir + '/');

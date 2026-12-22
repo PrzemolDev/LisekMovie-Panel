@@ -62,6 +62,8 @@ Windows: needs the built-in OpenSSH client (Settings → Apps → Optional featu
 Docker: the image includes `openssh-client`; run `npm run host-setup` on a machine with the same
 `data/` folder, or copy `data/host_key*` into the volume.
 
+Wherever this page says "2FA" or "2FA code", a passkey added to the account works too.
+
 ## Moving to a new machine
 
 Nothing in the panel is tied to one machine: it finds the server's service, disks, sensors, graphics, network cards
@@ -301,7 +303,8 @@ Off by default, behind two independent locks:
 2. In the panel: `PANEL_TERMINAL=1` (and `PANEL_ACTIONS=1`) in `.env`.
 
 Then the tab shows for administrators in advanced mode only. Opening a session asks for the panel
-password and a 2FA code again (login rate limit applies). One session per person; it ends after
+password again plus a 2FA code or a passkey (login rate limit applies; an account that has only
+passkeys needs just the passkey). One session per person; it ends after
 `PANEL_TERMINAL_MINUTES` (default 15, at most 120) or `PANEL_TERMINAL_IDLE_MINUTES` without typing
 (default 5), on logout, or when the shell exits. `sudo` inside asks for the machine user's password as usual.
 

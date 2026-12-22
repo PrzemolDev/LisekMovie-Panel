@@ -90,7 +90,7 @@
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Dysk")}</b> {tr("i kliknij")} <b>{tr("Sprawdź, co zajmuje miejsce")}</b> {tr("(kilka sekund do minuty).")}</li>
 			<li>{tr("Na liście „Co można bezpiecznie usunąć” zaznacz pozycje z zielonym znaczkiem")} <b>{tr("bezpieczne")}</b>{tr(". Przy każdej jest rozmiar i opis.")}</li>
-			<li>{tr("Kliknij")} <b>{tr("Usuń zaznaczone")}</b>{tr(", przeczytaj podsumowanie i potwierdź. Przy pozycjach systemowych panel poprosi o kod 2FA.")}</li>
+			<li>{tr("Kliknij")} <b>{tr("Usuń zaznaczone")}</b>{tr(", przeczytaj podsumowanie i potwierdź. Przy pozycjach systemowych panel poprosi o kod 2FA albo klucz dostępu.")}</li>
 			<li>{tr("„Cały folder kompilacji” zwalnia najwięcej, ale następna aktualizacja potrwa wtedy dużo dłużej. Wybierz go, gdy samo bezpieczne sprzątanie nie wystarczy.")}</li>
 		</ol>
 		<p class="small">{tr("Filmy, seriale, muzyka i inne pliki biblioteki nigdy nie są na tej liście. Panel ich sam nie usuwa.")}</p>
@@ -100,7 +100,7 @@
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Usługi")}</b>{tr(". Przy każdej usłudze z błędem jest jej prosta nazwa, opis i fragment logu z przyczyną.")}</li>
 			<li><b>{tr("Uruchom ponownie")}</b> {tr("próbuje jeszcze raz.")} <b>{tr("Ukryj błąd")}</b> {tr("czyści czerwony znaczek, gdy usługa nie jest ważna albo problem już minął.")}</li>
-			<li><b>{tr("Wyłącz usługę")}</b> {tr("jest dla usług, które ciągle się psują i nie są potrzebne. Wymaga kodu 2FA. Usług potrzebnych do połączenia z maszyną panel nie wyłączy.")}</li>
+			<li><b>{tr("Wyłącz usługę")}</b> {tr("jest dla usług, które ciągle się psują i nie są potrzebne. Wymaga kodu 2FA albo klucza dostępu. Usług potrzebnych do połączenia z maszyną panel nie wyłączy.")}</li>
 		</ol>
 	</details>
 	<details class="card">
@@ -112,7 +112,7 @@
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Serwer")}</b>{tr(". W „Kopie bazy danych” widać, kiedy była ostatnia kopia. Aktualizacja serwera sama robi kopię przed każdą zmianą.")}</li>
 			<li><b>{tr("Zrób kopię teraz")}</b> {tr("zapisuje całą bazę (konta, biblioteki, postęp oglądania) w jednym pliku na maszynie. Serwer działa dalej.")}</li>
-			<li><b>{tr("Przywróć")}</b> {tr("cofa bazę do stanu z tej kopii. Wymaga kodu 2FA. Najpierw panel robi kopię obecnej bazy, więc da się to cofnąć. Na minutę lub dwie serwer jest wyłączony.")}</li>
+			<li><b>{tr("Przywróć")}</b> {tr("cofa bazę do stanu z tej kopii. Wymaga kodu 2FA albo klucza dostępu. Najpierw panel robi kopię obecnej bazy, więc da się to cofnąć. Na minutę lub dwie serwer jest wyłączony.")}</li>
 			<li>{tr("Jeśli przywracanie się nie uda, baza zostaje dokładnie taka, jak przed nim.")}</li>
 		</ol>
 	</details>
@@ -171,7 +171,7 @@
 		<summary>{tr("Terminal krok po kroku")}</summary>
 		<ol>
 			<li>{tr("Terminal jest domyślnie wyłączony. Włącza go administrator: na komputerze z panelem")} <code>{tr("npm run host-setup -- --terminal")}</code>{tr(", potem")} <code>{tr("PANEL_TERMINAL=1")}</code> {tr("w pliku")} <code>{tr(".env")}</code> {tr("i ponowne uruchomienie panelu.")}</li>
-			<li>{tr("Zakładka")} <b>{tr("Maszyna → Terminal")}</b> {tr("pokazuje się tylko administratorowi w trybie zaawansowanym. Otwarcie wymaga hasła i kodu 2FA.")}</li>
+			<li>{tr("Zakładka")} <b>{tr("Maszyna → Terminal")}</b> {tr("pokazuje się tylko administratorowi w trybie zaawansowanym. Otwarcie wymaga hasła oraz kodu 2FA albo klucza dostępu.")}</li>
 			<li>{tr("Nie znasz poleceń? Kliknij zadanie na liście „Co chcesz zrobić?” obok ekranu. Rzeczy z napisem „tylko sprawdza” niczego nie zepsują. Panel mówi, na co patrzeć, i tłumaczy błędy.")}</li>
 			<li>{tr("Pisz w polu pod ekranem. Podpowiedzi pokazują się nad nim:")} <b>{tr("Tab")}</b> {tr("wpisuje podświetloną, kolejny Tab przechodzi do następnej, strzałki wybierają, Enter wysyła.")}</li>
 			<li>{tr("Sesja kończy się sama po 15 minutach albo po 5 minutach bez pisania. Każda wpisana linia trafia do dziennika zdarzeń; hasła (po „password:”) nie.")}</li>
