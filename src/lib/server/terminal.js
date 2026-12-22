@@ -8,7 +8,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { join } from 'node:path';
 import { sshArgs } from './host.js';
 
-/** @typedef {{ id: string, userId: number, user: string, started: number, ends: number, last: number, child: import('node:child_process').ChildProcess, out: Buffer[], outBytes: number, listeners: Set<(ev: string, data: any) => void>, log: import('node:fs').WriteStream, file: string, line: string, secret: boolean, closed: string|null }} Session */
+/** @typedef {{ id: string, userId: number, user: string, started: number, ends: number, last: number, child: import('node:child_process').ChildProcess, out: Buffer[], outBytes: number, listeners: Set<(ev: string, data: any) => void>, log: import('node:fs').WriteStream, file: string, line: string, secret: boolean, closed: string|null, cols: number, rows: number }} Session */
 
 /** The end of the output looks like a password prompt (sudo, su, ssh): the next line is not recorded. */
 export const PASSWORD_PROMPT = /(password|passphrase|hasło)[^\n]{0,80}:\s*$/i;
@@ -141,7 +141,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 			const child = spawnImpl('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
 			const log = createWriteStream(join(dir, file), { flags: 'a', mode: 0o600 });
 			/** @type {Session} */
-			const s = { id, userId: user.id, user: user.name, started, ends: started + st.minutes * 60000, last: started, child, out: [], outBytes: 0, listeners: new Set(), log, file, line: '', secret: false, closed: null };
+			const s = { id, userId: user.id, user: user.name, started, ends: started + st.minutes * 60000, last: started, child, out: [], outBytes: 0, listeners: new Set(), log, file, line: '', secret: false, closed: null, cols: c, rows: r };
 			let tail = '';
 			sessions.set(id, s);
 			log.write(JSON.stringify({ t: started, start: user.name, machine: target(), cols: c, rows: r }) + '\n');

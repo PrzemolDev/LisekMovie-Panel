@@ -2,6 +2,8 @@
 // Connects the panel to the machine that runs the LisekMovie server (the "Maszyna" tab).
 //
 //   npm run host-setup                      install or update the agent, allow the panel's key
+//   npm run host-setup -- --new-machine     the server moved to another machine (or its system was installed again):
+//                                           asks for the new address, saves it in .env and installs the agent there
 //   npm run host-setup -- --root            install the root helper (restart services, clean the disk; asks for the sudo password)
 //   npm run host-setup -- --remove          take the key and the agent off the machine
 //   npm run host-setup -- --terminal        allow the browser terminal (Etap 4): a second key that may only open
@@ -13,10 +15,11 @@
 // command="…agent.sh",restrict: that key can run only the agent, never a shell.
 // The machine's password is typed only into ssh's own prompt. This script never sees or saves it.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, appendFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setEnvValue } from './env-file.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -37,11 +40,45 @@ const dataDir = resolve(process.env.DATA_DIR || 'data');
 mkdirSync(dataDir, { recursive: true });
 
 let target = process.env.LISEK_HOST_SSH?.trim() || '';
+const TARGET = /^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$/;
+
+// The server moved: new address, and the old machine's identity is no longer expected there.
+const newMachine = args.includes('--new-machine');
+if (newMachine) {
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	const lines = rl[Symbol.asyncIterator]();
+	/** @param {string} q */
+	const askFor = async (q) => {
+		process.stdout.write(q);
+		return String((await lines.next()).value ?? '').trim();
+	};
+	console.log('Podłączam panel do nowej maszyny. Przygotuj jej adres i nazwę użytkownika (login). O hasło zapyta dopiero ssh.\n');
+	const next = (await askFor(`Użytkownik i adres nowej maszyny (np. lisek@192.168.1.20)${target ? `, Enter = bez zmian (${target})` : ''}: `)) || target;
+	if (!TARGET.test(next)) fail('To nie wygląda jak użytkownik@adres.');
+	const oldHost = target.split('@')[1] ?? '', host = next.split('@')[1];
+	const url = process.env.LISEK_SERVER_URL?.trim() || '';
+	const guess = url && oldHost && url.includes(`//${oldHost}`) ? url.replace(`//${oldHost}`, `//${host}`) : url || `http://${host}:8096`;
+	const nextUrl = (await askFor(`Adres serwera LisekMovie, Enter = ${guess}: `)) || guess;
+	if (!/^https?:\/\/[^\s"'#]+$/.test(nextUrl)) fail('Adres serwera musi zaczynać się od http:// albo https://');
+	rl.close();
+	let text = existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';
+	text = setEnvValue(text, 'LISEK_HOST_SSH', next);
+	text = setEnvValue(text, 'LISEK_SERVER_URL', nextUrl);
+	// The old machine's display name would mislead; empty = the machine's own name.
+	if (process.env.LISEK_HOST_NAME?.trim()) text = setEnvValue(text, 'LISEK_HOST_NAME', '');
+	writeFileSync(envFile, text, { mode: 0o600 });
+	console.log('\nZapisano nowe adresy w pliku .env (stare zostały obok jako komentarz).');
+	Object.assign(process.env, { LISEK_HOST_SSH: next, LISEK_SERVER_URL: nextUrl, LISEK_HOST_NAME: '' });
+	target = next;
+	const known = hostConfig(dataDir).knownHosts;
+	if (existsSync(known)) renameSync(known, known + '.old');
+	if (process.env.LISEK_HOST_SSH_PORT?.trim() && process.env.LISEK_HOST_SSH_PORT.trim() !== '22') console.log(`Uwaga: w .env jest port ssh ${process.env.LISEK_HOST_SSH_PORT}. Jeśli nowa maszyna używa zwykłego portu, usuń linię LISEK_HOST_SSH_PORT.`);
+}
 if (!target) {
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
 	target = (await rl.question('Użytkownik i adres maszyny (np. lisek@192.168.1.20): ')).trim();
 	rl.close();
-	if (!/^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$/.test(target)) fail('To nie wygląda jak użytkownik@adres.');
+	if (!TARGET.test(target)) fail('To nie wygląda jak użytkownik@adres.');
 	appendFileSync(envFile, `\n# Server machine for the "Maszyna" tab (docs/HOST-MONITOR.md)\nLISEK_HOST_SSH=${target}\n`);
 	console.log('Zapisano LISEK_HOST_SSH w pliku .env.');
 	process.env.LISEK_HOST_SSH = target;
@@ -168,8 +205,10 @@ if (args.includes('--root') || args.includes('--allow-restart')) {
 		'sudo install -o root -g root -m 755 -D "$t" /usr/local/libexec/lisek-panel-root; rm -f "$t"',
 		// The server checkout that ~/update.sh updates with sudo (first `cd /path` in it); the helper updates only that folder.
 		`src=$(sed -n 's/^[[:space:]]*cd[[:space:]]\\{1,\\}\\(\\/[A-Za-z0-9._\\/-]*\\).*/\\1/p' ~/update.sh 2>/dev/null | head -n 1) && { [ -f "$src/update-linux.sh" ] || src=''; }`,
+		// No ~/update.sh (a server installed with install-linux.sh has none): keep a folder set by hand; the helper also finds the installation itself.
+		`{ [ -n "$src" ] || src=$(sed -n 's/^SRC_DIR=//p' /etc/lisek-panel/root.conf 2>/dev/null | tail -n 1); true; }`,
 		`{ printf 'SERVICE=%s\\nSRC_DIR=%s\\n' '${svc}' "$src"; grep -v '^SERVICE=\\|^SRC_DIR=' /etc/lisek-panel/root.conf 2>/dev/null || true; } | sudo install -o root -g root -m 644 -D /dev/stdin /etc/lisek-panel/root.conf`,
-		'{ [ -n "$src" ] && echo "Aktualizacja serwera z panelu: przez pomocnika, folder $src" || echo "Nie znalazłem folderu serwera w ~/update.sh: aktualizacja z panelu zostaje po staremu."; }',
+		'{ [ -n "$src" ] && echo "Aktualizacja serwera z panelu: przez pomocnika, folder $src" || echo "Sposób instalacji serwera pomocnik rozpozna sam (zobaczysz go w Maszyna → Serwer)."; }',
 		`echo '${user} ALL=(root) NOPASSWD: /usr/local/libexec/lisek-panel-root' | sudo tee /etc/sudoers.d/lisek-panel.tmp >/dev/null`,
 		'sudo visudo -cf /etc/sudoers.d/lisek-panel.tmp && sudo chmod 440 /etc/sudoers.d/lisek-panel.tmp && sudo mv /etc/sudoers.d/lisek-panel.tmp /etc/sudoers.d/lisek-panel',
 		'echo OK'
@@ -202,7 +241,7 @@ echo "Agent zainstalowany w $HOME/.lisek-panel/agent.sh"
 `;
 console.log(`\nInstaluję agenta na ${cfg.target}. Jeśli ssh zapyta o hasło do maszyny, wpisz je (panel go nie widzi i nie zapisuje).\n`);
 const code = await sshInteractive([cfg.target, 'bash -s'], installer);
-if (code !== 0) fail('Instalacja się nie udała (zobacz komunikat ssh wyżej). Sprawdź WireGuard, adres i hasło.');
+if (code !== 0) fail('Instalacja się nie udała (zobacz komunikat ssh wyżej). Sprawdź WireGuard, adres i hasło. Jeśli ssh pisze „Host key verification failed”, a to nowa albo przeinstalowana maszyna, uruchom: npm run host-setup -- --new-machine');
 
 // 3. Try the key.
 try {
@@ -210,9 +249,18 @@ try {
 	console.log(`\n✔ Działa. ${s.hostname}: CPU ${Math.round(s.cpu)}%, RAM ${Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100)}%, serwer LisekMovie ${s.service.running ? 'działa' : 'NIE działa'} (${s.service.name}, ${s.service.manager}).`);
 	if (!s.rootHelper || !s.service.canRestart) {
 		if (s.service.manager === 'system' && !s.rootHelper) console.log('Restart i sprzątanie z panelu: uruchom „npm run host-setup -- --root” (zapyta o hasło sudo).');
-		else if (s.service.manager === 'none') console.log('Restart z panelu: na maszynie nie ma usługi systemd dla serwera. Zobacz docs/HOST-MONITOR.md, „Restart”.');
+		else if (s.service.manager === 'none' && !newMachine) console.log('Restart z panelu: na maszynie nie ma usługi systemd dla serwera. Zobacz docs/HOST-MONITOR.md, „Restart”.');
 	}
-	console.log('Uruchom panel ponownie i otwórz zakładkę „Maszyna”.');
+	if (newMachine) {
+		const dead = !s.service.running;
+		console.log(`
+Co dalej, po kolei:
+  1. npm run host-setup -- --root        (przyciski: restart, aktualizacja, kopie bazy, sprzątanie; zapyta o hasło)`
+			+ (existsSync(join(dataDir, 'host_term_key')) ? '\n  2. npm run host-setup -- --terminal    (terminal w przeglądarce; zapyta o hasło)' : '')
+			+ `\n  Potem uruchom panel ponownie i wejdź w Maszyna → Diagnostyka → „Sprawdź wszystko”.`
+			+ (process.env.LISEK_STATS_KEY?.trim() ? '\n  Statystyki oglądania: nowy serwer nie zna starego klucza, chyba że przeniesiono na niego bazę. Nowy klucz (uprawnienie stats) wpisz w .env jako LISEK_STATS_KEY.' : '')
+			+ (dead ? '\n  Uwaga: na maszynie nie działa jeszcze serwer LisekMovie. Krok 1 zrób dopiero, gdy będzie zainstalowany i uruchomiony (pomocnik zapisuje nazwę jego usługi).' : ''));
+	} else console.log('Uruchom panel ponownie i otwórz zakładkę „Maszyna”.');
 } catch (e) {
 	fail('Agent zainstalowany, ale klucz nie działa: ' + /** @type {Error} */ (e).message);
 }

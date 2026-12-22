@@ -3,7 +3,7 @@
 // cursor, Tab puts it in and pressing Tab again moves to the next one. Arrows pick, Enter sends.
 // Pure functions: the page and the tests use the same code.
 
-/** Command templates. {unit} {container} {dir} {file} {host} {pkg} are filled from VALUES / the machine. */
+/** Command templates. {unit} {container} {dir} {file} {host} {pkg}… are filled from VALUES / the machine. */
 export const COMMANDS = /** @type {const} */ ([
 	['systemctl status {unit}', 'stan usługi: działa czy nie, od kiedy, ostatnie linie logu'],
 	['sudo systemctl restart {unit}', 'uruchom usługę ponownie'],
@@ -45,6 +45,48 @@ export const COMMANDS = /** @type {const} */ ([
 	['docker logs --tail 100 -f {container}', 'log kontenera na żywo'],
 	['docker compose ps', 'kontenery z pliku compose w tym folderze'],
 	['bash ~/update.sh', 'aktualizacja serwera LisekMovie skryptem'],
+	['systemctl list-units --type=service --state=running', 'usługi, które teraz działają'],
+	['sudo systemctl enable --now {unit}', 'włącz usługę teraz i przy każdym starcie maszyny'],
+	['systemctl is-active {unit}', 'jednym słowem: działa czy nie'],
+	['journalctl -u {unit} --since today --no-pager', 'dzisiejszy log usługi'],
+	['journalctl --disk-usage', 'ile miejsca zajmują logi systemu'],
+	['sudo dmesg -T | tail -50', 'ostatnie komunikaty systemu i sprzętu (dyski, USB)'],
+	['du -sh {dir}', 'ile miejsca zajmuje folder'],
+	['ncdu {dir}', 'przeglądarka zajętego miejsca (q kończy)'],
+	['df -i', 'czy nie skończyły się numery plików (rzadkie)'],
+	['head -n 20 {file}', 'początek pliku'],
+	['grep -i error {file}', 'linie z błędami w pliku'],
+	['wc -l {file}', 'ile linii ma plik'],
+	['find ~ -iname "*.log"', 'znajdź pliki po nazwie w twoim folderze'],
+	['mkdir -p {dir}', 'zrób nowy folder'],
+	['cp -i {file} {dir}', 'skopiuj plik (zapyta przed nadpisaniem)'],
+	['mv -i {file} {dir}', 'przenieś plik albo zmień nazwę (zapyta przed nadpisaniem)'],
+	['man {cmd}', 'instrukcja polecenia (q kończy)'],
+	['which {cmd}', 'czy program jest zainstalowany i gdzie'],
+	['whoami', 'jako kto działasz na maszynie'],
+	['w', 'kto jest teraz zalogowany'],
+	['date', 'data i godzina maszyny'],
+	['cat /etc/os-release', 'wersja systemu'],
+	['uname -a', 'wersja jądra systemu i rodzaj procesora'],
+	['lscpu', 'dokładne dane procesora'],
+	['nvidia-smi', 'karta graficzna NVIDIA: zajętość i temperatura'],
+	['vainfo', 'czy działa sprzętowe przetwarzanie filmów (Intel, AMD)'],
+	['ip route', 'przez co maszyna łączy się z internetem'],
+	['curl -I http://localhost:8096', 'czy serwer LisekMovie odpowiada na tej maszynie'],
+	['wget {url}', 'pobierz plik z internetu'],
+	['sudo ufw allow {port}', 'otwórz port w zaporze'],
+	['apt search {pkg}', 'szukaj programu'],
+	['sudo apt autoremove', 'usuń niepotrzebne resztki po aktualizacjach'],
+	['docker ps -a', 'wszystkie kontenery, także zatrzymane'],
+	['docker restart {container}', 'uruchom kontener ponownie'],
+	['docker stop {container}', 'zatrzymaj kontener'],
+	['docker start {container}', 'włącz zatrzymany kontener'],
+	['docker stats --no-stream', 'zużycie procesora i pamięci przez kontenery'],
+	['docker compose up -d', 'włącz kontenery z pliku compose w tym folderze'],
+	['docker compose pull', 'pobierz nowsze wersje kontenerów'],
+	['sudo shutdown -h now', 'wyłącz maszynę (włączysz ją tylko przyciskiem albo przez sieć)'],
+	['sudo shutdown -c', 'odwołaj zaplanowane wyłączenie'],
+	['fg', 'wróć do programu wstrzymanego przez Ctrl+Z'],
 	['timedatectl', 'czas i strefa czasowa'],
 	['hostnamectl', 'nazwa i system maszyny'],
 	['sudo reboot', 'uruchom maszynę ponownie (terminal się rozłączy)'],
@@ -60,11 +102,14 @@ export const VALUES = {
 	dir: ['~', '/opt/lisekmovie', '/var/log', '/var/backups/lisekmovie', '~/.lisek-panel', '/srv'],
 	file: ['~/update.sh', '/opt/lisekmovie/install.conf', '/var/log/syslog', '~/.lisek-panel/update.log'],
 	host: ['1.1.1.1', 'github.com'],
-	pkg: ['htop', 'lm-sensors', 'ncdu']
+	pkg: ['htop', 'lm-sensors', 'ncdu'],
+	cmd: ['systemctl', 'journalctl', 'ls', 'df', 'docker'],
+	url: ['https://'],
+	port: ['8096/tcp', '22/tcp']
 };
 
 /** Names shown for a placeholder in the grey hint. */
-export const PLACEHOLDER = { unit: '<usługa>', container: '<kontener>', dir: '<folder>', file: '<plik>', host: '<adres>', pkg: '<program>' };
+export const PLACEHOLDER = { unit: '<usługa>', container: '<kontener>', dir: '<folder>', file: '<plik>', host: '<adres>', pkg: '<program>', cmd: '<polecenie>', url: '<adres strony>', port: '<port>' };
 
 /** Words of a line; quotes keep spaces. @param {string} s */
 export function words(s) {

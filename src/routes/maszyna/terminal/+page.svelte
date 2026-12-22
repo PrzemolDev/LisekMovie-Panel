@@ -8,13 +8,19 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Help from '#lib/components/Help.svelte';
+	import Status from '#lib/components/Status.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tasks from './Tasks.svelte';
 	import { accept, hints } from '#lib/terminal-hints.js';
+	import { KEYS, MORE_KEYS, danger, explain, explainError, findTasks, screenState } from '#lib/terminal-guide.js';
+	import { setPref } from '#lib/prefs.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import '@xterm/xterm/css/xterm.css';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
+	const tr = useTr();
 	const t = $derived(data.term);
 	const ready = $derived(t.enabled && t.key && t.configured && data.actionsEnabled);
 
@@ -24,7 +30,8 @@
 	let cols = $state(100), rows = $state(28);
 	$effect(() => {
 		if (!box) return;
-		const w = box.clientWidth - 24;
+		// The list of things to do takes a column beside the screen on a wide window.
+		const w = box.clientWidth - 26 - (window.innerWidth > 1100 ? 360 : 0);
 		cols = Math.max(40, Math.min(240, Math.floor(w / 8.43)));
 		rows = window.innerWidth < 700 ? 20 : 28;
 	});
@@ -56,16 +63,18 @@
 			if (!alive) return;
 			term = new Terminal({ cols, rows, fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace', fontSize: 14, cursorBlink: true, scrollback: 5000, theme: { background: '#0a0a0a', foreground: '#e5e5e5', cursor: '#bda24d', selectionBackground: '#bda24d55' } });
 			term.open(/** @type {HTMLElement} */ (screen));
-			term.onData((d) => send(d));
+			term.onData((d) => { note = null; send(d); });
 			es = new EventSource(`/maszyna/terminal/io?id=${id}`);
 			const dec = (/** @type {string} */ b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 			const show = (/** @type {Uint8Array} */ u) => {
-				term?.write(u);
+				term?.write(u, look);
 				tail = (tail + new TextDecoder().decode(u)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').slice(-200);
 				secret = PROMPT.test(tail);
 			};
 			es.addEventListener('hello', (e) => {
 				const h = JSON.parse(/** @type {MessageEvent} */ (e).data);
+				// The machine's terminal keeps the size it was opened with, also on another screen.
+				if (h.cols && h.rows) term?.resize(h.cols, h.rows);
 				term?.reset();
 				if (h.history) show(dec(h.history));
 				ends = h.ends;
@@ -91,6 +100,94 @@
 		};
 	});
 	let ends = $state(0);
+
+	// ---- what is going on, in plain words ----
+	let state_ = $state(/** @type {Omit<ReturnType<typeof screenState>, 'id'> & { id: string }} */ ({ id: 'connect', level: 'run', text: 'Łączę z maszyną', todo: 'To trwa kilka sekund.' }));
+	/** Last command sent from the bar or the list: what to look at, then what went wrong. @type {{ cmd: string, look?: string, error?: { what: string, todo: string } | null, done?: boolean } | null} */
+	let note = $state(null);
+	/** A command waiting for "yes, run it". @type {{ cmd: string, level: string, why: string, task?: any } | null} */
+	let ask = $state(null);
+	/** Row of the screen where the last command was sent. */
+	let from = 0;
+	const row = (/** @type {number} */ y) => term?.buffer.active.getLine(y)?.translateToString(true) ?? '';
+	/** Text of the last command's output. */
+	function output() {
+		const b = term?.buffer.normal;
+		if (!b) return '';
+		const out = [];
+		for (let y = Math.max(0, from + 1); y < b.baseY + b.cursorY; y++) {
+			const l = b.getLine(y);
+			const t = l?.translateToString(true) ?? '';
+			if (l?.isWrapped && out.length) out[out.length - 1] += t;
+			else out.push(t);
+		}
+		return out.join('\n').trimEnd();
+	}
+	/** Read the screen after each piece of output. */
+	function look() {
+		const b = term?.buffer.active;
+		if (!b || ended) return;
+		const y = b.baseY + b.cursorY;
+		const screenText = Array.from({ length: term?.rows ?? 0 }, (_, i) => row(b.baseY + i)).join('\n');
+		// A long line wraps: read it from where it starts.
+		let lineText = b.getLine(y)?.translateToString(false, 0, b.cursorX) ?? '';
+		for (let up = y; up > 0 && b.getLine(up)?.isWrapped; up--) lineText = (b.getLine(up - 1)?.translateToString(false) ?? '') + lineText;
+		const now = screenState({ line: lineText, alt: b.type === 'alternate', screen: screenText });
+		if (now.id !== state_.id) state_ = now;
+		if (note && !note.done && now.id === 'ready' && y > from) note = { ...note, done: true, error: explainError(output(), note.cmd) };
+		if (note && !note.done && !note.error && now.id === 'secret') note = { ...note, error: explainError(output(), note.cmd, true) };
+		else if (note?.error && !note.done && now.id !== 'secret') note = { ...note, error: null };
+	}
+	/** Send a whole command; ask first when it can do harm. @param {string} cmd @param {any} [task] @param {boolean} [sure] */
+	function submit(cmd, task, sure = false) {
+		if (!sessionId || ended) return;
+		if (!sure && state_.id !== 'ready' && state_.id !== 'typed') {
+			toast('info', state_.id === 'busy' ? 'Poprzednie polecenie jeszcze działa. Poczekaj albo kliknij „Przerwij”.' : state_.todo);
+			return;
+		}
+		const d = danger(cmd);
+		if (!sure && (d || (task && task[2] !== 'read'))) {
+			ask = { cmd, level: d?.level ?? 'warn', why: task?.[3] ?? d?.why ?? '', task };
+			return;
+		}
+		ask = null;
+		const b = term?.buffer.active;
+		from = b ? b.baseY + b.cursorY : 0;
+		note = { cmd, look: task?.[3] };
+		// Something half typed on the black screen would join the command: clear it first.
+		send((state_.id === 'typed' ? '\x15' : '') + cmd + '\r');
+		remember(cmd);
+		if (window.innerWidth <= 1100) screen?.scrollIntoView({ block: 'nearest' });
+	}
+	/** @param {string} cmd */
+	function remember(cmd) {
+		history = [cmd, ...history.filter((h) => h !== cmd)].slice(0, 200);
+		try {
+			localStorage.setItem(HKEY, JSON.stringify(history));
+		} catch {}
+	}
+	/** @param {string} text */
+	async function copy(text) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toast('ok', 'Skopiowano.');
+		} catch {
+			// Over plain http the browser has no clipboard for pages: the old way still works.
+			const t = document.createElement('textarea');
+			t.value = text;
+			document.body.append(t);
+			t.select();
+			const ok = document.execCommand('copy');
+			t.remove();
+			toast(ok ? 'ok' : 'bad', ok ? 'Skopiowano.' : 'Przeglądarka nie pozwala kopiować. Zaznacz tekst myszką i naciśnij Ctrl+C.');
+		}
+	}
+	const copyOutput = () => copy(term?.getSelection() || output() || row(0));
+	const forClaude = () => copy(`I ran this command in the terminal of my LisekMovie server (Linux) and it failed. Explain in simple Polish what happened and what to do, step by step.\n\n$ ${note?.cmd}\n${output().slice(-6000)}`);
+	let containers = $state(/** @type {string[]} */ ([]));
+	$effect(() => {
+		Promise.resolve(data.containers).then((c) => (containers = c ?? []));
+	});
 	$effect(() => {
 		ends = data.session?.ends ?? ends;
 	});
@@ -136,9 +233,16 @@
 			history = JSON.parse(localStorage.getItem(HKEY) ?? '[]').filter((/** @type {any} */ x) => typeof x === 'string').slice(0, 200);
 		} catch {}
 	});
-	const values = $derived({ unit: [...new Set([data.unit, 'lisekmovie-server', 'postgresql', 'ssh', 'docker', 'cron'].filter(Boolean))] });
+	const values = $derived({ unit: [...new Set([data.unit, 'lisekmovie-server', 'postgresql', 'ssh', 'docker', 'cron'].filter(Boolean))], container: containers });
+	const taskValues = $derived({ unit: values.unit, container: containers, dir: ['~', '/var/log', '/opt/lisekmovie', '/srv'], file: ['/var/log/syslog', '~/.lisek-panel/update.log'], host: ['1.1.1.1', 'github.com'], pkg: ['htop', 'ncdu', 'lm-sensors'] });
+	/** @type {ReturnType<typeof Tasks>|undefined} */
+	let tasks = $state();
 	/** The base line the hints are for: while Tab cycles, the line as it was before the first Tab. */
-	const list = $derived(secret ? [] : hints(cycling ?? line, { values, history }).slice(0, 8));
+	const list = $derived(secret ? [] : hints(cycling ?? line, { values, history }).slice(0, 10));
+	/** Things to do that fit plain words typed in the bar ("wolne miejsce"). */
+	const ideas = $derived(secret || cycling != null || !line.trim() || state_.id !== 'ready' ? [] : findTasks(line, tr).slice(0, list.length ? 2 : 6));
+	const known = $derived(line.trim() && !secret ? explain(line) : []);
+	const risky = $derived(line.trim() && !secret ? danger(line) : null);
 	const ghost = $derived.by(() => {
 		const h = list[pick];
 		if (!h || secret || !line) return '';
@@ -196,13 +300,9 @@
 		}
 		if (e.key === 'Enter') {
 			e.preventDefault();
-			send(line + '\r');
-			if (!secret && line.trim()) {
-				history = [line, ...history.filter((h) => h !== line)].slice(0, 200);
-				try {
-					localStorage.setItem(HKEY, JSON.stringify(history));
-				} catch {}
-			}
+			// Passwords, answers and text for a running program go straight through; a new command is looked at first.
+			if (secret || !['ready', 'typed'].includes(state_.id) || !line.trim()) send(line + '\r');
+			else submit(line);
 			line = '';
 			cycling = null;
 			pick = 0;
@@ -221,15 +321,6 @@
 		pick = 0;
 		bar?.focus();
 	}
-	const KEYS = [
-		['Ctrl+C', '\x03', 'przerwij działające polecenie'],
-		['Tab', '\t', 'uzupełnianie powłoki (bash)'],
-		['Esc', '\x1b', ''],
-		['q', 'q', 'wyjście z less/top/htop'],
-		['↑', '\x1b[A', ''],
-		['↓', '\x1b[B', '']
-	];
-	const tr = useTr();
 </script>
 
 <svelte:head><title>{tr("Terminal · Maszyna · LisekMovie Panel")}</title></svelte:head>
@@ -246,7 +337,7 @@
 	{#if !data.admin}
 		<Verdict v={{ level: 'info', title: 'Terminal jest tylko dla administratora', text: 'Twoja rola go nie obejmuje. Wszystko, co potrzebne na co dzień, jest w pozostałych zakładkach Maszyny.' }} />
 	{:else if !data.advanced}
-		<Verdict v={{ level: 'info', title: 'Terminal działa tylko w trybie zaawansowanym', text: 'Przełącz „Tryb widoku” w lewym dolnym rogu na Zaawansowany.' }} />
+		<Verdict v={{ level: 'info', title: 'Terminal działa tylko w trybie zaawansowanym', text: 'To ustawienie widoku. Możesz je zmienić z powrotem w każdej chwili.' }}><button class="primary" onclick={() => setPref({ mode: 'advanced' }, { mode: data.mode, density: data.density })}>{tr("Włącz tryb zaawansowany")}</button></Verdict>
 	{:else if !ready}
 		<article class="card">
 			<h2>{tr("Terminal jest wyłączony")}</h2>
@@ -277,19 +368,43 @@
 	{:else}
 		<article class="card termcard">
 			<div class="top small">
-				<span><Icon name="terminal" size={15} /> {#if ended}<b>{tr("Zakończona:")}</b> {tr(ended)}{:else}{tr("Połączono · zostało")} <b class="mono" class:warnc={left < 120}>{tr(mmss(left))}</b>{/if}</span>
+				{#if !ended}<Status s={state_.level} text={state_.text} />{/if}
+				<span class="mute">{#if ended}<b>{tr("Zakończona:")}</b> {tr(ended)}{:else}{#if left}{tr("zostało")} <b class="mono" class:warnc={left < 120}>{tr(mmss(left))}</b>{/if}{/if}</span>
 				<span class="grow"></span>
-				{#each KEYS as [label, seq, tip]}<button class="ghost small" title={tr(tip || label)} disabled={!!ended} onclick={() => send(seq)}>{tr(label)}</button>{/each}
+				<button class="ghost small" onclick={copyOutput} title={tr('Kopiuje zaznaczony tekst albo wynik ostatniego polecenia')}><Icon name="copy" size={14} />{tr('Kopiuj wynik')}</button>
 				{#if ended}
 					<button class="primary small" onclick={() => { form = null; invalidateAll(); }}><Icon name="restart" size={14} />{tr("Nowa sesja")}</button>
 				{:else}
 					<form method="POST" action="?/close" use:enhance><button class="danger small"><Icon name="x" size={14} />{tr("Zakończ")}</button></form>
 				{/if}
 			</div>
+			<div class="work">
+			<div class="main">
 			<div class="screen" bind:this={screen} aria-label={tr("Ekran terminala (kliknij, żeby pisać bezpośrednio)")}></div>
+			<div class="say" aria-live="polite">
+				{#if ask}
+					<div class="msg lvl-{ask.level}"><span class="lk-tile"><Icon name="warn" size={18} /></span><div class="b"><b>{tr('Na pewno uruchomić?')}</b> <code>{ask.cmd}</code><p>{tr(ask.why)}</p>
+						<div class="acts"><button class={ask.level === 'bad' ? 'danger' : 'primary'} onclick={() => { const a = ask; if (a) submit(a.cmd, a.task, true); bar?.focus(); }}>{tr('Tak, uruchom')}</button><button onclick={() => { ask = null; bar?.focus(); }}>{tr('Nie, anuluj')}</button></div></div></div>
+				{:else if note?.error}
+					<div class="msg lvl-bad"><span class="lk-tile"><Icon name="bad" size={18} /></span><div class="b"><b>{tr(note.error.what)}</b><p>{tr(note.error.todo)}</p><div class="acts">{#if note.done}<button class="small" onclick={forClaude}><Icon name="copy" size={14} />{tr('Skopiuj dla Claude’a')}</button>{/if}</div></div></div>
+				{:else if state_.todo && !ended}
+					<div class="msg lvl-{state_.level}"><span class="lk-tile"><Icon name={state_.id === 'secret' ? 'lock' : 'info'} size={18} /></span><div class="b"><b>{tr(state_.text)}</b><p>{tr(state_.todo)}</p></div></div>
+				{:else if note?.look}
+					<div class="msg lvl-info"><span class="lk-tile"><Icon name="info" size={18} /></span><div class="b"><b>{tr('Na co patrzeć')}</b><p>{tr(note.look)}</p></div></div>
+				{:else if !ended}
+					<div class="msg lvl-info"><span class="lk-tile"><Icon name="info" size={18} /></span><div class="b"><b>{tr('Od czego zacząć')}</b><p>{tr('Kliknij coś na liście „Co chcesz zrobić?”. Rzeczy z napisem „tylko sprawdza” niczego nie zepsują.')}</p></div></div>
+				{/if}
+			</div>
+			<div class="keys" role="group" aria-label={tr('Klawisze')}>
+				{#each KEYS.filter((k) => !k[3].length || k[3].includes(state_.id)) as [label, seq, tip]}<button class="small" class:hot={KEYS.find((k) => k[0] === label)?.[3].length || (label === 'Przerwij' && state_.id === 'busy')} title={tr(tip)} disabled={!!ended} onclick={() => { ask = null; send(seq); }}>{tr(label)}</button>{/each}
+				<details><summary class="small">{tr('Więcej klawiszy')}</summary><div class="more">{#each MORE_KEYS as [label, seq, tip]}<button class="small" title={tr(tip)} disabled={!!ended} onclick={() => send(seq)}><b>{tr(label)}</b><span>{tr(tip)}</span></button>{/each}</div></details>
+			</div>
 			<div class="cmd">
-				{#if list.length && line && !ended}
+				{#if (list.length || ideas.length) && line && !ended}
 					<ul class="hints" role="listbox" aria-label={tr("Podpowiedzi")}>
+						{#each ideas as t}
+							<li role="option" aria-selected="false"><button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => { line = ''; tasks?.choose(t); }}><Icon name="sparkles" size={14} /><span>{tr(t[0])}</span><span class="d mono">{t[1].replace(/\{(\w+)\}/g, '…')}</span></button></li>
+						{/each}
 						{#each list as h, i}
 							<li role="option" aria-selected={i === pick} class:on={i === pick}><button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => choose(i)}><span class="mono w">{tr(h.word)}</span>{#if h.rest}<span class="mono r">{tr(h.rest)}</span>{/if}<span class="d">{tr(h.desc)}</span></button></li>
 						{/each}
@@ -302,7 +417,14 @@
 						<input bind:this={bar} bind:value={line} onkeydown={key} oninput={typed} class="mono" type={secret ? 'password' : 'text'} disabled={!!ended} spellcheck="false" autocomplete="off" autocapitalize="off" aria-label={tr("Polecenie")} placeholder={tr(secret ? 'Hasło (nie zapisuje się)' : 'Wpisz polecenie… Tab podpowiada, Enter wysyła')} />
 					</div>
 				</div>
-				<p class="small mute tip">{tr("Tab: weź podpowiedź (kolejny Tab: następna) · ↑↓: wybór albo historia · →: weź szarą podpowiedź · Ctrl+C: przerwij. Do programów takich jak")} <code>{tr("nano")}</code> {tr("albo")} <code>{tr("htop")}</code> {tr("kliknij w czarny ekran i pisz bezpośrednio.")}</p>
+				{#if known.length}
+					<p class="small what">{#each known as k, i}{#if i}<span class="mute"> {tr('potem')} </span>{/if}{#if k.sudo}<b class="warnc">{tr('jako administrator:')}</b> {/if}<span>{tr(k.text || 'nieznane polecenie, sprawdź, czy wiesz, co robi')}</span>{/each}{#if risky}<b class={risky.level === 'bad' ? 'badc' : 'warnc'}> · {tr(risky.why)}</b>{/if}</p>
+				{:else}
+					<p class="small mute what">{tr('Możesz też pisać zwykłymi słowami, np. „wolne miejsce”. Enter uruchamia, Tab dokańcza, strzałka w górę przywraca poprzednie polecenie.')}</p>
+				{/if}
+			</div>
+			</div>
+			<Tasks bind:this={tasks} values={taskValues} disabled={!!ended} run={(cmd, task) => submit(cmd, task)} put={(cmd) => { line = cmd; bar?.focus(); }} />
 			</div>
 		</article>
 	{/if}
@@ -342,8 +464,28 @@
 	.hints .w { color: var(--gold); font-weight: 700; }
 	.hints .r { color: var(--ink-3); }
 	.hints .d { margin-left: auto; color: var(--ink-3); font-size: 0.85em; text-align: right; }
-	.tip { margin: 8px 0 0; }
+	.what { margin: 8px 0 0; min-height: 1.5em; }
+	.work { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+	.main { min-width: 0; display: flex; flex-direction: column; }
+	/* Always the same room, so the bar does not jump when a message comes. */
+	.say { padding: 12px 14px 0; min-height: 84px; }
+	.msg { display: flex; gap: 12px; align-items: flex-start; }
+	.msg .b { flex: 1; min-width: 0; }
+	.msg p { margin: 2px 0 0; color: var(--ink-2); font-size: var(--t-sm); }
+	.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+	.keys { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; align-items: flex-start; }
+	.keys button { min-height: 36px; }
+	.keys .hot { border-color: var(--gold-dim); color: var(--gold-ink); }
+	.keys summary { min-height: 36px; display: flex; align-items: center; padding: 0 8px; cursor: pointer; color: var(--gold-ink); }
+	.keys details[open] { flex-basis: 100%; }
+	.more { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+	.more button { justify-content: flex-start; text-align: left; white-space: normal; font-weight: 400; height: auto; gap: 10px; }
+	.more button b { min-width: 48px; }
+	.more button span { color: var(--ink-3); font-size: var(--t-xs); }
+	@media (max-width: 1100px) { .work { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 700px), (pointer: coarse) { .keys button, .keys summary { min-height: 44px; } }
+	.termcard + .card { margin-top: 14px; }
 	.recs { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 	.recs a { display: inline-flex; gap: 6px; align-items: center; }
-	@media (max-width: 700px) { .hints .d { display: none; } }
+	@media (max-width: 700px) { .hints button { flex-wrap: wrap; min-height: 44px; gap: 2px 10px; } .hints .d { margin-left: 0; flex-basis: 100%; text-align: left; } }
 </style>

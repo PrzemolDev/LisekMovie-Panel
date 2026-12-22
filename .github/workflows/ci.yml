@@ -62,6 +62,7 @@ jobs:
       - run: npm run test:visual
       - run: npm run test:passkey
       - run: npm run test:repair
+      - run: npm run test:terminal
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4

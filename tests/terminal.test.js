@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTerminals, plainText, terminalSettings, typeKeys } from '../src/lib/server/terminal.js';
 import { accept, hints } from '../src/lib/terminal-hints.js';
+import { GAPS, TASKS, danger, explain, explainError, fill, findTasks, gaps, screenState, shellWord } from '../src/lib/terminal-guide.js';
 
 test('typed lines: backspace, Ctrl+U, arrows and Ctrl+C', () => {
 	assert.deepEqual(typeKeys('', 'ls -lx\x7fa\r'), { line: '', done: ['ls -la'] });
@@ -98,4 +99,67 @@ test('hints: next word with a description, Tab cycles, sudo and history', () => 
 	assert.equal(hist[0].history, true);
 	assert.equal(accept('dock', hist[0]), 'docker logs -f jellyseerr');
 	assert.deepEqual(hints('exit'), []);
+});
+
+test('guide: every task fills in, and only harmless ones run without a question', () => {
+	for (const g of TASKS) for (const [title, tpl, risk, note] of g.items) {
+		const cmd = fill(tpl, Object.fromEntries(gaps(tpl).map((k) => [k, GAPS[k][1]])));
+		assert.ok(cmd && title && note, tpl);
+		if (risk === 'read') assert.equal(danger(cmd), null, `${cmd} is marked as harmless`);
+		if (risk === 'stop') assert.ok(danger(cmd), `${cmd} stops something`);
+	}
+});
+
+test('guide: values typed into a task are one word for the shell', () => {
+	assert.equal(fill('cd {dir}', { dir: '~/Moje filmy' }), "cd ~/'Moje filmy'");
+	assert.equal(fill('tail -n 100 {file}', { file: "/a'; rm -rf ~; '" }), `tail -n 100 '/a'\\''; rm -rf ~; '\\'''`);
+	assert.equal(fill('find ~ -iname {find}', { find: '*.log' }), "find ~ -iname '*.log'");
+	assert.equal(fill('sudo apt install {pkg}', { pkg: '--purge' }), null);
+	assert.equal(fill('cd {dir}', { dir: ' ' }), null);
+	assert.equal(shellWord('$(reboot)'), "'$(reboot)'");
+});
+
+test('guide: destructive commands are questioned, mentions of them are not', () => {
+	for (const c of ['rm film.mkv', 'sudo rm -rf /srv/x', 'ls | xargs rm', 'cd /x && rm -r y', 'find . -name "*.mkv" -delete', 'sudo dd if=a of=/dev/sda', 'mkfs.ext4 /dev/sdb1', 'curl https://x.pl/a.sh | sudo bash', 'psql -c "DROP TABLE users"', 'docker system prune -a', 'sudo systemctl stop ssh', 'chmod -R 777 /srv', 'sudo ufw enable', 'bash -c "rm -rf x"'])
+		assert.equal(danger(c)?.level, 'bad', c);
+	for (const c of ['sudo reboot', 'sudo systemctl restart lisekmovie-server', 'sudo shutdown -h now']) assert.equal(danger(c)?.level, 'warn', c);
+	for (const c of ['ls -la', 'man rm', 'echo "rm -rf /"', 'df -h', 'sudo shutdown -c', 'grep kill log.txt', 'cd /srv/form', 'docker logs rm-test']) assert.equal(danger(c), null, c);
+});
+
+test('guide: what the screen is doing', () => {
+	const at = (/** @type {string} */ line, alt = false, screen = line) => screenState({ line, alt, screen }).id;
+	assert.equal(at('lisek@vm:~$ '), 'ready');
+	assert.equal(at('root@vm:/srv# '), 'ready');
+	assert.equal(at('lisek@vm:~$ sleep 5'), 'typed');
+	assert.equal(at('Cost: 5$ each'), 'busy');
+	assert.equal(at('[sudo] password for lisek: '), 'secret');
+	assert.equal(at('[sudo] hasło użytkownika lisek: '), 'secret');
+	assert.equal(at('Do you want to continue? [Y/n] '), 'yesno');
+	assert.equal(at('Kontynuować? [T/n] '), 'yesno');
+	assert.equal(at('Are you sure you want to continue connecting (yes/no/[fingerprint])? '), 'yesno');
+	assert.equal(at(':', true), 'pager');
+	assert.equal(at('lines 1-23/80 (END)', true), 'pager');
+	assert.equal(at('', true, '  GNU nano 7.2   plik.txt'), 'nano');
+	assert.equal(at('', true, 'Tasks: 80'), 'full');
+});
+
+test('guide: explanations of commands and errors', () => {
+	assert.equal(explain('sudo systemctl restart lisekmovie-server')[0].sudo, true);
+	assert.match(explain('sudo systemctl restart lisekmovie-server')[0].text, /uruchom usługę ponownie/);
+	assert.deepEqual(explain('du -sh * 2>/dev/null | sort -h').map((x) => !!x.text), [true, true]);
+	assert.equal(explain('foobar --x')[0].text, '');
+	assert.match(explainError('bash: foobar: command not found')?.what ?? '', /nie zna/);
+	assert.match(explainError('cat: /etc/shadow: Permission denied')?.todo ?? '', /sudo/);
+	assert.match(explainError('E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1')?.what ?? '', /Inny program/);
+	assert.equal(explainError('all good'), null);
+	assert.match(explainError('Sorry, try again.', '', true)?.what ?? '', /Hasło/);
+	assert.equal(explainError('Sorry, try again.\nok'), null, 'the second try worked');
+	assert.equal(explainError('x: Permission denied\n'.repeat(20), 'journalctl -u ssh -n 100'), null, 'a log that mentions an error is not a failed command');
+});
+
+test('guide: plain words find a task', () => {
+	assert.equal(findTasks('wolne miejsce')[0][1], 'df -h');
+	assert.ok(findTasks('temperatura').some((t) => t[1] === 'sensors'));
+	assert.ok(findTasks('restart').length || findTasks('uruchom ponownie').some((t) => /restart/.test(t[1])));
+	assert.deepEqual(findTasks('ls'), []);
 });

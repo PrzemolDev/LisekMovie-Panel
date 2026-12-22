@@ -5,6 +5,7 @@
 	import { FAQ, GLOSSARY } from '#lib/glossary.js';
 	import { ADVANCED_ADDS } from '#lib/prefs.js';
 	import { tick } from 'svelte';
+	import { matches } from '#lib/search.js';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Head from '#lib/components/look/Head.svelte';
@@ -12,19 +13,14 @@
 	let { data } = $props();
 	let q = $state('');
 	const tr = useTr();
-	// Polish words change their endings ("kopia", "kopii") and people skip accents: compare word stems without accents.
-	const plain = (/** @type {string} */ x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('ł', 'l');
-	const matches = (/** @type {string} */ text, /** @type {string} */ need) => {
-		const at = plain(text);
-		return plain(need).split(/\s+/).filter(Boolean).every((w) => at.includes(w.length > 7 ? w.slice(0, -3) : w.length > 4 ? w.slice(0, -1) : w));
-	};
 	const g = $derived(GLOSSARY.filter(([t, d, e]) => !q || matches([t, d, e, tr(t), tr(d)].join(' '), q)));
 	// Modern look: one search for topics, questions and the glossary; quick cards open a topic.
 	const QUICK = [
 		['bad', 'bad', 'Coś jest na czerwono', 'Sprawdź wszystko i napraw przyciskiem', 'p-diagnostyka'],
 		['restart', 'run', 'Aktualizacja serwera się nie udała', 'Przyczyna i naprawa krok po kroku', 'p-aktualizacja'],
 		['disk', 'warn', 'Dysk prawie pełny', 'Co można bezpiecznie usunąć', 'p-dysk'],
-		['user', 'ok', 'Chcę kogoś dodać do panelu', 'Zaproszenie i role', 'p-osoby']
+		['user', 'ok', 'Chcę kogoś dodać do panelu', 'Zaproszenie i role', 'p-osoby'],
+		['server', 'gold', 'Mam nową maszynę', 'Jak podłączyć do niej panel', 'p-nowa']
 	];
 	/** @type {HTMLElement|undefined} */
 	let box = $state();
@@ -133,6 +129,17 @@
 			<li>{tr("Niżej, w")} <b>{tr("Ustawienia zasilania")}</b>{tr(", są bateria i zasilacz oraz, jeśli maszyna to laptop, co ma się dziać po zamknięciu klapy. Dla serwera wybierz")} <b>{tr("Nic nie rób")}</b>{tr(". Komputer stacjonarny nie ma tych pól.")}</li>
 		</ol>
 	</details>
+	<details class="card" id="p-nowa" data-find="nowy komputer przeprowadzka zmiana serwera login hasło kolega adres new machine move">
+		<summary>{tr("Nowa maszyna: podłączenie krok po kroku")}</summary>
+		<ol>
+			<li>{tr("Kolega instaluje na nowej maszynie Linuksa, serwer LisekMovie i zdalne logowanie (ssh). Podaje ci trzy rzeczy: adres maszyny, login i hasło. Login musi mieć prawo do sudo.")}</li>
+			<li>{tr("Na komputerze z panelem otwórz folder panelu i wpisz:")} <code>{"npm run host-setup -- --new-machine"}</code></li>
+			<li>{tr("Podaj login i adres, np.")} <code>lisek@192.168.1.20</code>{tr(". Potem ssh zapyta o hasło do maszyny. Wpisz je tylko tam: panel go nie widzi i nie zapisuje.")}</li>
+			<li>{tr("Gdy serwer LisekMovie już działa, wpisz jeszcze:")} <code>{"npm run host-setup -- --root"}</code> {tr("(przyciski restartu, aktualizacji i kopii)")}</li>
+			<li>{tr("Uruchom panel ponownie z ikony przy zegarze, wejdź w")} <b>{tr("Maszyna → Diagnostyka")}</b> {tr("i kliknij")} <b>{tr("Sprawdź wszystko")}</b>. {tr("Zielona lista znaczy, że wszystko działa.")}</li>
+			<li>{tr("Statystyki oglądania potrzebują klucza z nowego serwera: osoba prowadząca serwer robi go w panelu admina LisekMovie (zakładka API, uprawnienie stats). Wpisz go w pliku .env jako LISEK_STATS_KEY.")}</li>
+		</ol>
+	</details>
 	<details class="card">
 		<summary>{tr("Kopia całej maszyny (na wypadek awarii albo przeprowadzki)")}</summary>
 		<ol>
@@ -161,10 +168,11 @@
 		</ol>
 	</details>
 	<details class="card">
-		<summary>{tr("Terminal (dla zaawansowanych)")}</summary>
+		<summary>{tr("Terminal krok po kroku")}</summary>
 		<ol>
 			<li>{tr("Terminal jest domyślnie wyłączony. Włącza go administrator: na komputerze z panelem")} <code>{tr("npm run host-setup -- --terminal")}</code>{tr(", potem")} <code>{tr("PANEL_TERMINAL=1")}</code> {tr("w pliku")} <code>{tr(".env")}</code> {tr("i ponowne uruchomienie panelu.")}</li>
 			<li>{tr("Zakładka")} <b>{tr("Maszyna → Terminal")}</b> {tr("pokazuje się tylko administratorowi w trybie zaawansowanym. Otwarcie wymaga hasła i kodu 2FA.")}</li>
+			<li>{tr("Nie znasz poleceń? Kliknij zadanie na liście „Co chcesz zrobić?” obok ekranu. Rzeczy z napisem „tylko sprawdza” niczego nie zepsują. Panel mówi, na co patrzeć, i tłumaczy błędy.")}</li>
 			<li>{tr("Pisz w polu pod ekranem. Podpowiedzi pokazują się nad nim:")} <b>{tr("Tab")}</b> {tr("wpisuje podświetloną, kolejny Tab przechodzi do następnej, strzałki wybierają, Enter wysyła.")}</li>
 			<li>{tr("Sesja kończy się sama po 15 minutach albo po 5 minutach bez pisania. Każda wpisana linia trafia do dziennika zdarzeń; hasła (po „password:”) nie.")}</li>
 		</ol>
@@ -262,7 +270,7 @@
 		</div>
 		{#if !q.trim()}
 			<div class="lk-h"><h2>{tr("Najczęstsze sprawy")}</h2></div>
-			<div class="lk-4 quick">
+			<div class="quick">
 				{#each QUICK as [icon, level, title, text, id]}
 					<a class="card lk-card lvl-{level}" href="#{id}" onclick={(e) => { e.preventDefault(); openTopic(id); }}><span class="lk-tile"><Icon name={icon} size={18} /></span><b>{tr(title)}</b><span class="small mute">{tr(text)}</span></a>
 				{/each}
@@ -292,6 +300,7 @@
 	.in { position: relative; }
 	.in > :global(svg) { position: absolute; left: 16px; top: 50%; translate: 0 -50%; color: var(--gold-ink); pointer-events: none; }
 	.in input { min-height: 52px; padding-left: 48px; border-radius: var(--radius); }
+	.quick { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 	.quick a { color: var(--ink); text-decoration: none; gap: 6px; }
 	.quick a:hover { border-color: var(--gold-dim); }
 	.quick .lk-tile { margin-bottom: 6px; }

@@ -27,7 +27,7 @@ export function GET({ locals, url }) {
 					stop();
 				}
 			};
-			send('hello', { ends: s.ends, history: terminals.history(s) });
+			send('hello', { ends: s.ends, cols: s.cols, rows: s.rows, history: terminals.history(s) });
 			const l = (/** @type {string} */ ev, /** @type {any} */ data) => {
 				send(ev, data);
 				if (ev === 'end') {
