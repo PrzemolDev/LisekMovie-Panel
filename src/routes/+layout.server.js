@@ -14,7 +14,13 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 		const where = WHERE[a.kind] ?? '/';
 		list.push({ level: a.level, title: a.title, text: a.label ? `${a.label}: ${a.text}` : a.text, href: a.kind === 'access' ? '/ustawienia?zakladka=repozytoria#repozytoria' : a.repo ? `/app/${a.repo}` : where, where });
 	}
-	if (h?.configured) {
+	// A short break is only shown next to the time at the top; a longer one is worth a notification.
+	const tr = snap.trouble;
+	if (tr && Date.now() - tr.since > 3 * 60e3)
+		list.push(tr.why === 'limit'
+			? { level: 'warn', title: 'Skończył się limit zapytań do GitHuba', text: 'Panel pokazuje ostatnie znane dane o aplikacjach. Limit odnawia się co godzinę.', href: '/', where: '/' }
+			: { level: 'warn', title: 'GitHub nie odpowiada', text: 'Panel pokazuje ostatnie znane dane o aplikacjach i próbuje dalej. Gdy GitHub wróci, dane odświeżą się same.', href: '/', where: '/' });
+	if (h?.configured && (h.checkedAt || h.error)) {
 		const r = hostReport(h.status, h);
 		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
 	}
@@ -52,7 +58,7 @@ export function load({ locals }) {
 		// How this person confirms dangerous actions: a 2FA code, a passkey, or either.
 		confirmWith: { totp: !!acct?.totp_secret, passkey: (acct?.pk ?? 0) > 0 },
 		...prefs,
-		status: { ready: s.ready, updatedAt: s.updatedAt, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
+		status: { ready: s.ready, updatedAt: s.updatedAt, trouble: s.trouble?.why ?? null, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
 		alerts: al,
 		search: (s.repos ?? []).map((/** @type {any} */ r) => ({ label: r.label, hint: r.full_name, href: `/app/${r.full_name}`, icon: r.icon ?? 'box' })),
 		panelUpdate: u.behind > 0 && !u.held ? u.behind : 0

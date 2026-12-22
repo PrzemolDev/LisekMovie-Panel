@@ -29,6 +29,10 @@
 	/** Converted film: where the stream was started, and the clock on top of it. */
 	let from = $state(0), want = $state(0), now = $state(0), stream = $state('');
 	let playing = $state(false), waiting = $state(false), jumping = $state(false), muted = $state(false), big = $state(false);
+	/** Half to begin with, so that a film does not start loud. The choice stays for the next files. */
+	let volume = $state(0.5);
+	const silent = $derived(muted || !volume);
+	const sound = () => { if (!volume) volume = 0.5; muted = !silent; };
 	let drag = $state(/** @type {number|null} */ (null));
 	let sub = $state('');
 	const track = $derived(subs.filter((s) => ['srt', 'vtt'].includes(ext(s))).filter((s) => s.toLowerCase().startsWith(stem(f.name).toLowerCase()) || subs.length === 1));
@@ -121,7 +125,7 @@
 			{:else if kind === 'image'}
 				{#key q}<button class="pic" class:big aria-label={tr(big ? 'Zmniejsz obrazek' : 'Powiększ obrazek')} onclick={() => (big = !big)}><img src={`/maszyna/pliki/podglad?${q}`} alt={f.name} onerror={() => (error = 'Przeglądarka nie umie pokazać tego obrazka. Może być uszkodzony.')} /></button>{/key}
 			{:else if kind === 'audio'}
-				<div class="msg"><Icon name="music" size={40} />{#key q}<!-- svelte-ignore a11y_media_has_caption --><audio src={`/maszyna/pliki/podglad?${q}`} controls autoplay onended={() => go(1)} onerror={() => (error = 'Przeglądarka nie umie odtworzyć tego pliku.')}></audio>{/key}</div>
+				<div class="msg"><Icon name="music" size={40} />{#key q}<!-- svelte-ignore a11y_media_has_caption --><audio src={`/maszyna/pliki/podglad?${q}`} bind:muted bind:volume controls autoplay onended={() => go(1)} onerror={() => (error = 'Przeglądarka nie umie odtworzyć tego pliku.')}></audio>{/key}</div>
 			{:else if kind === 'text'}
 				{#if text == null}<div class="msg"><Icon name="spinner" size={24} class="spin" /></div>{:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{text}</pre>{/if}
 			{:else if !mode}
@@ -129,7 +133,7 @@
 			{:else}
 				{#key mode + (mode === 'convert' ? stream : q)}
 					<!-- svelte-ignore a11y_media_has_caption -->
-					<video bind:this={video} bind:muted src={mode === 'direct' ? `/maszyna/pliki/podglad?${q}` : stream} controls={mode === 'direct'} autoplay playsinline onerror={failed}
+					<video bind:this={video} bind:muted bind:volume src={mode === 'direct' ? `/maszyna/pliki/podglad?${q}` : stream} controls={mode === 'direct'} autoplay playsinline onerror={failed}
 						onclick={() => mode === 'convert' && toggle()} ondblclick={() => mode === 'convert' && full()}
 						onplay={() => (playing = true)} onpause={() => (playing = false)} onwaiting={() => (waiting = true)} onplaying={() => (waiting = false)}
 						ontimeupdate={(e) => { if (mode === 'convert' && !jumping) now = from + e.currentTarget.currentTime; }}>
@@ -143,7 +147,8 @@
 						<span class="small tnum">{clock(drag ?? now)}</span>
 						{#if info?.duration}<input type="range" min="0" max={Math.floor(info.duration)} value={drag ?? now} aria-label={tr('Przewiń film')} aria-valuetext={clock(drag ?? now)} oninput={(e) => (drag = Number(e.currentTarget.value))} onchange={(e) => { const t = Number(e.currentTarget.value); drag = null; jump(t); }} />
 							<span class="small tnum">{clock(info.duration)}</span>{:else}<span class="grow"></span>{/if}
-						<button class="icon" aria-label={tr(muted ? 'Włącz dźwięk' : 'Wycisz')} onclick={() => (muted = !muted)}><Icon name={muted ? 'muted' : 'sound'} size={18} /></button>
+						<button class="icon" aria-label={tr(silent ? 'Włącz dźwięk' : 'Wycisz')} onclick={sound}><Icon name={silent ? 'muted' : 'sound'} size={18} /></button>
+						<input class="vol" type="range" min="0" max="100" value={silent ? 0 : Math.round(volume * 100)} aria-label={tr('Głośność')} aria-valuetext={`${silent ? 0 : Math.round(volume * 100)}%`} oninput={(e) => { volume = Number(e.currentTarget.value) / 100; muted = false; }} />
 						<button class="icon" aria-label={tr('Pełny ekran')} onclick={full}><Icon name="fullscreen" size={18} /></button>
 					</div>
 				{/if}
@@ -184,6 +189,7 @@
 	.wait { position: absolute; inset: 0 0 60px; display: grid; place-items: center; color: #fff; pointer-events: none; }
 	.ctl { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--surface); }
 	.ctl input { flex: 1; min-height: 32px; padding: 0; border: 0; background: none; accent-color: var(--gold); }
+	.ctl .vol { flex: 0 1 100px; min-width: 60px; }
 	.grow { flex: 1; }
 	footer { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
 	footer p { display: flex; gap: 6px; flex: 1 1 260px; margin: 0; }
@@ -197,6 +203,6 @@
 		.stage { order: -1; flex: 1 0 100%; height: calc(100% - 60px); }
 		.nav { margin: 8px auto; }
 		.ctl { flex-wrap: wrap; }
-		.ctl input { order: -1; flex: 1 0 100%; }
+		.ctl input:not(.vol) { order: -1; flex: 1 0 100%; }
 	}
 </style>

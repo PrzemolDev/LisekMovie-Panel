@@ -14,6 +14,9 @@ const every = arg('--every', 0), keep = arg('--keep', 14);
 const src = join(resolve(process.env.DATA_DIR || 'data'), 'panel.db');
 const dir = resolve(process.env.BACKUP_DIR || 'backups');
 
+// The copies hold accounts and 2FA secrets: only the user who runs the panel may read them.
+process.umask(0o077);
+
 async function once() {
 	mkdirSync(dir, { recursive: true });
 	const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

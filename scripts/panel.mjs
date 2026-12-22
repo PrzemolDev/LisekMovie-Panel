@@ -5,14 +5,17 @@
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 // A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import { answers, createSafeUpdate } from './panel-update.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
+// Tokens, accounts and copies of the database: only this user of the computer may read them (no effect on Windows).
+process.umask(0o077);
 const say = (/** @type {string} */ m) => console.log(`\n▶ ${m}`);
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
@@ -26,6 +29,9 @@ if (!existsSync('.env')) {
 	copyFileSync('.env.example', '.env');
 	say('Utworzono plik .env. Wpisz w nim swój token GitHuba (GITHUB_TOKEN=...), żeby panel miał większy limit zapytań.');
 }
+try { chmodSync('.env', 0o600); } catch {}
+/** Names set in the system, not in .env: these always win. */
+const fixed = new Set(Object.keys(process.env));
 process.loadEnvFile('.env');
 const safe = createSafeUpdate(root, process.env.DATA_DIR || 'data');
 
@@ -131,9 +137,12 @@ await update();
 prepareOrGoBack();
 
 const port = process.env.PORT || '3000';
-// Locally the panel listens only on this computer, never on the network.
+// Locally the panel listens only on this computer, unless PANEL_HOST opens it to the network.
 const host = process.env.PANEL_HOST || '127.0.0.1';
 const origin = process.env.ORIGIN || `http://localhost:${port}`;
+// Open to the network without a fixed address: other devices use this computer's own address, so signing in
+// must work there too, not only on localhost (src/lib/server/same-site.js).
+const lan = !process.env.ORIGIN && !/^(127\.|localhost$|::1$)/.test(host);
 // Another panel (or another program) already on this port: say so plainly instead of a Node stack trace.
 const free = await new Promise((done) => {
 	const t = createServer();
@@ -162,13 +171,33 @@ say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go 
 let child;
 /** Someone is closing the panel: a stop now is not a failed start. */
 let stopping = false;
+/** Stopped to be started again with changed settings. */
+let reloading = false;
+/** This version has worked since the panel was opened, so a sudden stop is a crash, not a wrong setting. */
+let worked = false;
+/** When it crashed lately. @type {number[]} */
+let crashes = [];
+/** Start again after a crash, each time a little later. False when it keeps crashing: then someone must look. */
+function restartAfterCrash(/** @type {string} */ how) {
+	if (!worked) return false;
+	crashes = [...crashes.filter((t) => Date.now() - t < 10 * 60e3), Date.now()];
+	if (crashes.length > 5) {
+		say('Panel wyłączył się 6 razy w ciągu 10 minut, więc przestaję go uruchamiać. Przyczyna jest wyżej w tym oknie.');
+		return false;
+	}
+	const wait = [1, 5, 15, 30, 60][crashes.length - 1];
+	say(`Panel nagle się wyłączył (${how}). Uruchamiam go ponownie za ${wait} s…`);
+	setTimeout(() => (stopping ? process.exit(0) : startServer()), wait * 1000);
+	return true;
+}
 function startServer() {
 	let errors = '';
 	let alive = true;
 	let undoing = false;
 	const me = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['inherit', 'inherit', 'pipe'],
-		env: { BODY_SIZE_LIMIT: '40M', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_SUPERVISED: '1' }
+		// Open pages keep a connection for live updates: when closing, wait for them only a moment.
+		env: { BODY_SIZE_LIMIT: '40M', SHUTDOWN_TIMEOUT: '3', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_LAN: lan ? '1' : '0', PANEL_SUPERVISED: '1' }
 	});
 	child = me;
 	me.stderr?.on('data', (d) => {
@@ -183,9 +212,14 @@ function startServer() {
 		startServer();
 		return true;
 	};
-	me.on('exit', async (code) => {
+	me.on('exit', async (code, signal) => {
 		alive = false;
 		if (stopping) return process.exit(code ?? 0);
+		if (reloading) {
+			reloading = false;
+			say('Zmieniły się ustawienia, uruchamiam panel ponownie…');
+			return startServer();
+		}
 		if (undoing || (code !== 75 && safe.read().pending)) {
 			if (undo()) return;
 		} else if (code === 75) {
@@ -194,12 +228,15 @@ function startServer() {
 			prepareOrGoBack();
 			say(`Panel działa: ${origin}`);
 			return startServer();
-		}
-		process.exit(code ?? 0);
+		} else if ((code || signal) && signal !== 'SIGINT' && signal !== 'SIGTERM' && restartAfterCrash(signal ?? `kod ${code}`)) return;
+		process.exit(code ?? 1);
 	});
 	const probe = `http://${host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '[::1]' : host.includes(':') ? `[${host}]` : host}:${port}/login`;
 	answers(probe, () => alive).then((ok) => {
-		if (ok) safe.healthy();
+		if (ok) {
+			worked = true;
+			safe.healthy();
+		}
 		else if (alive && safe.read().pending) {
 			errors += '\nPanel nie odpowiedział w 90 sekund od startu.';
 			undoing = true;
@@ -208,9 +245,23 @@ function startServer() {
 	});
 }
 startServer();
+
+// `npm run connect` changes .env and leaves this file: start the server again with the new settings.
+const request = join(process.env.DATA_DIR || 'data', 'restart-request');
+rmSync(request, { force: true });
+setInterval(() => {
+	if (reloading || stopping || !existsSync(request) || child.exitCode !== null || child.signalCode !== null) return;
+	rmSync(request, { force: true });
+	try {
+		for (const [k, v] of Object.entries(parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
+	} catch {}
+	reloading = true;
+	child.kill();
+}, 1000).unref();
 if (!process.env.PANEL_NO_BROWSER) setTimeout(openBrowser, 2500);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {
 	stopping = true;
+	if (child.exitCode !== null || child.signalCode !== null) process.exit(0); // waiting to start again after a crash
 	child.kill(/** @type {NodeJS.Signals} */ (s));
 });
 

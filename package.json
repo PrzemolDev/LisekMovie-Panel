@@ -20,6 +20,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
 		"test:smoke": "node tests/smoke.mjs",
 		"host-setup": "node scripts/host-setup.mjs",
+		"connect": "node --disable-warning=ExperimentalWarning scripts/connect.mjs",
 		"test:visual": "node tests/visual.mjs",
 		"test:repair": "node tests/repair.mjs",
 		"test:passkey": "node tests/passkey.mjs",

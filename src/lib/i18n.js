@@ -38,16 +38,16 @@ export function pickLang(saved, accept) {
 
 /** @type {Map<string, string>} */
 const exact = new Map();
-/** @type {{ re: RegExp, en: string }[]} */
+/** @type {{ re: RegExp, en: string, fixed: number }[]} */
 const templates = [];
 for (const [pl, en] of Object.entries(EN)) {
 	if (/\{\d\}/.test(pl)) {
 		const src = pl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{(\d)\\\}/g, '(?<g$1>[\\s\\S]+?)');
-		templates.push({ re: new RegExp('^' + src + '$'), en });
+		templates.push({ re: new RegExp('^' + src + '$'), en, fixed: pl.replace(/\{\d\}/g, '').length });
 	} else exact.set(pl, en);
 }
-// Longer templates first, so "{0} min temu" does not win over "Ostatnia zmiana {0} min temu".
-templates.sort((a, b) => b.re.source.length - a.re.source.length);
+// Most of its own words first, so "{0} z {1}" does not win over "Usługi z błędem: {0}".
+templates.sort((a, b) => b.fixed - a.fixed);
 
 /** @type {Map<string, string>} */
 const cache = new Map();

@@ -53,3 +53,15 @@ test('agent: refuses file commands with plain or broken paths', unix, () => {
 		rmSync(H, { recursive: true, force: true });
 	}
 });
+
+test('database backups: only an administrator changes the folder or takes files out of it', async () => {
+	const { backupBlock } = await import('../src/lib/server/files.js');
+	const roots = /** @type {any[]} */ ([{ kind: 'media', path: '/media/Filmy' }, { kind: 'upload', path: '/srv/wgrane' }, { kind: 'backup', path: '/srv/kopie' }]);
+	const op = { role: 'operator' };
+	assert.equal(await backupBlock(op, ['/media/Filmy/a.mkv', '/srv/wgrane'], roots), null);
+	assert.match((await backupBlock(op, ['/srv/kopie/baza.sql.gz', '/srv/wgrane'], roots)) ?? '', /administrator/);
+	assert.match((await backupBlock(op, ['/srv/wgrane/a', '/srv/kopie'], roots)) ?? '', /administrator/);
+	assert.ok(await backupBlock(op, ['/srv'], roots), 'a folder that holds the backups');
+	assert.ok(await backupBlock(op, ['/srv/wgrane/a'], []), 'unknown folders are refused, not allowed');
+	assert.equal(await backupBlock({ role: 'admin' }, ['/srv/kopie/baza.sql.gz'], roots), null);
+});

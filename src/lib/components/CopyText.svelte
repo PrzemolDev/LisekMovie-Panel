@@ -28,5 +28,6 @@
 <style>
 	.copy { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 	.link { background: none; border: none; color: var(--gold-ink); text-decoration: underline; min-height: 0; padding: 0; }
+	@media (pointer: coarse) { .link { min-height: 44px; } }
 	textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
 </style>

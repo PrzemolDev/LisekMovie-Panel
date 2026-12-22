@@ -83,7 +83,7 @@ const mapCommit = (c) => {
  */
 export function createCollector({ db, gh, log = console.log }) {
 	/** @type {any} */
-	let snapshot = { ready: false, updatedAt: null, repos: [], attention: [], summary: null, events: [], rate: gh.rate, hasToken: gh.hasToken };
+	let snapshot = { ready: false, updatedAt: null, repos: [], attention: [], summary: null, events: [], trouble: null, rate: gh.rate, hasToken: gh.hasToken };
 	/** @type {Map<string, {slowAt: number, pushed: string|null, slow: any}>} */
 	const perRepo = new Map();
 	/** Failed jobs and steps of finished red runs. A finished run never changes, so this is kept. @type {Map<number, {job: string, step: string}[]>} */
@@ -290,13 +290,16 @@ export function createCollector({ db, gh, log = console.log }) {
 		if (busy) return;
 		busy = true;
 		const t0 = Date.now();
+		const missed = gh.misses?.count ?? 0;
 		try {
 			const cfgs = repoList();
 			const repos = await Promise.all(cfgs.map(loadRepo));
 			const att = A.attention(repos, settings());
 			const live = new Set(repos.flatMap((/** @type {any} */ r) => (r.runs ?? []).map((/** @type {any} */ x) => x.id)));
 			for (const id of failCache.keys()) if (!live.has(id)) failCache.delete(id);
-			snapshot = { ready: true, updatedAt: new Date().toISOString(), tookMs: Date.now() - t0, repos, attention: att, summary: A.summary(att), events: timeline(repos), rate: { ...gh.rate }, hasToken: gh.hasToken };
+			// Some answers did not come: say so, and keep the time of the last full check instead of claiming "just now".
+			const trouble = (gh.misses?.count ?? 0) > missed ? { why: gh.misses.why, since: snapshot.trouble?.since ?? t0 } : null;
+			snapshot = { ready: true, trouble, updatedAt: trouble ? snapshot.updatedAt : new Date().toISOString(), tookMs: Date.now() - t0, repos, attention: att, summary: A.summary(att), events: timeline(repos), rate: { ...gh.rate }, hasToken: gh.hasToken };
 			for (const l of listeners) l(snapshot);
 		} catch (e) {
 			log('collector: ' + /** @type {any} */ (e).stack);

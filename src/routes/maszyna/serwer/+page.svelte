@@ -75,7 +75,7 @@
 		<header><h1>{tr("Serwer LisekMovie")}</h1><Help text="Wersja serwera, kopie bazy danych (filmy, konta, postępy oglądania) i ustawienia serwera. Każda zmiana zapisuje się w dzienniku zdarzeń." /></header>
 	{#if modern() && data.configured}
 		<MachineFacts items={[
-			['server','Proces serwera',data.service ? (data.service.running ? 'działa':'nie działa') : null],
+			['server','Proces serwera',data.service ? (data.service.running ? 'działa':'nie działa') : data.offline ? 'nie wiadomo' : null],
 			['database','Kopie bazy danych',B.ready && !backups.error ? backups.files?.length : null],
 			['clock','Ostatnia kopia',newest?.at ? ago(newest.at) : null]
 		]}/>
@@ -83,7 +83,7 @@
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc większość przycisków jest wyłączona. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="download" size={18} />{tr("Wersja")}</h2>{#if data.service}<Status s={data.service.running ? 'ok' : 'bad'} text={data.service.running ? 'serwer działa' : 'serwer nie działa'} />{/if}</div>
+			<div class="hd"><h2><Icon name="download" size={18} />{tr("Wersja")}</h2>{#if data.service}<Status s={data.service.running ? 'ok' : 'bad'} text={data.service.running ? 'serwer działa' : 'serwer nie działa'} />{:else if data.offline}<Status s="warn" text="maszyna nie odpowiada" />{/if}</div>
 			{#if inst && !inst.error}
 				{@const m = METHOD[inst.method] ?? METHOD.unknown}
 				<p><b>{tr("Instalacja:")}</b> {tr(m[0])}{#if inst.version}{tr(' ')}{tr("· wersja")} <span class="mono">{tr(inst.version)}</span>{/if}<Help text={m[1] + ' Panel rozpoznaje to sam (plik install.conf serwera, paczka, Docker), więc po przeniesieniu serwera na inny komputer aktualizuje go tak, jak tam jest postawiony.'} /></p>

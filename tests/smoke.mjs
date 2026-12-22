@@ -12,7 +12,7 @@ const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'inherit' }),
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: 'inherit',
-		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'SMOKE12345', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: `http://127.0.0.1:${PANEL}` }
+		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'SMOKE12345', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: `http://127.0.0.1:${PANEL}`, PANEL_LAN: '1' }
 	})
 ];
 const base = `http://127.0.0.1:${PANEL}`;
@@ -43,6 +43,21 @@ try {
 	assert.equal(r.status, 400, 'wrong setup code is refused');
 	r = await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://evil.example' }, body: 'code=SMOKE12345' });
 	assert.equal(r.status, 403, 'cross-site form post is refused');
+	r = await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: `http://localhost:${PANEL}` }, body: 'code=WRONG' });
+	assert.equal(r.status, 403, 'the address in Origin must be the one the request came to');
+	// The same panel opened by its other address, as a phone does (PANEL_HOST=0.0.0.0): the form works there.
+	r = await fetch(`http://localhost:${PANEL}/setup?/start`, { method: 'POST', redirect: 'manual', headers: { Accept: 'text/html', 'Content-Type': 'application/x-www-form-urlencoded', Origin: `http://localhost:${PANEL}` }, body: 'code=WRONG&name=a&password=x&password2=x' });
+	assert.equal(r.status, 400, 'opened by another own address: the form is read');
+	for (let i = 0; i < 3; i++) await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base }, body: 'code=WRONG&name=a' });
+	r = await get('/setup?/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base }, body: 'code=SMOKE12345&name=a' });
+	assert.equal(r.status, 429, 'setup codes cannot be tried without end');
+	// Asked to close, it closes (Windows has no such signal: it ends the program at once).
+	if (process.platform !== 'win32') {
+		const closed = new Promise((done) => procs[1].once('exit', done));
+		procs[1].kill('SIGTERM');
+		const code = await Promise.race([closed, new Promise((done) => setTimeout(() => done('still running'), 8000).unref())]);
+		assert.equal(code, 0, 'closes when asked to');
+	}
 	console.log('smoke: OK');
 } finally {
 	await Promise.all(procs.map((p) => p.exitCode !== null || p.signalCode !== null ? null : new Promise((res) => { p.once('exit', res); p.kill('SIGKILL'); })));

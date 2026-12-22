@@ -133,11 +133,11 @@
 		<summary>{tr("Nowa maszyna: podłączenie krok po kroku")}</summary>
 		<ol>
 			<li>{tr("Kolega instaluje na nowej maszynie Linuksa, serwer LisekMovie i zdalne logowanie (ssh). Podaje ci trzy rzeczy: adres maszyny, login i hasło. Login musi mieć prawo do sudo.")}</li>
-			<li>{tr("Na komputerze z panelem otwórz folder panelu i wpisz:")} <code>{"npm run host-setup -- --new-machine"}</code></li>
-			<li>{tr("Podaj login i adres, np.")} <code>lisek@192.168.1.20</code>{tr(". Potem ssh zapyta o hasło do maszyny. Wpisz je tylko tam: panel go nie widzi i nie zapisuje.")}</li>
-			<li>{tr("Gdy serwer LisekMovie już działa, wpisz jeszcze:")} <code>{"npm run host-setup -- --root"}</code> {tr("(przyciski restartu, aktualizacji i kopii)")}</li>
-			<li>{tr("Uruchom panel ponownie z ikony przy zegarze, wejdź w")} <b>{tr("Maszyna → Diagnostyka")}</b> {tr("i kliknij")} <b>{tr("Sprawdź wszystko")}</b>. {tr("Zielona lista znaczy, że wszystko działa.")}</li>
-			<li>{tr("Statystyki oglądania potrzebują klucza z nowego serwera: osoba prowadząca serwer robi go w panelu admina LisekMovie (zakładka API, uprawnienie stats). Wpisz go w pliku .env jako LISEK_STATS_KEY.")}</li>
+			<li>{tr("Jeśli maszyna jest w innej sieci, włącz na swoim komputerze WireGuard. Potem w folderze panelu kliknij dwa razy plik")} <b>podlacz-serwer</b> {tr("(na Linuksie wpisz: npm run connect).")}</li>
+			<li>{tr("Wpisz adres i login, a potem dwa razy hasło: raz do połączenia, raz do instalacji. Podczas pisania hasła nic nie widać. Panel go nie widzi i nie zapisuje.")}</li>
+			<li>{tr("Program sam zainstaluje na maszynie to, czego panel potrzebuje, zapisze ustawienia i uruchomi panel ponownie. Na końcu napisze „DZIAŁA” albo „BRAKUJE” i co z tym zrobić.")}</li>
+			<li>{tr("Coś poprawiłeś albo kolega dopiero teraz zainstalował serwer? Uruchom program jeszcze raz, niczego nie zepsuje. Pełne sprawdzenie:")} <b>{tr("Maszyna → Diagnostyka")}</b> {tr("i kliknij")} <b>{tr("Sprawdź wszystko")}</b>. {tr("Zielona lista znaczy, że wszystko działa.")}</li>
+			<li>{tr("Statystyki oglądania potrzebują klucza z nowego serwera: osoba prowadząca serwer robi go w panelu admina LisekMovie (zakładka API, uprawnienie stats). Program o niego zapyta, można go pominąć i podać później.")}</li>
 		</ol>
 	</details>
 	<details class="card">

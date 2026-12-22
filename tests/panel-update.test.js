@@ -189,3 +189,21 @@ test('the database is copied before an update', () =>
 		assert.equal(/** @type {any} */ (c.prepare('SELECT x FROM t').get()).x, 'kept');
 		c.close();
 	}));
+
+test('a panel that crashes while working is started again by itself; one that never worked is not', () =>
+	withClone(async ({ mine, start, push }) => {
+		// Works, crashes once after it has been noted as working, then (second start) closes normally.
+		push({ 'src/server.cjs': `const fs = require('node:fs');
+fs.appendFileSync('runs', 'run ');
+const n = fs.readFileSync('runs', 'utf8').split('run ').length - 1;
+require('node:http').createServer((q, r) => r.end('ok')).listen(process.env.PORT, '127.0.0.1');
+setInterval(() => { if (fs.existsSync('data/update-state.json')) setTimeout(() => process.exit(n === 1 ? 3 : 0), 1500); }, 300);` });
+		let r = await start({ PANEL_AUTO_UPDATE: '1' });
+		assert.equal(r.status, 0, r.stdout + r.stderr);
+		assert.equal(runs(mine), 'run run');
+		assert.match(r.stdout, /Uruchamiam go ponownie/);
+		writeFileSync(join(mine, 'build/index.js'), "require('node:fs').appendFileSync('runs', 'broken '); process.exit(3);");
+		r = await start();
+		assert.equal(r.status, 3, 'a panel that cannot start says so instead of trying for ever');
+		assert.equal(runs(mine), 'run run broken');
+	}));

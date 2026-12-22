@@ -1,7 +1,7 @@
 // SQLite storage: users, sessions, GitHub response cache, settings, repo list, audit log.
 // Uses Node's built-in node:sqlite, so there is no native module to compile on Windows.
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { METRICS_SCHEMA } from './metrics.js';
@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS audit (
 export function openDb(file) {
 	if (file !== ':memory:') mkdirSync(dirname(resolve(file)), { recursive: true });
 	const db = new DatabaseSync(file);
+	// Accounts and 2FA secrets: other people with an account on this computer must not read them (no effect on Windows).
+	if (file !== ':memory:') try { chmodSync(file, 0o600); } catch {}
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 	db.exec(SCHEMA);
 	db.exec(METRICS_SCHEMA);

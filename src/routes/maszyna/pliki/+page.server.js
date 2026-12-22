@@ -4,7 +4,7 @@ import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { forgetReads, machineAct, machineRead } from '#lib/server/machine.js';
 import { pathArg } from '#lib/server/host.js';
-import { cleanName, cleanPath, fsRoots, rootOf } from '#lib/server/files.js';
+import { backupBlock, cleanName, cleanPath, fsRoots, rootOf } from '#lib/server/files.js';
 import { canDo } from '#lib/roles.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { guessType } from '#lib/media-names.js';
@@ -63,12 +63,16 @@ export const actions = {
 		const f = await request.formData();
 		const dir = P(f, 'dir'), name = cleanName(f.get('name'));
 		if (!dir || !name) return fail(400, { actError: 'Podaj nazwę folderu (bez „/”).' });
+		const no = await backupBlock(locals.user, [dir]);
+		if (no) return fail(403, { actError: no });
 		return machineAct(locals, { cmd: `fs-mkdir ${pathArg(`${dir}/${name}`)}`, label: 'Nowy folder', target: `${dir}/${name}`, ok: `Folder „${name}” utworzony.` });
 	},
 	rename: async ({ request, locals }) => {
 		const f = await request.formData();
 		const path = P(f, 'path'), name = cleanName(f.get('name'));
 		if (!path || !name) return fail(400, { actError: 'Podaj nową nazwę (bez „/”).' });
+		const no = await backupBlock(locals.user, [path]);
+		if (no) return fail(403, { actError: no });
 		return machineAct(locals, { cmd: `fs-rename ${pathArg(path)} ${pathArg('/' + name)}`, label: 'Zmień nazwę', target: `${path} → ${name}`, ok: `Nowa nazwa: „${name}”.` });
 	},
 	// One or many "path" fields: the page moves and removes several things at once.
@@ -76,6 +80,8 @@ export const actions = {
 		const f = await request.formData();
 		const paths = many(f), to = P(f, 'to');
 		if (!paths.length || !to) return fail(400, { actError: 'Wybierz folder docelowy.' });
+		const no = await backupBlock(locals.user, [...paths, to]);
+		if (no) return fail(403, { actError: no });
 		return each(paths, (path) => machineAct(locals, { cmd: `fs-move ${pathArg(path)} ${pathArg(to)}`, label: 'Przenieś', target: `${path} → ${to}`, timeoutMs: 3600000, ok: 'Przeniesione.' }), 'Przeniesione');
 	},
 	trash: async ({ request, locals }) => {
@@ -100,6 +106,8 @@ export const actions = {
 		const f = await request.formData();
 		const root = P(f, 'root'), id = String(f.get('id') ?? '');
 		if (!root || !/^[0-9]{8}-[0-9]{6}-[0-9]{1,5}$/.test(id)) return fail(400, { actError: 'Zły element kosza.' });
+		const no = await backupBlock(locals.user, [root]);
+		if (no) return fail(403, { actError: no });
 		return machineAct(locals, { cmd: `fs-untrash ${pathArg(root)} ${id}`, label: 'Przywróć z kosza', target: `${root} ${id}`, ok: 'Przywrócone na stare miejsce.' });
 	},
 	purge: async ({ request, locals }) => {

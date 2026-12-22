@@ -26,7 +26,7 @@
 	let picked = $state('rate');
 	const shown = $derived(charts.find((/** @type {any} */ c) => c.id === picked) ?? charts[0]);
 	const UNIT = /** @type {Record<string, (v: number) => string>} */ ({ pct: (v) => `${Math.round(v)}%`, min: (v) => (v >= 1 ? `${Math.floor(v)} min ${Math.round((v % 1) * 60)} s` : `${Math.round(v * 60)} s`), bytes });
-	const FEW = 4;
+	const FEW = 3;
 	let all = $state(false);
 	const tr = useTr();
 </script>
@@ -46,12 +46,13 @@
 			{#if urgent[0] && action(urgent[0])}<a class="btn primary" href={action(urgent[0])[0]}>{tr(action(urgent[0])[1])}</a>{/if}
 		</Verdict>
 
-		{#if data.cards.length}
-			<Metrics bind:selected={() => shown?.id ?? '', (v) => (picked = v)} items={data.cards.map((/** @type {any} */ c) => ({ ...c, level: c.level ?? (c.tone === 'gold' ? undefined : c.tone), pick: !!c.chart }))} />
-		{/if}
-		<div class="lk-split">
-			{#if shown}<Trend title={shown.label.replace(' (7 dni)', '')} points={shown.chart.points} fmt={UNIT[shown.chart.unit]} level={shown.tone} />{/if}
-			<section class="card lk-card">
+		<div class="lk-split even">
+			<!-- The numbers and a low chart together are as tall as the list; next to a longer list the numbers take two rows. -->
+			<div class="nums" class:two={todo.length > 2} style="--cols:{Math.ceil(data.cards.length / 2)}">
+				{#if data.cards.length}<Metrics bind:selected={() => shown?.id ?? '', (v) => (picked = v)} items={data.cards.map((/** @type {any} */ c) => ({ ...c, level: c.level ?? (c.tone === 'gold' ? undefined : c.tone), pick: !!c.chart }))} />{/if}
+				{#if shown}<Trend title={shown.label.replace(' (7 dni)', '')} points={shown.chart.points} fmt={UNIT[shown.chart.unit]} level={shown.tone} />{/if}
+			</div>
+			<section class="card lk-card todo" class:all={all || todo.length <= FEW} class:open={all}>
 				<div class="lk-t"><Icon name="list" /><h3>{tr('Do zrobienia')}</h3>{#if todo.length}<span class="mute small num">{todo.length}</span>{/if}</div>
 				<ul class="lk-list">
 					{#each all ? todo : todo.slice(0, FEW) as a}
@@ -75,7 +76,7 @@
 		<div class="lk-h"><h2>{tr('Aplikacje')}</h2><Help text="Każda karta to jeden program: aktualna wersja, ile zmian czeka na wydanie i wynik ostatnich testów." /></div>
 		<div class={main.length === 4 || main.length > 6 ? 'lk-4' : 'lk-3'}>{#each main as r (r.full_name)}<AppTile {r} mode={data.mode} />{/each}</div>
 
-		<div class="lk-split">
+		<div class="lk-split even">
 			<section class="card lk-card">
 				<div class="lk-t"><Icon name="activity" /><h3>{tr('Ostatnie zdarzenia')}</h3><a class="small" href="/aktywnosc">{tr('Wszystkie')}</a></div>
 				<Timeline events={data.events} repos={data.repos} limit={6} filters={false} />
@@ -96,13 +97,31 @@
 </div>
 
 <style>
+	/* Pairs of cards of the same width and height, filled to the bottom. */
+	@media (min-width: 1101px) { .even { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	.nums { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+	.nums > :global(.ms) { gap: 14px; }
+	.nums > :global(.trend) { flex: 1; }
+	.nums :global(.plot) { min-height: 110px; }
+	@media (min-width: 1101px) {
+		/* The whole list scrolls inside its card, so the chart stays low. */
+		.todo.open .lk-list { flex: none; max-height: 330px; overflow-y: auto; }
+		.nums.two > :global(.ms) { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+		.nums.two > :global(.ms > :last-child:nth-child(2n+3)) { grid-column: span 2; }
+	}
+	@media (max-width: 700px) { .nums > :global(.ms > :last-child:nth-child(2n+3)) { grid-column: span 2; } }
+	.todo .lk-list { flex: 1; }
+	.todo > button { margin-top: auto; }
+	/* Shortened, so that long texts do not make this card taller than the chart; the whole text after "show all". */
+	.todo:not(.all) .d { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.todo:not(.all) .d:not(.nx) { -webkit-line-clamp: 1; line-clamp: 1; }
 	.b a { color: var(--ink); text-decoration: none; }
 	.b a:hover { color: var(--gold-ink); }
 	.b b { font-weight: 600; }
 	.nx { color: var(--ink-2); }
 	.lk-list > li { align-items: flex-start; }
-	.pl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.pl a { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
+	.pl { list-style: none; margin: 0; padding: 0; flex: 1; grid-auto-rows: 1fr; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.pl a { display: flex; align-items: center; gap: 10px; min-height: 52px; height: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
 	.pl a:hover { border-color: var(--gold-dim); }
 	.pl a > :global(svg) { color: var(--ci); }
 	.pl a > span { display: grid; line-height: 1.3; }

@@ -5,12 +5,14 @@ import { SESSION_COOKIE, userForSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
 import { pickLang } from '#lib/i18n.js';
+import { crossSite } from '#lib/server/same-site.js';
 
 const OPEN = ['/login', '/setup'];
 
 /** @type {import('@sveltejs/kit/hooks').Handle} */
 export async function handle({ event, resolve }) {
 	if (building) return resolve(event);
+	if (crossSite(event.request, event.url)) return new Response(`Cross-site ${event.request.method} form submissions are forbidden`, { status: 403 });
 	const { db } = app();
 	const path = event.url.pathname;
 
@@ -65,5 +67,8 @@ export async function handle({ event, resolve }) {
 
 /** Start the database and the GitHub checks as soon as the server starts, not on the first visit. */
 export function init() {
-	if (!building) app();
+	if (building) return;
+	app();
+	// The server has closed its connections: leave, or the background checks would keep the program alive for ever.
+	/** @type {any} */ (process).once('sveltekit:shutdown', () => process.exit(0));
 }

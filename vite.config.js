@@ -10,6 +10,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter({ out: 'build' }),
+			// The check is in src/hooks.server.js (same-site.js): SvelteKit's own allows only one address.
+			csrf: { trustedOrigins: ['*'] },
 			// Internal tool: nothing loads from other sites except GitHub avatars.
 			csp: {
 				mode: 'auto',

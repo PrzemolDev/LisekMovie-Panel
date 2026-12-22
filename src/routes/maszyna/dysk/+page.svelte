@@ -104,7 +104,7 @@
 		{:else}
 			<form method="POST" action="?/clean" use:enhance={() => { cleaning = true; return async ({ update }) => { await update({ reset: false }); cleaning = false; code = ''; confirmOpen = false; picked = []; }; }}>
 				<div class="items">
-					{#each items as i}
+					{#each items as i (i.id)}
 						<label class="item card">
 							<input type="checkbox" name="id" value={i.id} bind:group={picked} />
 							<div>

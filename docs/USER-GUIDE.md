@@ -86,7 +86,7 @@ The panel has no default password. A three-step wizard guides you:
 - The top of the page has one sentence: **"Stan projektu: wszystko działa"** (all good) or **"… wymaga uwagi"** (something needs attention), with a plain list.
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
 - The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
-- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, an administrator removes the account and sends a new invite. Such an account confirms important actions with its passkey instead of a 2FA code (the browser terminal and system disk cleanup still need a password + 2FA account).
+- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, an administrator removes the account and sends a new invite. Such an account confirms important actions with its passkey instead of a 2FA code.
 - **Remember this computer:** tick **Zapamiętaj ten komputer na 30 dni** when signing in. For 30 days that computer asks only for the password. The list and **Zapomnij** (Forget) are in **Ustawienia → Konto**; changing the password forgets all.
 - **Invite by link or QR code:** **Ustawienia → Osoby i role → Utwórz zaproszenie** now shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
 - **The bell** (top right) lists what needs a look. Click ✓ next to an item, or **Oznacz wszystkie jako przeczytane** (Mark all as read), and it stops counting in the bell, the menu badges and the tab title. It comes back by itself if the problem gets worse or changes into another one; **Przeczytane** (Read) shows the hidden ones with a button to restore them. Each person has their own read list.
@@ -162,7 +162,7 @@ choose a role, **Utwórz zaproszenie**, and pass them the code (works once, for 
 panel, click **Dołącz do panelu** under the login form, type the code and set their own password and
 2FA. Roles: **Podgląd** (looks only), **Operator** (safe actions such as restarting or updating the
 server, a database backup, security updates), **Administrator** (everything; the most important actions
-ask for the 2FA code). Changing a role or removing a person also asks for your 2FA code.
+ask for the 2FA code). Inviting someone, changing a role or removing a person also asks for your 2FA code.
 A passkey on your account works in place of the code everywhere.
 
 ## Opening the panel from a phone or another computer
@@ -172,6 +172,7 @@ By default the panel answers only on the computer it runs on. To open it from a 
 1. In `.env` add `PANEL_HOST=0.0.0.0` (exactly this, not your own address and without a port), then restart the panel (tray: **Uruchom ponownie**).
 2. Allow the port in the Windows firewall. PowerShell as administrator:
    `New-NetFirewallRule -DisplayName "LisekMovie Panel" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Any`
+   Leave `ORIGIN` empty: signing in then works at every address of this computer.
 3. Find the computer's address (`ipconfig`, e.g. `192.168.1.20`) and open `http://192.168.1.20:3000` on the phone. Type `http://` yourself: some browsers switch to https, which the panel does not use at home.
 
 Not loading? `netstat -ano | findstr :3000` must show `0.0.0.0:3000`. If it works on home Wi-Fi but not over WireGuard, the WireGuard server must let the phone reach your home network (its `AllowedIPs` must include it). The whole panel is then reachable on your network, but everyone still has to sign in with password and 2FA. Do not forward port 3000 on the router to the internet: for access from outside use WireGuard or a VPS ([DEPLOY-VPS.md](DEPLOY-VPS.md)).
