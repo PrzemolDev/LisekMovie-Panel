@@ -551,9 +551,9 @@ status() {
 		"$(num "$(ls -d /proc/[0-9]* 2>/dev/null | wc -l)")" "$(num "$(who 2>/dev/null | wc -l)")" "$(num "$conns")" "$(num "$SERVER_PORT")" "$(num "$failed")" "$(num "$upd")" "$(num "$sec")" \
 		"$( [ -f /var/run/reboot-required ] && echo true || echo false)" "$(num "$(( $(date +%s) - up ))")"
 
-	# network: bytes since boot, all interfaces except loopback and WireGuard
+	# network: bytes since boot, all interfaces except loopback, WireGuard and Docker's bridges (their traffic would count twice)
 	local rx tx
-	read -r rx tx < <(awk 'NR>2{ gsub(/:/, " "); if ($1 != "lo" && $1 !~ /^wg/) { r+=$2; t+=$10 } } END{ printf "%d %d", r, t }' /proc/net/dev)
+	read -r rx tx < <(awk 'NR>2{ gsub(/:/, " "); if ($1 != "lo" && $1 !~ /^(wg|veth|docker|br-|virbr)/) { r+=$2; t+=$10 } } END{ printf "%d %d", r, t }' /proc/net/dev)
 	printf '"net":{"rx":%s,"tx":%s},' "$(num "$rx")" "$(num "$tx")"
 
 	# the LisekMovie service
@@ -692,7 +692,7 @@ live() {
 			while ((getline l < "/proc/meminfo") > 0) { split(l, a, " "); if (a[1] == "MemTotal:") mt = a[2] * 1024; if (a[1] == "MemAvailable:") ma = a[2] * 1024 }
 			close("/proc/meminfo")
 			rx = 0; tx = 0
-			while ((getline l < "/proc/net/dev") > 0) { gsub(/:/, " ", l); split(l, a, " "); if (a[1] != "lo" && a[1] !~ /^wg/ && a[2] ~ /^[0-9]+$/) { rx += a[2]; tx += a[10] } }
+			while ((getline l < "/proc/net/dev") > 0) { gsub(/:/, " ", l); split(l, a, " "); if (a[1] != "lo" && a[1] !~ /^(wg|veth|docker|br-|virbr)/ && a[2] ~ /^[0-9]+$/) { rx += a[2]; tx += a[10] } }
 			close("/proc/net/dev")
 			dr = 0; dw = 0
 			while ((getline l < "/proc/diskstats") > 0) { split(l, a, " "); for (i = 1; i <= nd; i++) if (a[3] == D[i]) { dr += a[6]; dw += a[10] } }

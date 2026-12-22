@@ -222,7 +222,7 @@
 				meaning={{ ok: 'Programom wystarcza pamięci.', warn: 'Mało wolnej pamięci; maszyna może zwolnić.', bad: 'Brakuje pamięci.' }}
 				note="{bytes(memUsed)} z {bytes(s.mem.total)}{s.mem.swapTotal && (adv || r.swap > 10) ? ` · wymiana ${r.swap}%` : ''}" />
 			<Gauge icon="temp" label="Temperatura" value={tempNow} unit="°C" max={110} warn={data.limits.temp} bad={data.limits.tempBad}
-				help="Temperatura procesora. Do ok. {data.limits.temp}°C jest dobrze. Powyżej {data.limits.tempBad}°C laptop zwalnia, żeby się nie przegrzać."
+				help="Temperatura procesora. Do ok. {data.limits.temp}°C jest dobrze. Powyżej {data.limits.tempBad}°C procesor zwalnia, żeby się nie przegrzać."
 				meaning={{ ok: 'Chłodno.', warn: 'Gorąco; sprawdź wentylację.', bad: 'Przegrzewa się i zwalnia.', info: 'Maszyna nie podaje temperatury.' }}
 				note={fanNow != null ? `wentylator ${fanNow} obr./min` : 'procesor'} />
 			<Gauge icon="cpu" label="Procesor" value={cpuNow} warn={data.limits.cpu} bad={101}

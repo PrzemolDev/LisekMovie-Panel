@@ -23,6 +23,7 @@
 		"test:visual": "node tests/visual.mjs",
 		"test:repair": "node tests/repair.mjs",
 		"test:passkey": "node tests/passkey.mjs",
+		"test:terminal": "node tests/terminal.mjs",
 		"i18n": "node tools/i18n-check.mjs",
 		"tray": "node scripts/tray.mjs",
 		"autostart": "node scripts/tray.mjs autostart"

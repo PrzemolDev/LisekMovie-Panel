@@ -103,7 +103,7 @@
 	<p class="mute section">{tr("Maszyna nie jest podłączona. Zobacz zakładkę Przegląd.")}</p>
 {:else}
 	<section class="section">
-		<header><h1>{tr("System maszyny")}</h1><Help text="System operacyjny laptopa, na którym działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
+		<header><h1>{tr("System maszyny")}</h1><Help text="System operacyjny maszyny, na której działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
 	{#if modern() && data.configured}
 		<MachineFacts items={[
 			['download','Aktualizacje systemu',apt?.packages?.length],
@@ -157,7 +157,7 @@
 		</article>
 
 		<article class="card">
-			<div class="hd"><h2><Icon name="power" size={18} />{tr("Zasilanie")}</h2><Help text="Ponowne uruchomienie albo wyłączenie całego laptopa. Na ten czas serwer LisekMovie i ten panel tracą z nim kontakt." /></div>
+			<div class="hd"><h2><Icon name="power" size={18} />{tr("Zasilanie")}</h2><Help text="Ponowne uruchomienie albo wyłączenie całej maszyny. Na ten czas serwer LisekMovie nie działa, a panel traci z nią kontakt." /></div>
 			{#if sched}
 				<Verdict compact v={{ level: 'info', title: `${sched.mode === 'poweroff' ? 'Wyłączenie' : 'Ponowne uruchomienie'} zaplanowane na ${sched.at.toLocaleString(dateLocale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`, text: 'Możesz to anulować.' }}>
 					{#if data.actionsEnabled}<Confirm action="?/cancel" icon="x" label="Anuluj" blocked={noRoot} text="Zaplanowane ponowne uruchomienie / wyłączenie maszyny nie nastąpi." />{/if}
@@ -166,11 +166,11 @@
 			{#if data.actionsEnabled}
 				<div class="acts">
 					<Confirm action="?/power" icon="restart" label="Uruchom maszynę ponownie" danger totp fields={{ what: 'reboot' }} blocked={noRoot ?? (updating ? busyWhy : null)}
-						text={`Laptop ${data.hostName} uruchomi się ponownie za 5 sekund. Wraca zwykle po 1–3 minutach; serwer LisekMovie włączy się sam.`}
+						text={`Maszyna ${data.hostName} uruchomi się ponownie za 5 sekund. Wraca zwykle po 1–3 minutach; serwer LisekMovie włączy się sam.`}
 						interrupts="Oglądanie zatrzyma się u wszystkich na 1–3 minuty." />
 					<Confirm action="?/power" icon="power" label="Wyłącz maszynę" danger totp fields={{ what: 'poweroff' }} blocked={noRoot ?? (updating ? busyWhy : null)}
-						text={`Laptop ${data.hostName} wyłączy się za 5 sekund. Z panelu nie da się go potem włączyć: trzeba nacisnąć przycisk zasilania na laptopie.`}
-						interrupts="Serwer LisekMovie przestanie działać, dopóki ktoś nie włączy laptopa." />
+						text={`Maszyna ${data.hostName} wyłączy się za 5 sekund. Z panelu nie da się jej potem włączyć: trzeba nacisnąć przycisk zasilania na maszynie.`}
+						interrupts="Serwer LisekMovie przestanie działać, dopóki ktoś nie włączy maszyny." />
 					<Confirm action="?/power" icon="calendar" label="Zaplanuj o godzinie…" totp fields={{ what, at }} blocked={noRoot}
 						text="Maszyna uruchomi się ponownie albo wyłączy o podanej godzinie (najbliższej takiej). Dobra pora to noc, gdy nikt nie ogląda. Do tego czasu możesz to anulować.">
 						{#snippet extra()}

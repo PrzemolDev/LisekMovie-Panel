@@ -51,7 +51,7 @@ export const HOST_ACTIONS = {
 	'server-stop': { label: 'Zatrzymaj serwer', icon: 'stop', confirm: 'Serwer LisekMovie wyłączy się i zostanie wyłączony, dopóki go nie uruchomisz.', interrupts: 'Oglądanie zatrzyma się u wszystkich, a aplikacje nie będą mogły nic odtwarzać, dopóki serwer nie wróci.' },
 	'server-start': { label: 'Uruchom serwer', icon: 'play', confirm: 'Serwer LisekMovie włączy się. Po kilku sekundach aplikacje znowu się połączą.' },
 	'update-lowmem': { label: 'Zaktualizuj oszczędnie', icon: 'download', confirm: 'Jak zwykła aktualizacja, ale kompilacja używa jednego rdzenia. Trwa dłużej, za to nie zabraknie pamięci RAM.', interrupts: 'Na koniec serwer zwykle uruchamia się ponownie: kilkusekundowa przerwa w oglądaniu.' },
-	update: { label: 'Zaktualizuj serwer', icon: 'download', confirm: 'Maszyna pobierze najnowszy kod serwera i zbuduje go od nowa (skrypt update.sh). Na tym laptopie to może trwać kilkanaście minut i mocno go obciąży. Postęp widać niżej.', interrupts: 'Na koniec serwer zwykle uruchamia się ponownie: kilkusekundowa przerwa w oglądaniu.' }
+	update: { label: 'Zaktualizuj serwer', icon: 'download', confirm: 'Maszyna pobierze najnowszy kod serwera i zbuduje go od nowa. Zależnie od maszyny trwa to od kilku do kilkudziesięciu minut i mocno ją obciąża. Postęp widać niżej.', interrupts: 'Na koniec serwer zwykle uruchamia się ponownie: kilkusekundowa przerwa w oglądaniu.' }
 };
 
 /**
@@ -94,7 +94,7 @@ export function sshArgs(c, verb) {
 export function explainSsh(err, code) {
 	const e = String(err || '');
 	if (/ENOENT/.test(e)) return 'Na tym komputerze nie ma programu ssh. W Windows 10/11: Ustawienia → Aplikacje → Funkcje opcjonalne → Klient OpenSSH.';
-	if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed/i.test(e)) return 'Maszyna przedstawia się innym kluczem niż wcześniej. To może być przeinstalowany system albo ktoś podszywający się pod nią. Panel się nie połączy, dopóki nie usuniesz pliku data/host_known_hosts (zrób to tylko, gdy wiesz, że maszynę przeinstalowano).';
+	if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed/i.test(e)) return 'Maszyna przedstawia się innym kluczem niż wcześniej. To może być przeinstalowany system albo ktoś podszywający się pod nią. Jeśli to nowa albo przeinstalowana maszyna, uruchom w folderze panelu „npm run host-setup -- --new-machine”. Jeśli nic się nie zmieniało, zapytaj osobę, która się nią opiekuje.';
 	if (/Permission denied/i.test(e)) return 'Maszyna nie wpuściła klucza panelu. Uruchom jeszcze raz „npm run host-setup” (zapyta raz o hasło do maszyny).';
 	if (/(Identity file|no such identity|Load key).*(No such file|not accessible|invalid format)|No such file or directory/i.test(e)) return 'Brak klucza panelu (data/host_key). Uruchom „npm run host-setup”.';
 	if (/timed out|No route to host|Network is unreachable|Could not resolve|Connection refused|Connection closed|Connection reset/i.test(e)) return 'Brak połączenia z maszyną: jest wyłączona, nie ma sieci albo na tym komputerze nie działa WireGuard.';
@@ -177,7 +177,7 @@ export function hostReport(s, conn) {
 	for (const d of disks) if (d.pct >= LIMITS.disk) items.push({ level: d.pct >= LIMITS.diskBad ? 'bad' : 'warn', title: `Dysk ${d.mount} prawie pełny (${d.pct}%)`, text: 'Gdy miejsce się skończy, serwer nie zapisze postępu oglądania ani nowych plików, a aktualizacja się nie zbuduje.', href: '/maszyna/dysk', fixLabel: 'Zwolnij miejsce' });
 	for (const d of bootDisks) if (d.pct >= LIMITS.disk) items.push({ level: 'warn', title: `Partycja startowa ${d.mount} prawie pełna (${d.pct}%)`, text: 'Mogą się nie udać aktualizacje jądra systemu. Filmy, baza i postęp oglądania są na innym dysku.' });
 	if (mem != null && mem >= LIMITS.mem) items.push({ level: 'warn', title: `Prawie cała pamięć RAM zajęta (${mem}%)`, text: swap > 50 ? 'Maszyna używa też pliku wymiany, więc zwalnia. Pomaga ponowne uruchomienie serwera albo więcej RAM.' : 'Jeśli to trwa długo, serwer może zwalniać.' });
-	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Laptop może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
+	if (temp != null && temp >= LIMITS.temp) items.push({ level: temp >= LIMITS.tempBad ? 'bad' : 'warn', title: `Procesor gorący (${Math.round(temp)}°C)`, text: 'Maszyna może zwalniać, żeby się nie przegrzać. Sprawdź, czy wentylator nie jest zakurzony i czy kratki nie są zasłonięte.' });
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });
 	const sy = s.system || {};
 	if (sy.failedUnits > 0) items.push({ level: 'warn', title: `Usługi systemowe z błędem: ${sy.failedUnits}`, text: 'Któraś usługa na maszynie wyłączyła się z błędem. Panel pokaże, która, dlaczego i co z nią zrobić.', href: '/maszyna/uslugi', fixLabel: 'Pokaż i napraw' });
@@ -247,7 +247,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			for (const d of r.bootDisks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: partycja startowa ${d.mount} zajęta w ${d.pct}%`, 'Mogą się nie udać aktualizacje jądra systemu.')));
 			// No reading (null) changes nothing, so a missed sample does not repeat the alarm.
 			for (const d of s.drives ?? []) if (d.smart != null) out.push(...edge('smart:' + (d.id || d.name), d.smart === false, () => ev('host_warn', 'bad', `💽 ${name}: dysk ${d.name} zgłasza awarię (SMART)`, 'Sprawdź kopię danych.')));
-			out.push(...edge('temp', r.temp != null && r.temp >= LIMITS.tempBad, () => ev('host_warn', 'warn', `🔥 ${name}: procesor ma ${Math.round(/** @type {number} */ (r.temp))}°C`, 'Laptop się przegrzewa.')));
+			out.push(...edge('temp', r.temp != null && r.temp >= LIMITS.tempBad, () => ev('host_warn', 'warn', `🔥 ${name}: procesor ma ${Math.round(/** @type {number} */ (r.temp))}°C`, 'Maszyna się przegrzewa.')));
 			out.push(...edge('battery', s.power?.ac === false, () => ev('host_warn', 'warn', `🔋 ${name}: działa na baterii`, 'Ładowarka odłączona.'), () => ev('host_warn', 'ok', `🔌 ${name}: ładowarka znowu podłączona`, '')));
 			// Watchdog (systemd Restart=on-failure): each restart is one message; giving up is an alarm until fixed.
 			const nr = s.service?.restarts;
@@ -598,7 +598,7 @@ export function cleanupInfo(/** @type {string} */ id) {
 	const [kind, rel] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : [id, ''];
 	const I = /** @type {Record<string, {label: string, text: string, safe: boolean, root?: boolean}>} */ ({
 		'cargo-dev': { label: `Pliki pośrednie kompilacji (${rel})`, text: 'Tymczasowe pliki z kompilacji (incremental, debug). Serwer działa bez nich; następna aktualizacja potrwa trochę dłużej.', safe: true },
-		cargo: { label: `Cały folder kompilacji (${rel})`, text: 'Wszystko, co zbudował kompilator Rusta. Działający serwer się nie zmienia, ale następna aktualizacja zbuduje go od zera (na tym laptopie nawet 20–40 minut). Zwykle najwięcej miejsca.', safe: false },
+		cargo: { label: `Cały folder kompilacji (${rel})`, text: 'Wszystko, co zbudował kompilator Rusta. Działający serwer się nie zmienia, ale następna aktualizacja zbuduje go od zera (na słabszej maszynie nawet 20–40 minut). Zwykle najwięcej miejsca.', safe: false },
 		'cargo-registry': { label: 'Pobrane biblioteki Rusta (cache)', text: 'Kopie bibliotek pobranych przy kompilacji. Przy następnej aktualizacji pobiorą się ponownie z internetu.', safe: true },
 		'user-cache': { label: 'Pamięć podręczna programów (~/.cache)', text: 'Pliki tymczasowe programów. Odtworzą się same, gdy będą potrzebne.', safe: true },
 		trash: { label: 'Kosz', text: 'Pliki usunięte wcześniej do kosza. Po wyczyszczeniu nie da się ich odzyskać.', safe: false },

@@ -5,6 +5,20 @@ import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { checkTotp, verifyPassword } from '#lib/server/auth.js';
 import { canDo } from '#lib/roles.js';
+import { machineRead } from '#lib/server/machine.js';
+
+/** Names of containers for the hints; without Docker or the root helper there are none. */
+const containers = () =>
+	machineRead('docker-list', { ttlMs: 60000 }).then(
+		(l) => (l.containers ?? []).flatMap((/** @type {string} */ x) => {
+			try {
+				return [String(JSON.parse(x).Names)];
+			} catch {
+				return [];
+			}
+		}),
+		() => []
+	);
 
 export function load({ locals }) {
 	const { terminals, actionsEnabled, host } = app();
@@ -16,6 +30,7 @@ export function load({ locals }) {
 		admin,
 		advanced: locals.mode === 'advanced',
 		session: s ? { id: s.id, ends: s.ends, started: s.started } : null,
+		containers: s ? containers() : null,
 		recordings: admin ? terminals.recordings() : [],
 		unit: String(host.get().status?.service?.name ?? '').replace(/\.service$/, '')
 	};

@@ -181,7 +181,7 @@ There are two ways to let another person use the panel.
 
 **Easiest: an account in your panel.** Invite them (see [People and roles](#people-and-roles)) and let them open your panel over the network as above. Nothing to install, one shared audit log, and you decide the role.
 
-**Their own copy.** The repository is private, so first add them in GitHub: **Settings → Collaborators → Add people** (read access is enough). Then they follow this guide from step 1 on their computer, with:
+**Their own copy.** The repository is public, so they need no invitation. They follow this guide from step 1 on their computer, with:
 
 - their own `.env` and **their own** GitHub token (never send them yours, nor your `.env` or `data` folder);
 - their own account: the first account in their copy is their administrator;

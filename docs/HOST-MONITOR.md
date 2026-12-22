@@ -62,13 +62,42 @@ Windows: needs the built-in OpenSSH client (Settings → Apps → Optional featu
 Docker: the image includes `openssh-client`; run `npm run host-setup` on a machine with the same
 `data/` folder, or copy `data/host_key*` into the volume.
 
+## Moving to a new machine
+
+Nothing in the panel is tied to one machine: it finds the server's service, disks, sensors, graphics, network cards
+and the way the server was installed by itself, and history is kept per machine.
+
+**What the new machine needs** (whoever sets it up):
+
+- Ubuntu or a relative (Xubuntu, Debian) with systemd, 64-bit Intel/AMD or ARM.
+- `sudo apt install openssh-server` (desktop editions do not have it), and password sign-in left on until the panel's key is in.
+- A user who may use `sudo`. Reading the server's log also needs the group `systemd-journal` or `adm`.
+- An address that does not change (a DHCP reservation in the router) and the same way in as before (WireGuard, if you are not in that network).
+- Sleep turned off: `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target`.
+- The LisekMovie server installed with its own installer and running as a service.
+- Useful: `sudo apt install python3 curl lm-sensors smartmontools acl postgresql-client`.
+
+**On the computer with the panel:**
+
+1. `npm run host-setup -- --new-machine` asks for `user@address` and the server's address, saves them in `.env`
+   (old values stay as comments), forgets the old machine's identity and installs the agent. ssh asks for the password.
+2. When the LisekMovie server is running there: `npm run host-setup -- --root` (restart, update, backups, cleanup).
+   Run it again if the server's service gets another name.
+3. If you use the browser terminal: `npm run host-setup -- --terminal`.
+4. Watch statistics: a new `LISEK_STATS_KEY` from the new server, unless its database was moved too.
+5. Restart the panel, open **Maszyna → Diagnostyka → Sprawdź wszystko**.
+
+Use the same command when the old machine was reinstalled at the same address: ssh then refuses to connect
+("Host key verification failed") until the panel is told that this is expected.
+To take the panel off the old machine, run `npm run host-setup -- --remove` **before** step 1.
+
 ## Agent settings (on the machine)
 
 Optional file `~/.lisek-panel/agent.conf` (bash syntax):
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `SERVICE` | first systemd unit named `lisek*` | systemd unit of the server |
+| `SERVICE` | the running server's own unit, otherwise a known LisekMovie server unit | systemd unit of the server |
 | `PROCESS` | `lisek-server` | process name, when there is no systemd unit |
 | `SERVER_DIR` | `~/lisek` | git checkout of the server (shows the running commit) |
 | `UPDATE_CMD` | `bash ~/update.sh` | update command; runs in the background, log in `~/.lisek-panel/update.log` |
@@ -281,7 +310,18 @@ Logging: start, end (with the reason) and every typed line go to the audit log; 
 (**Zapisy sesji**, audit-logged). When the screen ends with a password prompt (`password:`, `hasło:`),
 the next line is sent to the machine but never written to the audit log or the recording.
 
-The command bar under the screen gives hints while typing, like a game chat: a list of what can come
+Made for people who have never used a terminal (`src/lib/terminal-guide.js`):
+
+- **Co chcesz zrobić?** beside the screen lists tasks in plain words (is the server running, free space,
+  logs, updates, containers…). A task marked *tylko sprawdza* runs with one click; one that changes something
+  asks first and says what will happen. Names and folders are quoted, so what is typed there cannot become another command.
+- The chip above the screen says what the terminal is doing: ready, running, waiting for a password or an answer,
+  a program is open. The matching keys (**Przerwij**, **Tak**, **Nie**, **Wyjdź**, **Zapisz**) appear as buttons, the rest are under **Więcej klawiszy**.
+- After a command the panel says what to look at, or explains the error and offers **Skopiuj dla Claude'a**.
+- Destructive commands typed in the bar (`rm`, `mkfs`, `dd`, dropping a database…) are explained and need a second
+  confirmation. This is a seat belt, not a lock: keys typed straight on the black screen are not checked.
+
+The command bar under the screen understands plain words ("wolne miejsce") and gives hints while typing, like a game chat: a list of what can come
 next with a short Polish description, the first one greyed after the cursor; Tab takes it (Tab again
 moves to the next one), arrows pick, → takes the grey hint, Enter sends, Ctrl+C interrupts. Hints come
 from `src/lib/terminal-hints.js` (common commands, the server's service name, the person's own history,
