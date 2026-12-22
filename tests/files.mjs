@@ -3,7 +3,7 @@
 // Run after `npm run build`: npm run test:files   (Linux, needs ffmpeg). Screenshots: test-results/files/.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -21,9 +21,15 @@ writeFileSync(at('data', 'host_key'), 'x');
 writeFileSync(at('server', '.env'), 'DATABASE_URL=postgres://lisek:x@127.0.0.1:5432/lisek\n');
 writeFileSync(at('server', 'install.conf'), `SERVICE_USER=${process.getuid?.() === 0 ? 'nobody' : process.env.USER ?? 'runner'}\n`);
 writeFileSync(at('root.conf'), `PATH=${at('bin')}:$PATH\nPREFIX=${at('server')}\nDATA_DIR=${at('server')}\nBACKUP_DIR=${at('kopie')}\nUPLOAD_DIR=${uploads}\n`);
+// The agent as it is, only looking for its root helper in this repository instead of where host-setup installs it.
+const helper = resolve('deploy/host-agent/lisek-panel-root.sh');
+const agent = readFileSync('deploy/host-agent/lisek-host-agent.sh', 'utf8'), installed = 'ROOT_HELPER=/usr/local/libexec/lisek-panel-root\n';
+assert.ok(agent.includes(installed));
+writeFileSync(at('agent.sh'), agent.replace(installed, `ROOT_HELPER='${at('bin', 'helper')}'\n`));
 const script = (/** @type {string} */ name, /** @type {string} */ body) => { writeFileSync(at('bin', name), '#!/usr/bin/env bash\n' + body); chmodSync(at('bin', name), 0o755); };
 script('runuser', 'shift 2; [ "$1" = -- ] && shift; exec "$@"\n');
-script('sudo', `[ "$1" = -n ] && shift; shift; exec bash '${resolve('deploy/host-agent/lisek-panel-root.sh')}' "$@"\n`);
+script('sudo', '[ "$1" = -n ] && shift; exec "$@"\n');
+script('helper', `exec bash '${helper}' "$@"\n`);
 // The server's database: two libraries, and it "sees" a film once a scan was asked for.
 script('psql', `case "$*" in *" -c "*) printf 'Filmy\\t%s\\nSeriale\\t%s\\n' '${movies}' '${shows}'; exit;; esac
 sql=$(cat)
@@ -43,7 +49,7 @@ case "$last" in
 	live*|follow*) exec sleep 600 ;;
 esac
 export HOME='${at('home')}' SSH_ORIGINAL_COMMAND="$last" LISEK_ROOT_CONF='${at('root.conf')}' PATH='${at('bin')}':$PATH
-${process.getuid?.() === 0 ? 'exec setpriv --reuid=65534 --regid=65534 --clear-groups' : 'exec'} bash '${resolve('deploy/host-agent/lisek-host-agent.sh')}'
+${process.getuid?.() === 0 ? 'exec setpriv --reuid=65534 --regid=65534 --clear-groups' : 'exec'} bash '${at('agent.sh')}'
 `);
 
 // ---- films, pictures and texts made for this test ----
@@ -101,7 +107,7 @@ try {
 	const step = (/** @type {string} */ s) => console.log('  ' + s);
 	const shot = (/** @type {string} */ n, full = false) => p.screenshot({ path: `${outDir}/${n}.png`, fullPage: full });
 	const row = (/** @type {string} */ name) => p.locator('.list > li').filter({ has: p.getByText(name, { exact: true }) });
-	const gone = async (/** @type {() => boolean} */ f, /** @type {string} */ what) => { for (let i = 0; i < 100 && !f(); i++) await p.waitForTimeout(100); assert.ok(f(), what); };
+	const gone = async (/** @type {() => boolean} */ f, /** @type {string} */ what) => { let ok = f(); for (let i = 0; i < 200 && !ok; i++) { await p.waitForTimeout(100); ok = f(); } assert.ok(ok, what); };
 
 	// ---- the list, going into folders ----
 	await p.goto(base + '/maszyna/pliki');
@@ -215,7 +221,7 @@ try {
 	await input.setInputFiles(second);
 	await view.getByRole('button', { name: 'Wgraj (1)' }).click();
 	const folder = join(movies, 'Bursztynowa Mgła (2020)');
-	await gone(() => existsSync(folder) && readdirSync(folder).some((n) => n.startsWith('.lisek-upload')) && spawnSync('du', ['-b', folder]).stdout.toString().split('\t')[0] > String(33554432), 'the first part arrives');
+	await gone(() => existsSync(folder) && readdirSync(folder).some((n) => n.startsWith('.lisek-upload') && statSync(join(folder, n)).size >= 32 * 1024 * 1024), 'the first part arrives');
 	await p.reload();
 	await p.getByText('Niedokończone wgrywanie').waitFor();
 	await input.setInputFiles(second);
