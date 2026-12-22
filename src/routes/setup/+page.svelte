@@ -9,16 +9,17 @@
 	let pk = $state(/** @type {'ok' | 'insecure' | 'unsupported' | ''} */ (''));
 	/** How the new account will sign in: a passkey (when the browser can) or a password + 2FA code. */
 	let how = $state(/** @type {'passkey' | 'password'} */ ('password'));
-	let code = $state('');
-	let name = $state('');
+	// Filled in already by the server, so an invite link shows its code before the scripts load.
+	// svelte-ignore state_referenced_locally
+	let code = $state(form?.code ?? data.code ?? '');
+	// svelte-ignore state_referenced_locally
+	let name = $state(form?.name ?? '');
 	let pkBusy = $state(false);
 	let pkError = $state('');
 	onMount(() => {
 		pk = passkeySupport();
 		// After a failed password form, stay on the password way with what was typed.
 		if (pk === 'ok' && !form?.error) how = 'passkey';
-		code = form?.code ?? data.code ?? '';
-		name = form?.name ?? '';
 	});
 	/** @param {SubmitEvent} e */
 	async function createWithPasskey(e) {
