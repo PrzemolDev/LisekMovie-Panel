@@ -55,10 +55,10 @@ switch (verb) {
 	case 'git-stash': m.stashed = true; say({ ok: true, message: 'ok' }); break;
 	case 'update': m.update = m.stashed ? { state: 'done', exit: 0 } : { state: 'done', exit: 1 }; say({ ok: true, message: 'ok' }); break;
 	case 'live': case 'follow-logs': case 'follow-update': case 'follow-job': setInterval(() => {}, 1e3); break;
-	default: say({ ok: false, message: 'unsupported' });
+	default: say({ ok: false, message: 'unsupported' }); process.unsupported = true;
 }
-// Reading commands never write, and a write is one step, so parallel calls do not spoil the file.
-if (!/^(status|live|follow|diag|units|cleanup-scan|update-log)/.test(verb)) { fs.writeFileSync(f + process.pid, JSON.stringify(m)); fs.renameSync(f + process.pid, f); }
+// Reading and unknown commands never write, and a write is one step, so parallel calls do not spoil the file.
+if (!process.unsupported && !/^(status|live|follow|diag|units|cleanup-scan|update-log)/.test(verb)) { fs.writeFileSync(f + process.pid, JSON.stringify(m)); fs.renameSync(f + process.pid, f); }
 `);
 chmodSync(join(bin, 'ssh'), 0o755);
 writeFileSync(join(dir, 'host_key'), 'not a real key\n');

@@ -148,7 +148,7 @@
 	{:else}
 		 {#if modern() && s}
 			<MachineFacts items={[
-				['server','Proces serwera',s.service.running ? 'działa' : 'nie działa'],
+				['server','Proces serwera',!h.ok ? 'nie wiadomo' : s.service.running ? 'działa' : 'nie działa'],
 				['activity','API LisekMovie',data.probe?.checkedAt ? (data.probe.ok ? 'odpowiada' : 'brak odpowiedzi')+' · '+ago(data.probe.checkedAt) : null],
 				['clock','Czas pracy',uptime(s.uptime)]
 			]}/>

@@ -18,7 +18,7 @@
 	const pluginsOk = $derived(plugins.filter((/** @type {any} */ r) => !r.error && r.ci?.level !== 'bad').length);
 	/** Where the button on an alert leads. @param {any} a */
 	const action = (a) =>
-		a.kind === 'access' ? ['/ustawienia?zakladka=repozytoria#repozytoria', 'Otwórz ustawienia'] : a.kind === 'ci' ? [`/app/${a.repo}`, 'Zobacz przyczynę'] : a.kind === 'health' ? ['/zdrowie', 'Otwórz Zdrowie'] : a.kind === 'version' || a.kind === 'release' ? ['/wydania', 'Otwórz Wydania'] : a.repo ? [`/app/${a.repo}`, 'Szczegóły'] : null;
+		a.href ? [a.href, 'Zobacz w Maszynie'] : a.kind === 'access' ? ['/ustawienia?zakladka=repozytoria#repozytoria', 'Otwórz ustawienia'] : a.kind === 'ci' ? [`/app/${a.repo}`, 'Zobacz przyczynę'] : a.kind === 'health' ? ['/zdrowie', 'Otwórz Zdrowie'] : a.kind === 'version' || a.kind === 'release' ? ['/wydania', 'Otwórz Wydania'] : a.repo ? [`/app/${a.repo}`, 'Szczegóły'] : null;
 	const tr = useTr();
 </script>
 

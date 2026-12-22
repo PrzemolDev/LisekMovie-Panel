@@ -39,3 +39,8 @@ test('dictionary: gaps match between Polish and English', () => {
 	const gaps = (s) => (s.match(/\{\d\}/g) ?? []).sort().join();
 	for (const [pl, en] of Object.entries(EN)) assert.equal(gaps(en), gaps(pl), pl);
 });
+
+test('a specific template wins over a general one', () => {
+	assert.equal(translate('en', 'Usługi z błędem: 1'), 'Services with an error: 1');
+	assert.equal(translate('en', '3 z 12'), '3 of 12');
+});
