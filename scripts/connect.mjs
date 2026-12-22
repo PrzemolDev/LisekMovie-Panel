@@ -125,7 +125,7 @@ const run = (args, stdin) => new Promise((done) => {
 // Another machine, or the same one with a system installed again, shows another identity. ssh is asked first without
 // a password: the person should not type it to a machine that is not the expected one.
 if (before && where.host !== oldHost && existsSync(cfg.knownHosts)) renameSync(cfg.knownHosts, cfg.knownHosts + '.old');
-const knock = spawnSync('ssh', [...ssh, '-o', 'BatchMode=yes', '-o', 'PreferredAuthentications=none', target, 'true'], { encoding: 'utf8', timeout: 20000 });
+const knock = spawnSync('ssh', ['-o', 'LogLevel=INFO', ...ssh, '-o', 'BatchMode=yes', '-o', 'PreferredAuthentications=none', target, 'true'], { encoding: 'utf8', timeout: 20000 });
 if (/HOST IDENTIFICATION HAS CHANGED|Host key verification failed/i.test(knock.stderr || '')) {
 	console.log('\n⚠ Pod tym adresem jest teraz inny system niż poprzednio. To normalne, jeśli kolega wymienił maszynę albo zainstalował system od nowa.');
 	if (!/^t/i.test(await ask('Czy tak było? Jeśli nie wiesz, zapytaj go i wpisz „nie” (tak/nie)'))) stop('Przerwane, hasło nigdzie nie poszło.');
