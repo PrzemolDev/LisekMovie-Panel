@@ -3,7 +3,9 @@
 //   - an invite as a link and a QR code, a second person joining with password + 2FA through that link,
 //   - "remember this computer": the next sign-in needs only the password,
 //   - adding a passkey to a password account (confirmed with the 2FA code),
-//   - a dangerous action (change of role) confirmed with a passkey instead of a 2FA code.
+//   - a dangerous action (change of role) confirmed with a passkey instead of a 2FA code, by a person who has
+//     only passkeys and by one who has both,
+//   - a second passkey, confirmed with the first one.
 // Run after `npm run build`: npm run test:passkey
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -38,7 +40,7 @@ async function person(browser) {
 	const errors = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	pages.push(page);
-	return { ctx, page, errors };
+	return { ctx, page, cdp, errors };
 }
 
 const step = (/** @type {string} */ m) => process.env.VERBOSE && console.log('passkey:', m);
@@ -127,16 +129,36 @@ try {
 	step('6');
 	// 6. The guest adds a passkey, confirmed with a 2FA code.
 	await new Promise((r) => setTimeout(r, 31000));
-	await g.fill('#pkcode', totpNow(secret));
+	await g.fill('.addkey input[name=totp]', totpNow(secret));
 	await g.click('button:has-text("Dodaj klucz dostępu")');
 	await g.waitForSelector('.card:has-text("Klucze dostępu") .keys li', { timeout: 15000 });
 
 	step('7');
 	// 7. The owner (no 2FA) changes the guest's role, confirming with the passkey.
 	await p.goto(base + '/ustawienia?zakladka=osoby');
-	await p.click('tr:has-text("guest") button:has-text("Zmień na: Operator")');
-	await p.click('dialog[open] button:has-text("Potwierdź kluczem dostępu")');
-	await p.waitForFunction(() => [...document.querySelectorAll('td')].some((t) => t.textContent?.includes('Operator')), null, { timeout: 15000 });
+	/** Change a role with a passkey and wait until the table shows it. @param {import('playwright').Page} pg @param {string} who @param {string} role */
+	const setRole = async (pg, who, role) => {
+		const row = pg.locator('tr', { has: pg.locator('td:first-child', { hasText: who }) });
+		await row.locator('button', { hasText: 'Zmień na: ' + role }).first().click();
+		await pg.locator('dialog[open] button', { hasText: /potwierdź kluczem dostępu/i }).click();
+		await row.locator('td:nth-child(2)', { hasText: role }).waitFor({ timeout: 15000 });
+	};
+	await setRole(p, 'guest', 'Operator');
+	await setRole(p, 'guest', 'Administrator');
+
+	step('8');
+	// 8. The guest has a 2FA code and a passkey: the passkey is enough, the code field stays empty.
+	await g.goto(base + '/ustawienia?zakladka=osoby');
+	await setRole(g, 'owner', 'Operator');
+
+	step('9');
+	// 9. A second passkey for an account that has only passkeys, confirmed with the first one.
+	await owner.cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: { protocol: 'ctap2', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+	});
+	await p.goto(base + '/ustawienia?zakladka=konto');
+	await p.click('.addkey button:has-text("Potwierdź kluczem dostępu")');
+	await p.waitForFunction(() => document.querySelectorAll('.card:first-child .keys li').length === 2, null, { timeout: 15000 });
 
 	assert.deepEqual([...owner.errors, ...guest.errors], [], 'no errors in the browser');
 	await browser.close();

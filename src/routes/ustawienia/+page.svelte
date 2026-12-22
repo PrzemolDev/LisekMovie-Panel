@@ -15,8 +15,9 @@
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { passkeyAdd, passkeyConfirm, passkeySupport } from '#lib/passkey-client.js';
+	import { passkeyAdd, passkeySupport } from '#lib/passkey-client.js';
 	import { toast } from '#lib/toast.svelte.js';
+	import SecondCheck from '#lib/components/SecondCheck.svelte';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -27,20 +28,12 @@
 	let pkError = $state('');
 	let copied = $state(false);
 	onMount(() => (pk = passkeySupport()));
-	// Adding a passkey needs a 2FA code; an account without one confirms with a passkey it already has.
-	async function addPasskey() {
+	let pkAsking = $state(false);
+	// Adding a passkey is confirmed with a 2FA code or with a passkey the account already has.
+	/** @param {string} code */
+	async function addPasskey(code) {
 		pkBusy = true;
 		pkError = '';
-		let code = pkCode;
-		if (!data.account.hasTotp) {
-			const c = await passkeyConfirm();
-			if (!c.ok) {
-				pkBusy = false;
-				pkError = c.error ?? '';
-				return;
-			}
-			code = c.token;
-		}
 		const r = await passkeyAdd(code);
 		pkBusy = false;
 		if (!r.ok) pkError = r.error ?? '';
@@ -348,11 +341,11 @@
 						<p class="small mute">{tr("Nie masz jeszcze klucza. Dodaj go, a następnym razem zalogujesz się jednym dotknięciem.")}</p>
 					{/if}
 					{#if pk === 'ok'}
-						{#if data.account.hasTotp}
-							<label for="pkcode">{tr("Kod 2FA z telefonu (potwierdzenie)")}</label>
-							<input id="pkcode" bind:value={pkCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
-						{/if}
-						<button class="primary" onclick={addPasskey} disabled={pkBusy || (data.account.hasTotp && pkCode.replace(/\s/g, '').length < 6)}>{#if pkBusy}<Icon name="spinner" size={16} class="spin" />{tr("Czekam na klucz…")}{:else}<Icon name="plus" size={16} />{tr("Dodaj klucz dostępu")}{/if}</button>
+						<form class="addkey" onsubmit={(e) => { e.preventDefault(); addPasskey(pkCode); }}>
+							<SecondCheck bind:code={pkCode} bind:busy={pkAsking} disabled={pkBusy} label="Kod 2FA z telefonu (potwierdzenie)" onconfirm={addPasskey} />
+							<p class="small mute">{tr(data.account.hasTotp ? 'Po potwierdzeniu przeglądarka zapyta, gdzie zapisać nowy klucz.' : 'Najpierw potwierdź kluczem, który już masz. Potem przeglądarka zapyta, gdzie zapisać nowy.')}</p>
+							{#if data.account.hasTotp || pkBusy}<button class="primary" disabled={pkBusy || pkAsking || pkCode.replace(/\s/g, '').length < 6}>{#if pkBusy}<Icon name="spinner" size={16} class="spin" />{tr("Czekam na klucz…")}{:else}<Icon name="plus" size={16} />{tr("Dodaj klucz dostępu")}{/if}</button>{/if}
+						</form>
 					{:else if pk === 'insecure'}
 						<p class="small mute">{tr("Pod tym adresem przeglądarka nie pozwala dodać klucza. Otwórz panel przez http://localhost (na komputerze z panelem) albo przez HTTPS.")}</p>
 					{:else if pk === 'unsupported'}

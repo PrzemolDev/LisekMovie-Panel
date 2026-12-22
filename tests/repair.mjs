@@ -12,7 +12,7 @@ import * as OTPAuth from 'otpauth';
 
 const dir = mkdtempSync(join(tmpdir(), 'lmp-repair-'));
 const MOCK = 5681, PANEL = 5690;
-const base = `http://127.0.0.1:${PANEL}`;
+const base = `http://localhost:${PANEL}`;
 const outDir = 'test-results/repair';
 mkdirSync(outDir, { recursive: true });
 
@@ -167,6 +167,36 @@ try {
 	await open.locator('input[name=totp]').fill(totp.generate({ timestamp: Date.now() + 30000 }));
 	await agree(/Pomogło: dysk był zajęty w 97%/);
 	assert.ok(!machine().cleaned.includes('docker'));
+
+	// The same with a passkey instead of the code: here and on the disk page.
+	const cdp = await ctx.newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+	const spent = Date.now() + 30000;
+	await page.waitForTimeout(31000); // a code works once: wait for the next one
+	await page.goto(base + '/ustawienia?zakladka=konto');
+	await page.fill('.addkey input[name=totp]', totp.generate({ timestamp: spent + 30000 }));
+	await page.click('.addkey button.primary');
+	await page.waitForSelector('.keys li');
+	const useKey = page.locator('button', { hasText: 'potwierdź kluczem dostępu' });
+	set({ used: 97, cleaned: [] });
+	await diag();
+	await ask('Zwolnij miejsce');
+	await shot('4-disk-passkey');
+	await phone();
+	await fits('disk dialog with a passkey on a phone');
+	await desk();
+	await open.locator('button', { hasText: 'potwierdź kluczem dostępu' }).click();
+	await page.locator('.done').filter({ hasText: /Pomogło: dysk był zajęty w 97%/ }).waitFor({ timeout: 70000 });
+	await page.goto(base + '/maszyna/dysk');
+	await page.click('form[action="?/scan"] button');
+	await page.check('input[name=id][value=docker]');
+	await page.click('button:has-text("Usuń zaznaczone")');
+	await shot('4-disk-page-passkey', true);
+	await useKey.click();
+	for (let i = 0; i < 100 && !machine().cleaned.includes('docker'); i++) await page.waitForTimeout(100);
+	assert.ok(machine().cleaned.includes('docker'), 'a passkey is enough to clean system items');
+	await diag();
 
 	await ask('Odłóż zmiany i zaktualizuj');
 	await open.locator('.w', { hasText: 'Raczej nikt teraz nie ogląda' }).waitFor();
