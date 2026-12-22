@@ -40,13 +40,17 @@
 	/** @type {HTMLElement|undefined} */
 	let bar = $state();
 	// On a phone the tabs are one row to swipe: bring the open one into view.
-	$effect(() => {
-		page.url.pathname;
+	function showOpen() {
 		const on = /** @type {HTMLElement|null|undefined} */ (bar?.querySelector('a.on'));
 		if (bar && on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
+	}
+	$effect(() => {
+		page.url.pathname;
+		showOpen();
 	});
 </script>
 
+<svelte:window onresize={showOpen} />
 <div class:modern>
 <nav class="sub" bind:this={bar} aria-label={tr("Maszyna")}>
 	{#each TABS as [href, label, icon]}
