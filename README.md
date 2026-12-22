@@ -45,6 +45,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
+- **Two looks**: the new one and the classic one, switched with a button on every page.
 - **Polish and English**: the interface follows the system (browser) language; change it in Settings → Wygląd / Appearance or in the phone's "More" menu.
 - **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
 - **Self-update**: a Git install updates itself on start or from Settings.

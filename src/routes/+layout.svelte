@@ -2,6 +2,7 @@
 	import { useTr, provideLang } from '#lib/i18n.js';
 	import { setPref as savePref } from '#lib/prefs.js';
 	import '../app.css';
+	import '../look.css';
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, invalidate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -10,7 +11,7 @@
 	import Toaster from '#lib/components/Toaster.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { ago } from '#lib/format.js';
-	import { toast } from '#lib/toast.svelte.js';
+	import { refreshNow } from '#lib/refresh.js';
 	import { ROLES } from '#lib/roles.js';
 
 	/** @type {{ data: any, children: import('svelte').Snippet }} */
@@ -37,9 +38,9 @@
 	const EXTRA = [
 		['/maszyna/uslugi', 'Maszyna: usługi systemowe', 'cpu'],
 		['/maszyna/dysk', 'Maszyna: dysk i sprzątanie', 'disk'],
-		['/ustawienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
-		['/ustawienia#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
-		['/ustawienia#konto', 'Ustawienia: konto i hasło', 'user'],
+		['/ustawienia?zakladka=powiadomienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
+		['/ustawienia?zakladka=aktualizacja#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
+		['/ustawienia?zakladka=konto#konto', 'Ustawienia: konto i hasło', 'user'],
 		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help'],
 		['/dziennik', 'Dziennik zdarzeń (kto, co, kiedy)', 'log'],
 		['/maszyna/pliki', 'Maszyna: pliki', 'disk'],
@@ -53,8 +54,11 @@
 	let bell = $state(false);
 	let more = $state(false);
 
-	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
+	const modern = $derived(data.look !== 'classic');
+	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href) || (modern && href === '/ustawienia' && page.url.pathname === '/dziennik'));
 	const current = $derived(NAV.find(([h]) => active(h)));
+	// Pages that come in two looks. The machine pages have their own switch.
+	const twoLooks = $derived(page.url.pathname === '/dziennik' || (!!current && !active('/maszyna')));
 	const title = $derived(
 		page.url.pathname.startsWith('/app/') ? 'Aplikacja' : page.url.pathname.startsWith('/run/') ? 'Uruchomienie testów' : (current?.[1] ?? 'LisekMovie Panel')
 	);
@@ -118,17 +122,11 @@
 	});
 
 	/** @param {Record<string, string>} pref */
-	/** @param {{ mode?: string, theme?: string, density?: string, lang?: string }} pref */
+	/** @param {{ mode?: string, theme?: string, density?: string, lang?: string, look?: string }} pref */
 	const setPref = (pref) => savePref(pref, data);
 	async function refresh() {
 		refreshing = true;
-		try {
-			const r = await fetch('/api/refresh', { method: 'POST' });
-			await invalidateAll();
-			toast(r.ok ? 'ok' : 'bad', r.ok ? 'Dane odświeżone' : 'Nie udało się odświeżyć', r.ok ? undefined : 'Spróbuj za chwilę. Panel pokazuje ostatnie znane dane.');
-		} finally {
-			refreshing = false;
-		}
+		await refreshNow().finally(() => (refreshing = false));
 	}
 	const MODE_HELP = 'Tryb prosty pokazuje to, co najważniejsze, z opisami. Zaawansowany dokłada szczegóły techniczne: skróty commitów, nazwy zadań i maszyn, czasy w kolejce, limit zapytań GitHuba, surowe kody błędów, dodatkowe akcje i zwartą gęstość widoku.';
 	const THEMES = /** @type {const} */ ([['auto', 'Jak w systemie', 'themeAuto'], ['dark', 'Ciemny', 'moon'], ['light', 'Jasny', 'sun']]);
@@ -233,11 +231,14 @@
 			</header>
 			{#if data.panelUpdate || (data.status && !data.status.hasToken)}
 				<div class="strip">
-					{#if data.panelUpdate}<a href="/ustawienia#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
+					{#if data.panelUpdate}<a href="/ustawienia?zakladka=aktualizacja#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
 					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />{tr("Brak tokena GitHuba: tylko 60 zapytań na godzinę")}</span>{/if}
 				</div>
 			{/if}
 			<main id="tresc" data-mode={data.mode}>
+				{#if twoLooks}
+					<div class="looks"><button onclick={() => setPref({ look: modern ? 'classic' : 'modern' })}><Icon name={modern ? 'compact' : 'dashboard'} size={16} />{tr(modern ? 'Wróć do klasycznego widoku' : 'Włącz nowy widok')}</button></div>
+				{/if}
 				{@render children()}
 			</main>
 		</div>
@@ -338,6 +339,7 @@
 	.strip a, .strip span { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; text-decoration: none; }
 	.strip .w { color: var(--warn-ink); }
 	main { padding: 24px 32px 64px; max-width: 1320px; width: 100%; }
+	.looks { display: flex; justify-content: flex-end; margin: -8px 0 12px; }
 	main.bare { max-width: none; padding: 0; }
 
 	.tabbar { display: none; }

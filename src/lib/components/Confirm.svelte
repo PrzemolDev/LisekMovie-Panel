@@ -26,7 +26,7 @@
 	const pick = (d, re) => Object.entries(d ?? {}).find(([k, v]) => re.test(k) && typeof v === 'string')?.[1];
 	const id = 'c' + Math.random().toString(36).slice(2, 8);
 	// The same rule the server checks: a role that can't do this sees the button grey, with the reason.
-	const roleWhy = $derived(roleBlock(page.data.user?.role, requiredRole(page.route.id, action.replace(/^\?\//, ''), (n) => (fields[n] != null ? [String(fields[n])] : []))));
+	const roleWhy = $derived(roleBlock(page.data.user?.role, requiredRole(page.route.id, action.replace(/^\?\/|&.*$/g, ''), (n) => (fields[n] != null ? [String(fields[n])] : []))));
 	const why = $derived(roleWhy ?? blocked);
 	/** @type {HTMLFormElement|undefined} */
 	let formEl = $state();

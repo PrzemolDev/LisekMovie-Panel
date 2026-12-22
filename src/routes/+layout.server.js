@@ -12,14 +12,14 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 	for (const a of snap.attention ?? []) {
 		if (a.level !== 'bad' && a.level !== 'warn') continue;
 		const where = WHERE[a.kind] ?? '/';
-		list.push({ level: a.level, title: a.title, text: a.label ? `${a.label}: ${a.text}` : a.text, href: a.kind === 'access' ? '/ustawienia' : a.repo ? `/app/${a.repo}` : where, where });
+		list.push({ level: a.level, title: a.title, text: a.label ? `${a.label}: ${a.text}` : a.text, href: a.kind === 'access' ? '/ustawienia?zakladka=repozytoria#repozytoria' : a.repo ? `/app/${a.repo}` : where, where });
 	}
 	if (h?.configured) {
 		const r = hostReport(h.status, h);
 		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
 	}
 	const last = app().updater.get().last;
-	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia#aktualizacja', where: '/ustawienia' });
+	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia?zakladka=aktualizacja#aktualizacja', where: '/ustawienia' });
 	for (const x of list) {
 		x.key = alertKey(x);
 		x.read = read.has(x.key);
@@ -40,7 +40,7 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 }
 
 export function load({ locals }) {
-	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref };
+	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref, look: locals.look };
 	if (!locals.user) return { user: null, ...prefs };
 	const { collector, updater, host } = app();
 	const s = collector.get();

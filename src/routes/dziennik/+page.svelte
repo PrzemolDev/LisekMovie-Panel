@@ -3,6 +3,9 @@
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Facts from '#lib/components/look/Facts.svelte';
+	import Head from '#lib/components/look/Head.svelte';
+	import SettingsTabs from '#lib/components/look/SettingsTabs.svelte';
 	import { plural } from '#lib/format.js';
 
 	/** @type {{ data: any }} */
@@ -28,8 +31,7 @@
 
 <svelte:head><title>{tr("Dziennik zdarzeń · LisekMovie Panel")}</title></svelte:head>
 
-<section class="section">
-	<header><h1>{tr("Dziennik zdarzeń")}</h1><Help text="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." /></header>
+{#snippet log()}
 	<form class="card filters" method="GET">
 		<label>{tr("Szukaj")}<input name="q" value={data.q.q} placeholder={tr("np. kosz, restart, film.mkv")} /></label>
 		<label>{tr("Kto")}<select name="kto"><option value="">{tr("wszyscy")}</option>{#each data.users as u}<option value={u} selected={data.q.kto === u}>{tr(u)}</option>{/each}</select></label>
@@ -61,7 +63,25 @@
 		<p class="mute">{tr("Nic nie pasuje do filtrów.")}</p>
 	{/each}
 	{#if data.more}<p><a class="btn ghost" href={`/dziennik?${qs ? qs + '&' : ''}przed=${data.more}`} data-sveltekit-noscroll><Icon name="down" size={16} />{tr("Starsze wpisy")}</a></p>{/if}
-</section>
+{/snippet}
+
+{#if data.look === 'classic'}
+	<section class="section">
+		<header><h1>{tr("Dziennik zdarzeń")}</h1><Help text="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." /></header>
+		{@render log()}
+	</section>
+{:else}
+	<div class="lk">
+		<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." />
+		<SettingsTabs on="dziennik" />
+		<Facts items={[
+			['user', 'Logowania w 7 dni', data.week.logins],
+			['wrench', 'Akcje w 7 dni', data.week.actions],
+			['shield', 'Nieudane i odmowy w 7 dni', data.week.refused, data.week.refused ? 'warn' : 'ok']
+		]} />
+		<div class="log">{@render log()}</div>
+	</div>
+{/if}
 
 <style>
 	.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: end; }

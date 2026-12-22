@@ -3,7 +3,8 @@
 	import Icon from './Icon.svelte';
 	import Help from './Help.svelte';
 	import Status from './Status.svelte';
-	import { ago, state, when, STATE_TEXT } from '#lib/format.js';
+	import WorkflowStrip from './WorkflowStrip.svelte';
+	import { ago } from '#lib/format.js';
 	/** @type {{ r: any, mode: string, compact?: boolean }} */
 	let { r, mode, compact = false } = $props();
 	const href = $derived(`/app/${r.full_name}`);
@@ -43,14 +44,7 @@
 		<p class="ci small"><b class="lvl-{ciLevel}">{tr(r.ci?.title)}.</b> {#if !compact || ciLevel !== 'ok'}{tr(r.ci?.text)}{/if}</p>
 		{#if mode === 'advanced' && r.workflows?.length}
 			{#each r.workflows as w}
-				<div class="wf small">
-					<span class="mute">{tr(w.name)}</span>
-					<span class="strip">
-						{#each [...w.history].reverse() as x}
-							<a class="lvl-{state(x)}" href="/run/{r.full_name}/{x.id}" title={tr(`${when(x.created)} · ${STATE_TEXT[state(x)]} · ${x.sha} ${x.title}`)}><span class="sr">{tr(STATE_TEXT[state(x)])}</span></a>
-						{/each}
-					</span>
-				</div>
+				<WorkflowStrip {w} repo={r.full_name} />
 			{/each}
 			<p class="small mute mono">{tr("kod:")} {tr(r.versions?.code ?? '—')}{tr(r.versions?.build ? ` (build ${r.versions.build})` : '')} {tr("· tag:")} {tr(r.versions?.tag ?? '—')} {tr("· gałąź:")} {tr(r.branch)}</p>
 		{/if}
@@ -78,10 +72,6 @@
 	.ci { margin: 0; color: var(--ink-2); }
 	.ci b { color: var(--ci); }
 	.next { color: var(--ink-2); }
-	.wf { display: grid; grid-template-columns: minmax(0, 9em) 1fr; gap: 8px; align-items: center; }
-	.strip { display: flex; gap: 3px; flex-wrap: wrap; }
-	.strip a { width: 10px; height: 18px; border-radius: 3px; background: var(--c); display: block; }
-	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	footer { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 	.links { display: flex; gap: 14px; }
 	.links a { font-weight: 600; }

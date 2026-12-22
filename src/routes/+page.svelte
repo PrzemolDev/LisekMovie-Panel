@@ -6,6 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
+	import Overview from '#lib/components/look/Overview.svelte';
 
 	/** @type {{ data: any }} */
 	let { data } = $props();
@@ -17,13 +18,15 @@
 	const pluginsOk = $derived(plugins.filter((/** @type {any} */ r) => !r.error && r.ci?.level !== 'bad').length);
 	/** Where the button on an alert leads. @param {any} a */
 	const action = (a) =>
-		a.kind === 'access' ? ['/ustawienia', 'Otwórz ustawienia'] : a.kind === 'ci' ? [`/app/${a.repo}`, 'Zobacz przyczynę'] : a.kind === 'health' ? ['/zdrowie', 'Otwórz Zdrowie'] : a.kind === 'version' || a.kind === 'release' ? ['/wydania', 'Otwórz Wydania'] : a.repo ? [`/app/${a.repo}`, 'Szczegóły'] : null;
+		a.kind === 'access' ? ['/ustawienia?zakladka=repozytoria#repozytoria', 'Otwórz ustawienia'] : a.kind === 'ci' ? [`/app/${a.repo}`, 'Zobacz przyczynę'] : a.kind === 'health' ? ['/zdrowie', 'Otwórz Zdrowie'] : a.kind === 'version' || a.kind === 'release' ? ['/wydania', 'Otwórz Wydania'] : a.repo ? [`/app/${a.repo}`, 'Szczegóły'] : null;
 	const tr = useTr();
 </script>
 
 <svelte:head><title>{tr("Przegląd · LisekMovie Panel")}</title></svelte:head>
 
-{#if !data.ready}
+{#if data.look !== 'classic'}
+	<Overview {data} {action} />
+{:else if !data.ready}
 	<Verdict hero v={{ level: 'info', title: 'Pobieram dane z GitHuba…', text: 'Pierwsze sprawdzenie wszystkich repozytoriów trwa kilkanaście sekund. Strona odświeży się sama.' }} />
 	<div class="grid-4 gap">{#each Array(4) as _}<div class="card sk"><span class="skeleton" style="width: 50%; height: 14px"></span><span class="skeleton" style="width: 40%; height: 30px"></span><span class="skeleton" style="width: 100%; height: 28px"></span></div>{/each}</div>
 {:else}

@@ -79,7 +79,7 @@ try {
 
 	step('3');
 	// 3. Invite as a link + QR code.
-	await p.goto(base + '/ustawienia#osoby');
+	await p.goto(base + '/ustawienia?zakladka=osoby');
 	await p.selectOption('#inv-role', 'viewer');
 	await p.click('button:has-text("Utwórz zaproszenie")');
 	await p.waitForSelector('.invl .qr svg');
@@ -121,7 +121,7 @@ try {
 	await g.fill('#password', 'rower-kakao-lampa-91');
 	await g.click('form button.primary');
 	await g.waitForURL((u) => u.pathname === '/');
-	await g.goto(base + '/ustawienia#konto');
+	await g.goto(base + '/ustawienia?zakladka=konto');
 	assert.equal(await g.locator('.card:has-text("Zapamiętane komputery") .keys li').count(), 1, 'the device is listed');
 
 	step('6');
@@ -133,7 +133,7 @@ try {
 
 	step('7');
 	// 7. The owner (no 2FA) changes the guest's role, confirming with the passkey.
-	await p.goto(base + '/ustawienia#osoby');
+	await p.goto(base + '/ustawienia?zakladka=osoby');
 	await p.click('tr:has-text("guest") button:has-text("Zmień na: Operator")');
 	await p.click('dialog[open] button:has-text("Potwierdź kluczem dostępu")');
 	await p.waitForFunction(() => [...document.querySelectorAll('td')].some((t) => t.textContent?.includes('Operator')), null, { timeout: 15000 });
@@ -147,7 +147,7 @@ try {
 	for (const [i, pg] of pages.entries()) await pg.screenshot({ path: `test-results/passkey-fail-${i}.png`, fullPage: true }).catch(() => {});
 } finally {
 	await browserRef?.close().catch(() => {});
-	for (const c of procs) c.kill();
+	for (const c of procs) c.kill('SIGKILL'); // an open live stream would keep the panel running
 	rmSync(data, { recursive: true, force: true });
 	process.exit(process.exitCode ?? 0); // Playwright's request contexts can keep the process alive
 }
