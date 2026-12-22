@@ -50,7 +50,7 @@
 <section class="section">
 	<header>
 		<h1>{tr(run.name)}<Help text={WORKFLOW_HELP(run.name)} /></h1>
-		<Status s={run.state} />
+		<Status s={run.state} text={data.cause?.cause === 'github' ? 'brak maszyny GitHuba' : undefined} />
 	</header>
 	<p class="lede">
 		{tr(data.repo.label)} · {tr(run.branch)}{#if adv} · <code>{tr(run.sha)}</code>{/if} · „{tr(run.title)}”<br />

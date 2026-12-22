@@ -37,6 +37,32 @@ export function state(x) {
 }
 
 /**
+ * GitHub marks a run as failed also when nothing failed and a job only never got a machine.
+ * @param {any} run mapped run
+ * @param {any[]} jobs mapped jobs of its latest attempt
+ * @returns {string[]|null} names of the jobs without a machine, or null when that is not the (only) reason
+ */
+export function noMachineJobs(run, jobs) {
+	if (state(run) !== 'bad' || jobs.length >= 100) return null; // 100 = one page: there may be more jobs we did not see
+	const rest = jobs.filter((j) => !['ok', 'skipped'].includes(state(j)));
+	return rest.length && rest.every((j) => state(j) === 'cancelled' && !j.stepsDone && !j.runner) ? rest.map((j) => j.name) : null;
+}
+
+/**
+ * Turn such a run into a cancelled one, so every page, chart, alert and notification says the same.
+ * @param {any} run mapped run, changed in place @param {string[]|null} names from noMachineJobs()
+ */
+export function settleNoMachine(run, names) {
+	if (names) Object.assign(run, { conclusion: 'cancelled', noMachine: names });
+	return run;
+}
+
+/** @param {string[]} names */
+const noMachineText = (names) =>
+	`GitHub nie przydzielił wolnej maszyny${/mac|arm|aarch64/i.test(names.join(' ')) ? ' (najczęściej macOS ARM)' : ''} dla: ${names.join(', ')}. ` +
+	'Te zadania nawet nie wystartowały. To NIE jest błąd w programie, tylko brak miejsca po stronie GitHuba.';
+
+/**
  * Why a run was cancelled. Real failures and cancellations look alike on GitHub,
  * but for a non-programmer only one of them means "the program is broken".
  * @param {any} run mapped run
@@ -45,6 +71,7 @@ export function state(x) {
  * @returns {{cause: 'superseded'|'github'|'manual'|'unknown', text: string}}
  */
 export function cancelCause(run, sameWorkflowRuns, jobs) {
+	if (run.noMachine) return { cause: 'github', text: noMachineText(run.noMachine) + ' Reszta przeszła.' };
 	const newer = sameWorkflowRuns.find(
 		(r) => r.id !== run.id && r.branch === run.branch && new Date(r.created) > new Date(run.created)
 	);
@@ -59,14 +86,7 @@ export function cancelCause(run, sameWorkflowRuns, jobs) {
 		// A job GitHub could not give a machine to never runs a single step.
 		const neverStarted = cancelled.filter((j) => !j.stepsDone && (!j.runner || j.queuedMinutes >= 10));
 		if (neverStarted.length && neverStarted.length === cancelled.length) {
-			const names = neverStarted.map((j) => j.name).join(', ');
-			const mac = /mac|arm|aarch64/i.test(names);
-			return {
-				cause: 'github',
-				text:
-					`GitHub nie przydzielił wolnej maszyny${mac ? ' (najczęściej macOS ARM)' : ''} dla: ${names}. ` +
-					'Te joby nawet nie wystartowały. To NIE jest błąd w programie, tylko brak miejsca po stronie GitHuba.'
-			};
+			return { cause: 'github', text: noMachineText(neverStarted.map((j) => j.name)) };
 		}
 	}
 	return {
@@ -106,6 +126,9 @@ export const FIX_TEXT = {
 	retry: 'Co dalej: kliknij „Uruchom ponownie nieudane”. Jeśli znowu się nie uda, pokaż to Claude’owi albo programiście.',
 	code: 'Co dalej: pokaż to Claude’owi albo programiście (np. „napraw CI w REPO”). Do czasu naprawy lepiej nie wydawać nowej wersji.'
 };
+
+const NO_MACHINE = 'GitHub nie miał maszyny, to nie błąd w programie';
+const RETRY_MACHINE = 'Co dalej: kliknij „Uruchom ponownie nieudane”. W kodzie nie trzeba nic naprawiać. Zwykle za drugim razem maszyna się znajdzie.';
 
 // ---------- versions ----------
 
@@ -219,7 +242,7 @@ export function countedWorkflows(byWorkflow) {
  * Overall verdict for one repo's CI on its main branch.
  * @param {Record<string, any[]>} byWorkflow
  * @param {Record<string, any>} details workflow name -> {jobs, cancel} for the latest run, when loaded
- * @returns {{level: Level, title: string, text: string, next: string}}
+ * @returns {{level: Level, title: string, text: string, next: string, noMachine?: boolean}}
  */
 export function ciVerdict(byWorkflow, details = {}) {
 	const counted = countedWorkflows(byWorkflow);
@@ -248,6 +271,9 @@ export function ciVerdict(byWorkflow, details = {}) {
 	const cancelled = latest.filter((x) => x.st === 'cancelled');
 	if (cancelled.length) {
 		const c = cancelled[0].d?.cancel;
+		if (c?.cause === 'github') {
+			return { level: 'warn', title: NO_MACHINE, text: `Testy „${cancelled[0].name}” są niedokończone. ${c.text}`, next: RETRY_MACHINE, noMachine: true };
+		}
 		return {
 			level: 'warn',
 			title: 'Uwaga, ale to nie błąd w programie',
@@ -428,7 +454,8 @@ export function runVerdict(st, jobs, cause) {
 		};
 	}
 	if (st === 'cancelled') {
-		return { level: 'warn', title: 'Anulowane, to nie jest błąd w programie', text: cause?.text ?? '', next: cause?.cause === 'github' ? 'Co dalej: uruchom ponownie nieudane zadania na GitHubie. Zwykle za drugim razem maszyna się znajdzie.' : 'Nic nie musisz robić.' };
+		if (cause?.cause === 'github') return { level: 'warn', title: NO_MACHINE, text: cause.text, next: RETRY_MACHINE };
+		return { level: 'warn', title: 'Anulowane, to nie jest błąd w programie', text: cause?.text ?? '', next: 'Nic nie musisz robić.' };
 	}
 	if (st === 'bad') {
 		const retryOnly = bad.length > 0 && bad.every((j) => j.explain?.fix === 'retry');
@@ -598,6 +625,7 @@ export function releaseReadiness(r, now = Date.now()) {
 	if (!mainRuns.length) checks.push({ level: 'warn', label: 'Testy', text: 'To repo nie ma testów na głównej gałęzi, więc nic nie sprawdza, czy kod działa.' });
 	else if (r.ci?.level === 'bad') checks.push({ level: 'bad', label: 'Testy', text: 'Testy na głównej gałęzi nie przechodzą. Najpierw trzeba je naprawić.' });
 	else if (r.ci?.level === 'run' || (head && !onHead)) checks.push({ level: 'run', label: 'Testy', text: 'Testy najnowszej zmiany jeszcze trwają albo nie ruszyły. Poczekaj na wynik.' });
+	else if (r.ci?.noMachine) checks.push({ level: 'run', label: 'Testy', text: 'Część testów nie ruszyła, bo GitHub nie miał wolnej maszyny. Nic się nie zepsuło. Uruchom je ponownie i poczekaj na wynik.' });
 	else if (r.ci?.level === 'warn') checks.push({ level: 'bad', label: 'Testy', text: 'Ostatnie testy zostały anulowane, więc nie wiadomo, czy wszystko działa. Uruchom je ponownie.' });
 	else checks.push({ level: 'ok', label: 'Testy', text: head && !mainRuns.some((/** @type {any} */ x) => x.sha === head.sha) ? 'Ostatnie testy przeszły. Najnowsza zmiana ich nie uruchomiła (np. zmieniła tylko opis).' : 'Testy najnowszej zmiany przeszły.' });
 
