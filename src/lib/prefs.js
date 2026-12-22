@@ -1,8 +1,8 @@
 import { invalidateAll } from '$app/navigation';
 
 /**
- * Save a view preference (mode, theme, density, language) in a cookie and apply it at once, without a reload.
- * @param {{ mode?: string, theme?: string, density?: string, lang?: string }} pref
+ * Save a view preference (mode, theme, density, language, look) in a cookie and apply it at once, without a reload.
+ * @param {{ mode?: string, theme?: string, density?: string, lang?: string, look?: string }} pref
  * @param {{ mode: string, density: string }} now the current values, for the ones not being changed
  */
 export async function setPref(pref, now) {
@@ -24,4 +24,15 @@ export const ADVANCED_ADDS = [
 	['Zdrowie', 'ocena „Community profile” liczona przez GitHuba.'],
 	['Maszyna', 'obciążenie procesora (1/5/15 min), szczegóły usługi serwera (systemd, PID), wersja kodu z SHA, „Zaktualizuj oszczędnie”, wszystkie karty sieciowe, BIOS, tryb procesora, PID programów, pełny log błędnej aktualizacji i usług, identyfikatory pozycji sprzątania; zakładka Terminal (tylko administrator, jeśli włączony).'],
 	['Ustawienia', 'webhook dla innych programów z podpisem HMAC.']
+];
+
+/** Sub-tabs of Settings in the modern look: [id, label, icon]. */
+export const SETTINGS_TABS = [
+	['wyglad', 'Wygląd', 'eye'],
+	['repozytoria', 'Repozytoria', 'folder'],
+	['powiadomienia', 'Powiadomienia', 'bell'],
+	['osoby', 'Osoby i role', 'user'],
+	['konto', 'Konto', 'key'],
+	['aktualizacja', 'Aktualizacja', 'refresh'],
+	['dziennik', 'Dziennik', 'log']
 ];

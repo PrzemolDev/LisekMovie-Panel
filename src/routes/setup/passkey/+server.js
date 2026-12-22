@@ -58,7 +58,7 @@ export async function POST({ request, cookies, url, getClientAddress }) {
 		if (firstRun) a.setupDone();
 		const s = createSession(a.db, res.userId);
 		cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
-		return json({ ok: true, next: '/ustawienia#konto' });
+		return json({ ok: true, next: '/ustawienia?zakladka=konto#konto' });
 	}
 	error(400);
 }

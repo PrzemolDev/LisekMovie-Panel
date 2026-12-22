@@ -33,7 +33,7 @@ export async function GET({ url, cookies, getClientAddress }) {
 		a.db.prepare('UPDATE users SET github_id = NULL, github_login = NULL WHERE github_id = ?').run(who.id);
 		a.db.prepare('UPDATE users SET github_id = ?, github_login = ? WHERE id = ?').run(who.id, who.login, user.id);
 		audit(a.db, user.name, 'połączono konto GitHub', who.login, 'ok');
-		return hop('/ustawienia?gh=' + encodeURIComponent(`Połączono z kontem GitHub ${who.login}.`) + '#konto');
+		return hop('/ustawienia?gh=' + encodeURIComponent(`Połączono z kontem GitHub ${who.login}.`) + '&zakladka=konto#konto');
 	}
 	const user = /** @type {any} */ (a.db.prepare('SELECT id, name FROM users WHERE github_id = ?').get(who.id));
 	if (!user) {

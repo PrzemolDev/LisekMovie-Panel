@@ -5,13 +5,15 @@ import { bytes } from '#lib/format.js';
 
 const mins = (/** @type {number|null} */ m) => (m == null ? '—' : m >= 1 ? `${Math.floor(m)} min ${Math.round((m % 1) * 60)} s` : `${Math.round(m * 60)} s`);
 
-/** The four numbers at the top of the overview, each with a trend and a plain-language note. */
+/** The four numbers at the top of the overview, each with a trend and a plain-language note.
+ * `chart` is the same history with dates, for the big chart of the modern look. */
 function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any} */ host) {
 	const daily = dailyRuns(collectRuns(snap), 14);
 	const w = windowStats(daily, 7);
 	const out = [];
 	const dr = w.now.rate != null && w.before.rate != null ? w.now.rate - w.before.rate : null;
 	out.push({
+		id: 'rate', icon: 'ci', chart: { unit: 'pct', points: daily.map((d) => ({ t: d.t, v: d.rate })) },
 		label: 'Udane testy (7 dni)', value: w.now.rate == null ? '—' : `${w.now.rate}%`, href: '/ci',
 		help: 'Jaka część automatycznych testów z ostatnich 7 dni przeszła. Anulowane nie są liczone.',
 		spark: daily.map((d) => d.rate), tone: 'ok',
@@ -19,6 +21,7 @@ function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any
 	});
 	const da = w.now.avg != null && w.before.avg != null ? w.now.avg - w.before.avg : null;
 	out.push({
+		id: 'time', icon: 'clock', chart: { unit: 'min', points: daily.map((d) => ({ t: d.t, v: d.avg })) },
 		label: 'Średni czas testów', value: mins(w.now.avg), href: '/ci',
 		help: 'Ile średnio trwa jedno udane uruchomienie testów w ostatnich 7 dniach.',
 		spark: daily.map((d) => d.avg), tone: 'gold',
@@ -26,6 +29,7 @@ function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any
 	});
 	if (lisek.configured) {
 		out.push({
+			id: 'server', icon: 'server',
 			label: 'Serwer LisekMovie', value: lisek.ok ? 'Działa' : 'Brak połączenia', href: '/zgodnosc', tone: lisek.ok ? 'ok' : 'bad', level: lisek.ok ? 'ok' : 'bad',
 			help: 'Czy serwer LisekMovie odpowiada. Panel pyta go co kilka minut.',
 			note: lisek.ok ? (lisek.version ? `wersja ${lisek.version}` : 'odpowiada') : lisek.error ?? ''
@@ -40,6 +44,8 @@ function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any
 			const day = hist.find((/** @type {any} */ p) => p.t >= Date.now() - 86400000);
 			const diff = day ? full.used - day.diskUsed : null;
 			out.push({
+				id: 'disk', icon: 'disk',
+				chart: { unit: 'bytes', points: hist.filter((/** @type {any} */ _, /** @type {number} */ i) => i % 10 === 0).map((/** @type {any} */ p) => ({ t: p.t, v: full.used + full.avail - p.diskUsed })) },
 				label: 'Wolne miejsce na maszynie', value: bytes(full.avail), href: '/maszyna/dysk', tone: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok', level: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok',
 				help: 'Ile miejsca zostało na najbardziej zajętym dysku maszyny serwera.',
 				spark: hist.filter((/** @type {any} */ _, /** @type {number} */ i) => i % 10 === 0).map((/** @type {any} */ p) => -(p.diskUsed)),

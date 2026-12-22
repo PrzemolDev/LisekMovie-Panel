@@ -1,0 +1,50 @@
+/*
+ * Building blocks of the modern look (the style of the Maszyna page). Classes start with "lk";
+ * the classic look does not use them. Colours and sizes come from the tokens in app.css.
+ */
+.lk { display: flex; flex-direction: column; gap: 14px; }
+.lk .card { box-shadow: none; }
+.lk > * { margin-top: 0; margin-bottom: 0; }
+.lk h2.lk-h, .lk .lk-h h2 { font-size: var(--t-lg); font-weight: 600; margin: 0; }
+.lk .lk-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+/* Main column with a side card; 2, 3 or 4 equal columns. */
+.lk-split { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+.lk-2, .lk-3, .lk-4 { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lk-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lk-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Card with a coloured icon in its title. */
+.lk-card { display: flex; flex-direction: column; gap: 10px; }
+.lk-card > header, .lk-t { display: flex; align-items: center; gap: 10px; }
+.lk-card h3, .lk-t h3 { font-size: var(--t-md); font-weight: 600; flex: 1; }
+.lk-t > .ico { color: var(--accent, var(--gold-ink)); }
+.lk-blue { --accent: var(--run-ink); }
+.lk-mint { --accent: var(--ok-ink); }
+.lk-grey { --accent: var(--ink-2); }
+.lk-big { font-size: var(--t-2xl); font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* Label on the left, value on the right. */
+.lk-pair { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-sm); color: var(--ink-3); }
+.lk-pair > :last-child { font-weight: 550; color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.lk-links { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: auto; font-size: var(--t-sm); font-weight: 600; }
+.lk-tile { flex: none; width: 36px; height: 36px; border-radius: var(--radius); display: grid; place-items: center; background: var(--cs, var(--gold-soft)); color: var(--ci, var(--gold-ink)); }
+/* Rows of a list card. */
+.lk-list { list-style: none; margin: 0; padding: 0; }
+.lk-list > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.lk-list > li:first-child { border-top: 0; }
+.lk-list > li > .b { flex: 1; min-width: 0; }
+.lk-list .d { display: block; font-size: var(--t-xs); color: var(--ink-3); }
+.lk-empty { display: flex; gap: 8px; align-items: center; color: var(--ok-ink); margin: 0; }
+/* Sub-tabs, like the ones on Maszyna. */
+.lk-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.lk-tabs > a, .lk-tabs > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-3); font-size: var(--t-md); font-weight: 400; text-decoration: none; }
+.lk-tabs > :hover { color: var(--ink); }
+.lk-tabs > .on { background: var(--gold-soft); color: var(--gold-ink); font-weight: 600; }
+.lk details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+@media (max-width: 1240px) { .lk-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .lk-split, .lk-3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+	.lk { gap: 12px; }
+	.lk .card { padding: 16px; }
+	.lk-2, .lk-4 { grid-template-columns: minmax(0, 1fr); }
+	.lk-tabs > a, .lk-tabs > button { padding: 0 9px; gap: 6px; font-size: var(--t-sm); }
+	.lk-links a { min-height: 32px; display: inline-flex; align-items: center; }
+}

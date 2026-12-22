@@ -4,19 +4,57 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { FAQ, GLOSSARY } from '#lib/glossary.js';
 	import { ADVANCED_ADDS } from '#lib/prefs.js';
+	import { tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import Head from '#lib/components/look/Head.svelte';
+	/** @type {{ data: any }} */
+	let { data } = $props();
 	let q = $state('');
-	const g = $derived(GLOSSARY.filter(([t, d, e]) => !q || (t + d + e).toLowerCase().includes(q.toLowerCase())));
 	const tr = useTr();
+	// Polish words change their endings ("kopia", "kopii") and people skip accents: compare word stems without accents.
+	const plain = (/** @type {string} */ x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('ł', 'l');
+	const matches = (/** @type {string} */ text, /** @type {string} */ need) => {
+		const at = plain(text);
+		return plain(need).split(/\s+/).filter(Boolean).every((w) => at.includes(w.length > 7 ? w.slice(0, -3) : w.length > 4 ? w.slice(0, -1) : w));
+	};
+	const g = $derived(GLOSSARY.filter(([t, d, e]) => !q || matches([t, d, e, tr(t), tr(d)].join(' '), q)));
+	// Modern look: one search for topics, questions and the glossary; quick cards open a topic.
+	const QUICK = [
+		['bad', 'bad', 'Coś jest na czerwono', 'Sprawdź wszystko i napraw przyciskiem', 'p-diagnostyka'],
+		['restart', 'run', 'Aktualizacja serwera się nie udała', 'Przyczyna i naprawa krok po kroku', 'p-aktualizacja'],
+		['disk', 'warn', 'Dysk prawie pełny', 'Co można bezpiecznie usunąć', 'p-dysk'],
+		['user', 'ok', 'Chcę kogoś dodać do panelu', 'Zaproszenie i role', 'p-osoby']
+	];
+	/** @type {HTMLElement|undefined} */
+	let box = $state();
+	let topics = $state(0);
+	const hits = $derived(topics + g.length);
+	$effect(() => {
+		const need = q.trim();
+		let n = 0;
+		for (const d of box?.querySelectorAll('details') ?? []) {
+			d.hidden = !!need && !matches(`${d.textContent} ${d.dataset.find ?? ''}`, need);
+			if (need && !d.hidden) n++;
+		}
+		topics = n;
+	});
+	/** @param {string} id */
+	async function openTopic(id) {
+		await tick();
+		const el = document.getElementById(id);
+		if (el instanceof HTMLDetailsElement) el.open = true;
+		el?.scrollIntoView({ block: 'start' });
+		el?.querySelector('summary')?.focus({ preventScroll: true });
+	}
+	afterNavigate(() => {
+		if (page.url.hash.startsWith('#p-')) openTopic(page.url.hash.slice(1));
+	});
 </script>
 
 <svelte:head><title>{tr("Pomoc · LisekMovie Panel")}</title></svelte:head>
 
-<section class="section">
-	<h1>{tr("Pomoc")}</h1>
-	<p class="lede">{tr("Wszystko, co trzeba wiedzieć, żeby korzystać z panelu, bez znajomości programowania.")}</p>
-</section>
-
-<section class="section">
+{#snippet colours()}
 	<h2>{tr("Co znaczą kolory i znaczki")}</h2>
 	<p class="small mute">{tr("Stan zawsze ma ikonę i słowo, nie tylko kolor.")}</p>
 	<dl class="legend card">
@@ -31,18 +69,18 @@
 		<dt class="ic"><Icon name="lock" size={18} /></dt><dd>{tr("Przycisk jest teraz zablokowany. Pod nim jest powód i co zrobić, żeby go odblokować.")}</dd>
 		<dt class="ic"><span class="q">?</span></dt><dd>{tr("Najedź myszką, dotknij albo naciśnij Enter, żeby zobaczyć wyjaśnienie.")}</dd>
 	</dl>
-</section>
+{/snippet}
 
-<section class="section" id="tryby">
+{#snippet modes()}
 	<h2>{tr("Tryb Prosty i Zaawansowany")}</h2>
 	<p class="small mute">{tr("Przełącznik jest na dole paska bocznego, a na telefonie w menu „Więcej”. Prosty pokazuje werdykty, najważniejsze liczby i podpowiedzi. Zaawansowany pokazuje to samo plus:")}</p>
 	<dl class="legend card">{#each ADVANCED_ADDS as [where, what]}<dt>{tr(where)}</dt><dd>{tr(what)}</dd>{/each}</dl>
-</section>
+{/snippet}
 
-<section class="section" id="maszyna">
+{#snippet machine()}
 	<h2>{tr("Maszyna serwera: krok po kroku")}</h2>
 	<p class="small mute">{tr("Zakładka „Maszyna” pokazuje komputer, na którym działa serwer LisekMovie, i pozwala go obsługiwać bez terminala.")}</p>
-	<details class="card" open>
+	<details class="card" id="p-aktualizacja" open>
 		<summary>{tr("Na czerwono: „Ostatnia aktualizacja serwera się nie udała”")}</summary>
 		<ol>
 			<li>{tr("Kliknij")} <b>{tr("Pokaż przyczynę i napraw")}</b> {tr("przy alercie. Panel przeczyta log aktualizacji i napisze prostymi słowami, co poszło źle.")}</li>
@@ -51,7 +89,7 @@
 			<li>{tr("Gdy przyczyna to błąd w kodzie, kliknij")} <b>{tr("Skopiuj dla Claude’a")}</b> {tr("i wklej to Claude’owi. Serwer dalej działa na starej wersji.")}</li>
 		</ol>
 	</details>
-	<details class="card">
+	<details class="card" id="p-dysk" data-find="brak miejsca pełny pamięć space">
 		<summary>{tr("Na czerwono: „Dysk prawie pełny”")}</summary>
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Dysk")}</b> {tr("i kliknij")} <b>{tr("Sprawdź, co zajmuje miejsce")}</b> {tr("(kilka sekund do minuty).")}</li>
@@ -140,7 +178,7 @@
 			<li>{tr("Inni zobaczą stronę tylko tam, gdzie widzą panel: na VPS albo w sieci domowej. Panel na Twoim komputerze domyślnie słucha tylko na tym komputerze.")}</li>
 		</ol>
 	</details>
-	<details class="card">
+	<details class="card" id="p-diagnostyka" data-find="awaria błąd czerwone naprawa broken repair">
 		<summary>{tr("Coś nie działa, ale nie wiem co")}</summary>
 		<ol>
 			<li>{tr("Wejdź w")} <b>{tr("Maszyna → Diagnostyka")}</b> {tr("i kliknij")} <b>{tr("Sprawdź wszystko")}</b>{tr(". Po kilku sekundach zobaczysz listę: na górze to, co jest zepsute, z podpowiedzią, co zrobić.")}</li>
@@ -162,7 +200,7 @@
 			<li><b>{tr("Logowanie na maszynę (SSH)")}</b>{tr(": możesz wyłączyć logowanie hasłem (panel dalej działa, bo ma swój klucz). Przed ponownym")} <code>{tr("npm run host-setup")}</code> {tr("włącz je na chwilę z powrotem, bo instalacja pyta o hasło.")}</li>
 		</ol>
 	</details>
-	<details class="card">
+	<details class="card" id="p-osoby" data-find="zaproszenie zaprosić dodać kogoś konto kolega invite add someone">
 		<summary>{tr("Osoby i role")}</summary>
 		<p>{tr("Każda osoba ma własne konto. Administrator zaprasza ją w")} <b>{tr("Ustawienia → Osoby i role")}</b>{tr(": wybiera rolę, a panel pokazuje jednorazowy kod. Ta osoba klika")} <b>{tr("Dołącz do panelu")}</b> {tr("pod logowaniem i wpisuje kod.")} <b>{tr("Podgląd")}</b> {tr("tylko patrzy,")} <b>{tr("Operator")}</b> {tr("może robić bezpieczne rzeczy (restart i aktualizacja serwera, kopia bazy, łatki bezpieczeństwa),")} <b>{tr("Administrator")}</b> {tr("może wszystko. Przyciski, których twoja rola nie może użyć, są szare z wyjaśnieniem.")}</p>
 	</details>
@@ -175,19 +213,69 @@
 			<li>{tr("Hasło do maszyny wpisujesz tylko raz, w okienku ssh przy instalacji. Panel go nie zna i nie zapisuje.")}</li>
 		</ul>
 	</details>
-</section>
+{/snippet}
 
-<section class="section">
+{#snippet faq()}
 	<h2>{tr("Najczęstsze pytania")}</h2>
 	{#each FAQ as [qq, a]}<details class="card"><summary>{tr(qq)}</summary><p>{tr(a)}</p></details>{/each}
-</section>
+{/snippet}
 
-<section class="section">
-	<header><h2>{tr("Słowniczek")}</h2><input class="search" bind:value={q} placeholder={tr("Szukaj pojęcia…")} aria-label={tr("Szukaj pojęcia")} /></header>
+{#snippet gloss()}
+	<header><h2>{tr("Słowniczek")}</h2>{#if data.look === 'classic'}<input class="search" bind:value={q} placeholder={tr("Szukaj pojęcia…")} aria-label={tr("Szukaj pojęcia")} />{/if}</header>
 	<dl class="gl">
 		{#each g as [t, d, e]}<dt>{tr(t)}</dt><dd>{tr(d)}<br /><span class="mute small">{tr("Przykład z LisekMovie:")} {tr(e)}</span></dd>{/each}
 	</dl>
-</section>
+{/snippet}
+
+{#if data.look === 'classic'}
+	<section class="section">
+		<h1>{tr("Pomoc")}</h1>
+		<p class="lede">{tr("Wszystko, co trzeba wiedzieć, żeby korzystać z panelu, bez znajomości programowania.")}</p>
+	</section>
+
+	<section class="section">
+		{@render colours()}
+	</section>
+
+	<section class="section" id="tryby">
+		{@render modes()}
+	</section>
+
+	<section class="section" id="maszyna">
+		{@render machine()}
+	</section>
+
+	<section class="section">
+		{@render faq()}
+	</section>
+
+	<section class="section">
+		{@render gloss()}
+	</section>
+{:else}
+	<div class="lk" bind:this={box}>
+		<Head title="Pomoc" text="Wszystko, co trzeba wiedzieć, bez znajomości programowania." />
+		<div class="card find">
+			<label for="find">{tr("W czym pomóc?")}</label>
+			<div class="in"><Icon name="search" size={20} /><input id="find" type="search" bind:value={q} placeholder={tr("np. dysk, zaproszenie, kopia bazy")} /></div>
+			{#if q.trim()}<p class="small mute" role="status">{tr(hits ? `Znalezione tematy: ${hits}` : 'Nic nie znaleziono. Spróbuj krótszego słowa.')}</p>{/if}
+		</div>
+		{#if !q.trim()}
+			<div class="lk-h"><h2>{tr("Najczęstsze sprawy")}</h2></div>
+			<div class="lk-4 quick">
+				{#each QUICK as [icon, level, title, text, id]}
+					<a class="card lk-card lvl-{level}" href="#{id}" onclick={(e) => { e.preventDefault(); openTopic(id); }}><span class="lk-tile"><Icon name={icon} size={18} /></span><b>{tr(title)}</b><span class="small mute">{tr(text)}</span></a>
+				{/each}
+			</div>
+		{/if}
+		<div class="lk-split" class:one={!!q.trim()}>
+			<section id="maszyna">{@render machine()}</section>
+			{#if !q.trim()}<div class="side"><section>{@render colours()}</section><section id="tryby">{@render modes()}</section></div>{/if}
+		</div>
+		<section>{@render faq()}</section>
+		<section>{@render gloss()}</section>
+	</div>
+{/if}
 
 <style>
 	.legend, .gl { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr); gap: 10px 18px; margin: 0; }
@@ -200,4 +288,17 @@
 	summary { cursor: pointer; font-weight: 600; }
 	.search { max-width: 280px; }
 	@media (max-width: 600px) { .legend, .gl { grid-template-columns: 1fr; } dd { margin-bottom: 10px; } }
+	.find label { margin: 0 0 8px; font-size: var(--t-md); }
+	.in { position: relative; }
+	.in > :global(svg) { position: absolute; left: 16px; top: 50%; translate: 0 -50%; color: var(--gold-ink); pointer-events: none; }
+	.in input { min-height: 52px; padding-left: 48px; border-radius: var(--radius); }
+	.quick a { color: var(--ink); text-decoration: none; gap: 6px; }
+	.quick a:hover { border-color: var(--gold-dim); }
+	.quick .lk-tile { margin-bottom: 6px; }
+	.lk h2 { font-size: var(--t-lg); font-weight: 600; }
+	.lk details { scroll-margin-top: 84px; }
+	.side { display: grid; gap: 22px; align-content: start; }
+	.side .legend { grid-template-columns: 1fr; gap: 4px; padding: 16px; }
+	.side .legend dd { margin-bottom: 10px; font-size: var(--t-sm); }
+	.one { grid-template-columns: minmax(0, 1fr); }
 </style>

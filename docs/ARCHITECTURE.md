@@ -45,6 +45,7 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
 | `src/lib/glossary.js`, `format.js`, `notes.js` | Shared by server and browser: glossary and help texts, Polish formatting, release notes to safe blocks. |
 | `src/lib/components/` | UI pieces: `Help` (the **?** tooltip), `Verdict`, `Status`, `Confirm`, `CiChart`, `CopyText`, cards, timeline. |
+| `src/lib/components/look/`, `src/look.css` | The modern look of every page outside Maszyna: header card, facts, metrics, charts, settings sub-tabs. |
 | `scripts/panel.mjs` | Launcher for desktops: Node version check, `.env` from the example, `git pull`, install, build when needed, start, restart on exit code 75. |
 | `scripts/panel-update.mjs` | Safe updates for the launcher: keeps the working build and libraries, copies the database, goes back when a new version does not build or start. State in `data/update-state.json`. |
 | `scripts/backup.mjs` | Consistent copy of the SQLite database. |
@@ -75,6 +76,8 @@ URLs are Polish because they are part of the interface.
 ## Conventions
 
 - Code, comments, commits and docs are in English. Text shown in the interface is written in Polish, for non-programmers: every status says what happened and what to do next.
+- Two looks: every page outside Maszyna has a modern look (default) and the classic one, chosen with the button at the top right. The cookie `lmp_look` (`modern` / `classic`, set through `/api/mode`) is read on the server, so the page never flashes the other look. A page keeps both in one file: shared parts are snippets, `data.look` picks the layout. The classic layout stays as it was; add new things to both, or say why not. Maszyna has its own switch, kept in the browser.
+- Settings in the modern look show one sub-tab at a time (`/ustawienia?zakladka=…`, list in `SETTINGS_TABS`, `src/lib/prefs.js`). Old links with a `#` still open the right one.
 - Interface languages: Polish and English. `src/lib/i18n.js` picks the language (cookie `lmp_lang` set in Settings, otherwise the browser's `Accept-Language`, which follows the system, otherwise English) and translates. English lives in `src/lib/i18n/en.js`, keyed by the Polish text; text built at run time uses templates with numbered gaps (`{0} min temu` → `{0} min ago`). Components call `const tr = useTr()` and wrap shown text and `{expressions}` in `tr(...)`; a text without an entry is shown in Polish. After adding or changing interface text, run `npm run i18n` to list texts with no English and add them to the dictionary (`--unused` lists entries no longer used). Another language = one more dictionary file plus its code in `pickLang`.
 - Logic that can be pure goes into `analyze.js` and gets a unit test.
 - Nothing about the LisekMovie repositories is hard-coded beyond the editable defaults.

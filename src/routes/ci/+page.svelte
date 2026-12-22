@@ -6,6 +6,12 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
+	import Bars from '#lib/components/look/Bars.svelte';
+	import CheckNow from '#lib/components/look/CheckNow.svelte';
+	import Facts from '#lib/components/look/Facts.svelte';
+	import Head from '#lib/components/look/Head.svelte';
+	import Metrics from '#lib/components/look/Metrics.svelte';
+	import Trend from '#lib/components/look/Trend.svelte';
 	import { ago, dur, plural, when } from '#lib/format.js';
 	import { WORKFLOW_HELP } from '#lib/glossary.js';
 
@@ -63,25 +69,23 @@
 	const machineMax = $derived(Math.max(1, ...data.ciStats.machine.map((/** @type {any} */ m) => m.minutes)));
 	const mins = (/** @type {number|null} */ m) => (m == null ? '–' : m < 1 ? '< 1 min' : m < 60 ? Math.round(m) + ' min' : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
 	const rateLvl = (/** @type {number|null} */ r) => (r == null ? 'mute' : r >= 90 ? 'ok' : r >= 60 ? 'warn' : 'bad');
+	// Modern look: the last 14 days in numbers, and which of them the chart shows.
+	let metric = $state('all');
+	const CHART = /** @type {Record<string, string>} */ ({ bad: 'Prawdziwe błędy dzień po dniu', cancelled: 'Anulowane dzień po dniu', avg: 'Średni czas testów dzień po dniu', wait: 'Czekanie na maszynę dzień po dniu' });
+	const days14 = $derived(data.daily.slice(-14));
+	const week = $derived.by(() => {
+		const sum = (/** @type {string} */ k) => days14.reduce((/** @type {number} */ n, /** @type {any} */ d) => n + d[k], 0);
+		const ok = sum('ok'), bad = sum('bad'), cancelled = sum('cancelled'), all = ok + bad + cancelled;
+		return { ok, bad, cancelled, rate: ok + bad ? Math.round((ok / (ok + bad)) * 100) : null, avg: ok ? sum('minutes') / ok : null, wait: all ? sum('waited') / all : null };
+	});
+	const mmss = (/** @type {number} */ m) => (m >= 1 ? `${Math.floor(m)} min ${Math.round((m % 1) * 60)} s` : `${Math.round(m * 60)} s`);
 	const EVENT = /** @type {Record<string,string>} */ ({ push: 'nowa zmiana', pull_request: 'pull request', workflow_dispatch: 'ręcznie', schedule: 'harmonogram', release: 'wydanie' });
 	const tr = useTr();
 </script>
 
 <svelte:head><title>{tr("Testy (CI) · LisekMovie Panel")}</title></svelte:head>
 
-<p class="lede">{tr("CI to automatyczne testy i budowanie programu po każdej zmianie kodu.")} <b>{tr("Anulowane")}</b> {tr("nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.")}</p>
-<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
-
-<section class="section">
-	<div class="grid-4">
-		<StatCard c={{ label: 'Udane (ostatnie)', value: `${pct(data.stats.ok)}%`, tone: 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.rate), note: `${data.stats.ok} z ${data.stats.total} zakończonych`, help: 'Procent ostatnich zakończonych uruchomień (wszystkie aplikacje), które przeszły.' }} />
-		<StatCard c={{ label: 'Prawdziwe błędy', value: String(data.stats.bad), tone: 'bad', level: data.stats.bad ? 'bad' : 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.bad), note: 'testy albo budowanie się nie udały', help: 'To trzeba naprawić w kodzie (albo ponowić, jeśli to problem sieci).' }} />
-		<StatCard c={{ label: 'Anulowane przez GitHuba', value: String(data.stats.cancelledGithub), tone: 'warn', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.cancelled), note: 'to nie są błędy w programie', help: 'GitHub nie dał maszyny (najczęściej macOS ARM) albo przerwał stare testy, bo przyszła nowsza zmiana.' }} />
-		<StatCard c={{ label: 'Trwa teraz', value: String(data.stats.running), tone: 'run', level: data.stats.running ? 'run' : undefined, note: data.stats.running ? 'panel sam pokaże wynik' : 'nic nie czeka' }} />
-	</div>
-</section>
-
-<section class="section">
+{#snippet filters()}
 	<div class="filters">
 		<select bind:value={repo} aria-label={tr("Aplikacja")}><option value="">{tr("Wszystkie aplikacje")}</option>{#each data.repos as r}<option value={r.full_name}>{tr(r.label)}</option>{/each}</select>
 		<select bind:value={st} aria-label={tr("Wynik")}>
@@ -90,14 +94,10 @@
 		<select bind:value={br} aria-label={tr("Gałąź")}><option value="">{tr("Każda gałąź i tag")}</option><option value="main">{tr("Tylko główna gałąź")}</option><option value="tag">{tr("Tylko wydania (tagi)")}</option></select>
 		<input type="search" bind:value={q} placeholder={tr("Szukaj: test, zmiana, autor…")} aria-label={tr("Szukaj")} />
 	</div>
+{/snippet}
 
-	<CiChart runs={chartRuns} />
-
-	<details class="card statsbox" open={adv}>
-		<summary><b>{tr("Statystyki z ostatnich")} {tr(data.ciStats.days)} {tr("dni")}</b> <Help text="Podsumowanie testów: które często się psują, ile trwają i co najczęściej je psuje. Liczone z ostatnich uruchomień, które panel widzi (do 50 na aplikację)." /></summary>
-
-		<h3>{tr("Najczęstsze przyczyny błędów")} <Help text="Kroki, na których testy padały najczęściej. „Ponów” znaczy, że to zwykle chwilowy problem GitHuba lub sieci. „Kod” znaczy, że trzeba poprawić program." /></h3>
-		{#if data.ciStats.causes.length}
+{#snippet causes()}
+	{#if data.ciStats.causes.length}
 			<ol class="causes">
 				{#each data.ciStats.causes as c}
 					<li>
@@ -110,9 +110,10 @@
 		{:else}
 			<p class="mute"><Icon name="ok" size={16} /> {tr("Brak prawdziwych błędów w tym czasie")}{tr(data.ciStats.failedWithoutDetail ? ' (szczegóły części błędów jeszcze się wczytują)' : '')}.</p>
 		{/if}
+{/snippet}
 
-		<h3>{tr("Skuteczność i czas każdego testu")} <Help text="Skuteczność: ile zakończonych uruchomień przeszło (anulowanych nie liczymy, bo to nie błędy). Średni czas: ile zwykle trwa udane uruchomienie." /></h3>
-		<div class="scroll">
+{#snippet wfTable()}
+	<div class="scroll">
 			<table class="stack">
 				<thead><tr><th>{tr("Test (workflow)")}</th><th>{tr("Aplikacja")}</th><th>{tr("Skuteczność")}</th><th>{tr("Średni czas")}</th><th>{tr("Uruchomień")}</th><th>{tr("Ostatni błąd")}</th></tr></thead>
 				<tbody>
@@ -131,15 +132,17 @@
 				</tbody>
 			</table>
 		</div>
+{/snippet}
 
-		<h3>{tr("Czas pracy maszyn GitHuba")} <Help text="Łączny czas trwania testów w każdej aplikacji (od startu do końca). GitHub liczy minuty osobno dla każdej maszyny, więc jego licznik będzie wyższy. Publiczne repozytoria mają minuty za darmo, więc to tylko informacja, nie koszt." /></h3>
-		<div class="machine">
+{#snippet machineRows()}
+	<div class="machine">
 			{#each machine as m (m.repo)}
 				<div class="mrow"><span>{tr(m.label)}</span><span class="bar"><i style="width:{(m.minutes / machineMax) * 100}%"></i></span><span class="small">{tr(mins(m.minutes))} · {tr(m.runs)} {tr("uruch.")}</span></div>
 			{/each}
 		</div>
-	</details>
+{/snippet}
 
+{#snippet runsCard()}
 	<div class="card runs">
 		<header class="rh"><h2>{tr("Uruchomienia")}</h2><span class="mute small">{tr(sorted.length)} {tr(sorted.length === 1 ? 'wynik' : 'wyników')}</span></header>
 		<div class="scroll tbl">
@@ -178,8 +181,85 @@
 			</footer>
 		{/if}
 	</div>
+{/snippet}
 
-</section>
+{#if data.look === 'classic'}
+	<p class="lede">{tr("CI to automatyczne testy i budowanie programu po każdej zmianie kodu.")} <b>{tr("Anulowane")}</b> {tr("nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana.")}</p>
+	<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
+
+	<section class="section">
+		<div class="grid-4">
+			<StatCard c={{ label: 'Udane (ostatnie)', value: `${pct(data.stats.ok)}%`, tone: 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.rate), note: `${data.stats.ok} z ${data.stats.total} zakończonych`, help: 'Procent ostatnich zakończonych uruchomień (wszystkie aplikacje), które przeszły.' }} />
+			<StatCard c={{ label: 'Prawdziwe błędy', value: String(data.stats.bad), tone: 'bad', level: data.stats.bad ? 'bad' : 'ok', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.bad), note: 'testy albo budowanie się nie udały', help: 'To trzeba naprawić w kodzie (albo ponowić, jeśli to problem sieci).' }} />
+			<StatCard c={{ label: 'Anulowane przez GitHuba', value: String(data.stats.cancelledGithub), tone: 'warn', spark: data.daily.slice(-14).map((/** @type {any} */ d) => d.cancelled), note: 'to nie są błędy w programie', help: 'GitHub nie dał maszyny (najczęściej macOS ARM) albo przerwał stare testy, bo przyszła nowsza zmiana.' }} />
+			<StatCard c={{ label: 'Trwa teraz', value: String(data.stats.running), tone: 'run', level: data.stats.running ? 'run' : undefined, note: data.stats.running ? 'panel sam pokaże wynik' : 'nic nie czeka' }} />
+		</div>
+	</section>
+
+	<section class="section">
+		{@render filters()}
+
+		<CiChart runs={chartRuns} />
+
+		<details class="card statsbox" open={adv}>
+			<summary><b>{tr("Statystyki z ostatnich")} {tr(data.ciStats.days)} {tr("dni")}</b> <Help text="Podsumowanie testów: które często się psują, ile trwają i co najczęściej je psuje. Liczone z ostatnich uruchomień, które panel widzi (do 50 na aplikację)." /></summary>
+
+			<h3>{tr("Najczęstsze przyczyny błędów")} <Help text="Kroki, na których testy padały najczęściej. „Ponów” znaczy, że to zwykle chwilowy problem GitHuba lub sieci. „Kod” znaczy, że trzeba poprawić program." /></h3>
+			{@render causes()}
+
+			<h3>{tr("Skuteczność i czas każdego testu")} <Help text="Skuteczność: ile zakończonych uruchomień przeszło (anulowanych nie liczymy, bo to nie błędy). Średni czas: ile zwykle trwa udane uruchomienie." /></h3>
+			{@render wfTable()}
+
+			<h3>{tr("Czas pracy maszyn GitHuba")} <Help text="Łączny czas trwania testów w każdej aplikacji (od startu do końca). GitHub liczy minuty osobno dla każdej maszyny, więc jego licznik będzie wyższy. Publiczne repozytoria mają minuty za darmo, więc to tylko informacja, nie koszt." /></h3>
+			{@render machineRows()}
+		</details>
+
+		{@render runsCard()}
+
+	</section>
+{:else}
+	<div class="lk">
+		<Head title="Testy (CI)" text="Automatyczne sprawdzanie każdej zmiany w kodzie." help="CI to automatyczne testy i budowanie programu po każdej zmianie kodu. „Anulowane” nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana."><CheckNow /></Head>
+		<Facts items={[
+			['ok', 'Udane (ostatnie)', `${data.stats.ok} z ${data.stats.total}`, 'ok'],
+			['bad', 'Prawdziwe błędy', data.stats.bad, data.stats.bad ? 'bad' : 'ok'],
+			['spinner', 'Trwa teraz', data.stats.running, 'run']
+		]} />
+		<Verdict hero v={verdict}>{#if failing.length}<a class="btn primary" href="/app/{failing[0].full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
+
+		<div class="lk-h"><h2>{tr("Ostatnie 14 dni")}</h2></div>
+		<Metrics bind:selected={metric} items={[
+			{ id: 'all', pick: true, icon: 'ok', level: 'ok', label: 'Udane', value: week.rate == null ? '—' : `${week.rate}%`, note: `${week.ok} z ${week.ok + week.bad} bez anulowanych` },
+			{ id: 'bad', pick: true, icon: 'bad', level: 'bad', label: 'Prawdziwe błędy', value: String(week.bad), note: 'testy albo budowanie' },
+			{ id: 'cancelled', pick: true, icon: 'ban', level: 'warn', label: 'Anulowane', value: String(week.cancelled), note: 'to nie są błędy w programie' },
+			{ id: 'avg', pick: true, icon: 'clock', label: 'Średni czas', value: week.avg == null ? '—' : mmss(week.avg), note: 'udanego uruchomienia' },
+			{ id: 'wait', pick: true, icon: 'queued', level: 'run', label: 'Czekanie w kolejce', value: week.wait == null ? '—' : mmss(week.wait), note: 'na wolną maszynę' }
+		]} />
+		<div class="lk-split">
+			{#if metric === 'all'}
+				<CiChart runs={data.runs} />
+			{:else}
+				<Trend title={CHART[metric]} points={days14.map((/** @type {any} */ d) => ({ t: d.t, v: d[metric] }))} fmt={metric === 'avg' || metric === 'wait' ? mmss : String} level={{ bad: 'bad', cancelled: 'warn', wait: 'run' }[metric]} from0={metric !== 'avg'} />
+			{/if}
+			<section class="card lk-card">
+				<div class="lk-t"><Icon name="wrench" /><h3>{tr("Dlaczego się nie udaje")}</h3><Help text="Kroki, na których testy padały najczęściej. „Ponów” znaczy, że to zwykle chwilowy problem GitHuba lub sieci. „Kod” znaczy, że trzeba poprawić program." /></div>
+				{#if data.ciStats.causes.length}
+					<Bars rows={data.ciStats.causes.slice(0, 5).map((/** @type {any} */ c) => ({ label: c.what, value: String(c.count), n: c.count, level: c.fix === 'retry' ? 'warn' : 'bad', href: `/run/${c.last.repo}/${c.last.id}`, note: c.fix === 'retry' ? 'zwykle wystarczy ponowić' : 'trzeba poprawić kod' }))} />
+					<details><summary class="small">{tr("Co to znaczy i co zrobić")}</summary>{@render causes()}</details>
+				{:else}{@render causes()}{/if}
+			</section>
+		</div>
+
+		<details class="card statsbox" open={adv}>
+			<summary>{tr("Skuteczność i czas każdego testu")}</summary>
+			{@render wfTable()}
+			<h3>{tr("Czas pracy maszyn GitHuba")} <Help text="Łączny czas trwania testów w każdej aplikacji (od startu do końca). GitHub liczy minuty osobno dla każdej maszyny, więc jego licznik będzie wyższy. Publiczne repozytoria mają minuty za darmo, więc to tylko informacja, nie koszt." /></h3>
+			{@render machineRows()}
+		</details>
+		<div class="bare">{@render filters()}</div>
+		{@render runsCard()}
+	</div>
+{/if}
 
 <style>
 	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: var(--gap); }
@@ -207,5 +287,8 @@
 	.mrow { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; }
 	.bar { height: 10px; background: var(--surface-3); border-radius: 5px; overflow: hidden; }
 	.bar i { display: block; height: 100%; background: var(--gold); border-radius: 5px; }
+	.lk .statsbox, .bare > :global(.filters), .lk :global(.chart) { margin: 0; }
+	.lk .statsbox .scroll { margin-top: 10px; }
+	.lk .causes { margin-top: 10px; }
 	@media (max-width: 640px) { .r { text-align: left; } }
 </style>
