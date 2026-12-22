@@ -98,6 +98,6 @@ test('root helper: valid bash, refuses unknown verbs, bad and protected unit nam
 	assert.equal(run(['unit-disable', 'ssh.service']).message, 'protected unit');
 	assert.equal(run(['unit-disable', 'wg-quick@wg0.service']).message, 'protected unit');
 	assert.equal(run(['clean', 'media']).ok, false);
-	assert.equal(run(['version']).helper, 10);
+	assert.equal(run(['version']).helper, 11);
 	assert.equal(run(['server-update', ';id']).ok, false);
 });

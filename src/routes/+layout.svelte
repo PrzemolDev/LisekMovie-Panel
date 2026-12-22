@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import UploadDock from '#lib/components/UploadDock.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { ago } from '#lib/format.js';
@@ -272,6 +273,7 @@
 				<form method="POST" action="/logout"><button class="out2"><Icon name="logout" size={18} />{tr("Wyloguj (")}{tr(data.user.name)})</button></form>
 			</div>
 		{/if}
+		<UploadDock />
 		<CommandPalette bind:open={palette} items={searchItems} onclose={() => (palette = false)} />
 	</div>
 {:else}

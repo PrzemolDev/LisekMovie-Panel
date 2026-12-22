@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=10
+HELPER_VERSION=11
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -476,7 +476,7 @@ fs_ls() {
 	find "$FS_P" -mindepth 1 -maxdepth 1 ! -name '.lisek-*' ! -path "$BACKUP_DIR/machine" ! -path "$BACKUP_DIR/env" -printf '%y\t%s\t%T@\t%u\t%m\t%f\n' 2>/dev/null | sort -t$'\t' -k6,6 | head -n 3000 | jarr
 	printf ',"truncated":%s}\n' "$( [ "$(find "$FS_P" -mindepth 1 -maxdepth 1 | head -n 3001 | wc -l)" -gt 3000 ] && echo true || echo false)"
 }
-fs_owner_like() { chown --reference="$1" -- "$2" 2>/dev/null; } # new files belong to whoever owns the folder
+fs_owner_like() { chown --reference="$1" -- "$2" 2>/dev/null || true; } # new files belong to whoever owns the folder (disks like exFAT have no owners)
 fs_mkdir() {
 	fs_path "$1" new; fs_name_ok "$(basename -- "$FS_P")" || die "bad name"
 	[ -e "$FS_P" ] && die "already exists"
@@ -552,6 +552,54 @@ fs_perm() {
 	esac
 }
 fs_get() { fs_path "$1"; [ -f "$FS_P" ] || die "not a file"; exec cat -- "$FS_P"; }
+# ---- looking at files in the browser ----
+# fs-read P OFFSET LENGTH and fs-play P SECONDS answer with one JSON line, then the raw bytes.
+fs_read() {
+	fs_path "$1"; [ -f "$FS_P" ] || die "not a file"
+	[ "$FS_KIND" != backup ] || die "backups are not shown"
+	[[ "$2" =~ ^[0-9]{1,15}$ && "$3" =~ ^[0-9]{1,15}$ ]] || die "bad range"
+	printf '{"ok":true,"size":%s}\n' "$(stat -c %s -- "$FS_P")"
+	[ "$3" = 0 ] && return 0
+	tail -c "+$(( 10#$2 + 1 ))" -- "$FS_P" 2>/dev/null | head -c "$3"
+}
+# Media programs read files other people made, so they never run as root: they run as the server's user, or
+# (server in a container or as root) as the owner of the file, or nobody.
+fs_media_user() {
+	fs_path "$1"; [ -f "$FS_P" ] || die "not a file"
+	[ "$FS_KIND" != backup ] || die "backups are not shown"
+	MU=$(server_user)
+	[ "$MU" != root ] || MU=$(stat -c %U -- "$FS_P")
+	case "$MU" in root|UNKNOWN|"") MU=nobody ;; esac
+	can_as "$MU" -r "$FS_P" || die "server cannot read"
+}
+FF_SAFE=(-protocol_whitelist file,pipe -format_whitelist matroska,webm,mov,mp4,avi,mpegts,mpeg,mpegvideo,asf,flv,ogg,mp3,flac,wav,aac,h264,hevc)
+fs_probe_raw() { runuser -u "$MU" -- timeout 20 ffprobe -v error "${FF_SAFE[@]}" -show_entries 'format=format_name,duration,bit_rate:stream=codec_type,codec_name,pix_fmt,width,height,channels:stream_tags=language:stream_disposition=attached_pic' -of json=c=1 -- "$FS_P" 2>/dev/null; }
+fs_probe() {
+	fs_media_user "$1"; command -v ffprobe >/dev/null || die "no ffmpeg"
+	local out; out=$(fs_probe_raw) && [[ "$out" == \{* ]] || die "not a media file"
+	printf '{"ok":true,"size":%s,"probe":%s}\n' "$(stat -c %s -- "$FS_P")" "$(printf '%s' "$out" | tr -d '\n')"
+}
+# Copied video can only start at a key frame: where playing from SECONDS really begins, so the clock and subtitles fit.
+fs_seek() {
+	fs_media_user "$1"; [[ "$2" =~ ^[0-9]{1,6}$ ]] || die "bad time"
+	command -v ffprobe >/dev/null || die "no ffmpeg"
+	local t; t=$(runuser -u "$MU" -- timeout 20 ffprobe -v error "${FF_SAFE[@]}" -select_streams V:0 -read_intervals "$2%+#1" -show_entries packet=pts_time -of csv=p=0 -- "$FS_P" 2>/dev/null | head -n1 | tr -d ,)
+	[[ "$t" =~ ^[0-9]+(\.[0-9]+)?$ ]] || t=$2
+	printf '{"ok":true,"start":"%s"}\n' "$t"
+}
+# A film as MP4 the browser can play, from SECONDS on. H.264 video is copied; anything else is made smaller and
+# converted, at low priority so it does not disturb people who are watching.
+fs_play() {
+	fs_media_user "$1"; [[ "$2" =~ ^[0-9]{1,6}$ ]] || die "bad time"
+	command -v ffmpeg >/dev/null || die "no ffmpeg"
+	local v; v=$(runuser -u "$MU" -- timeout 20 ffprobe -v error "${FF_SAFE[@]}" -select_streams V:0 -show_entries stream=codec_name,pix_fmt -of csv=p=0 -- "$FS_P" 2>/dev/null | head -n1)
+	[ -n "$v" ] || die "not a media file"
+	local how=(-c:v libx264 -preset veryfast -crf 24 -pix_fmt yuv420p -vf "scale=-2:'min(720,ih)'" -g 48)
+	[ "$v" = h264,yuv420p ] && how=(-c:v copy)
+	printf '{"ok":true}\n'
+	exec runuser -u "$MU" -- nice -n 15 ffmpeg -nostdin -v error "${FF_SAFE[@]}" -ss "$2" -i "file:$FS_P" -map 0:V:0 -map '0:a:0?' -sn -dn "${how[@]}" \
+		-c:a aac -ac 2 -b:a 160k -max_muxing_queue_size 2048 -movflags frag_keyframe+empty_moov+default_base_moof -f mp4 pipe:1 2>/dev/null
+}
 # Uploads in chunks: fs-put DIR NAME OFFSET appends stdin (max 64 MB) to a hidden part file when its size
 # equals OFFSET; fs-put-done DIR NAME SIZE checks the size and gives the file its name (never overwrites).
 fs_part() { fs_path "$1"; [ -d "$FS_P" ] || die "not a folder"; local n; pdec "$2"; n=$PDEC; n=${n#/}; fs_name_ok "$n" || die "bad name"; FS_NAME=$n; FS_PART="$FS_P/.lisek-upload-$(printf '%s' "$n" | sha1sum | cut -c1-16).part"; }
@@ -945,6 +993,28 @@ SQL
 	[[ "$out" == '{"ok": true'* ]] || die "no library for this folder"
 	printf '%s\n' "$out"
 }
+# What the server already knows about a file or folder: its films and episodes (read-only).
+lib_has() {
+	local out
+	fs_path "$1"; [ "$FS_KIND" = media ] || die "not a library folder"
+	pg_from_env >/dev/null || die "no database settings"
+	out=$(pg_sql "a=$PDEC" "b=$FS_P" <<'SQL'
+SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (
+  SELECT m.file_path AS path, m.title, m.item_type AS type FROM media_items m
+  WHERE m.file_path IN (:'a', :'b') OR starts_with(m.file_path, :'a' || '/') OR starts_with(m.file_path, :'b' || '/')
+  ORDER BY m.file_path LIMIT 200
+) x;
+SQL
+) || die "database: ${out:0:200}"
+	printf '{"ok":true,"items":%s}\n' "$out"
+}
+# Libraries with their type (movies, tv_shows, concerts, music...), so an upload can go to the right one.
+lib_types() {
+	local out
+	pg_from_env >/dev/null || die "no database settings"
+	out=$(pg_sql <<<"SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'type', library_type, 'paths', root_paths) ORDER BY sort_order), '[]'::jsonb) FROM libraries;") || die "database: ${out:0:200}"
+	printf '{"ok":true,"libraries":%s}\n' "$out"
+}
 lib_scans() {
 	local out
 	pg_from_env >/dev/null || die "no database settings"
@@ -963,7 +1033,7 @@ SQL
 
 read -r verb a1 a2 a3 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
-case "$verb" in fs-put|fs-put-done) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
+case "$verb" in fs-put|fs-put-done|fs-read) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
 case "$verb" in
 	version) printf '{"helper":%s}\n' "$HELPER_VERSION" ;;
 	server)
@@ -1014,6 +1084,8 @@ case "$verb" in
 	mb-list) mb_list ;;
 	lib-scan) lib_scan "$a1" ;;
 	lib-scans) lib_scans ;;
+	lib-has) lib_has "$a1" ;;
+	lib-types) lib_types ;;
 	fs-roots) install -d -m 0755 "$UPLOAD_DIR" 2>/dev/null && { su=$(server_user); [ "$su" != root ] && chown "$su:" "$UPLOAD_DIR" 2>/dev/null; }; fs_roots ;;
 	fs-ls) fs_ls "$a1" ;;
 	fs-mkdir) fs_mkdir "$a1" ;;
@@ -1025,6 +1097,10 @@ case "$verb" in
 	fs-purge) fs_purge "$a1" "$a2" ;;
 	fs-perm) fs_perm "$a1" "$a2" ;;
 	fs-get) fs_get "$a1" ;;
+	fs-read) fs_read "$a1" "$a2" "${a3:-}" ;;
+	fs-probe) fs_probe "$a1" ;;
+	fs-seek) fs_seek "$a1" "${a2:-}" ;;
+	fs-play) fs_play "$a1" "${a2:-}" ;;
 	fs-put) fs_put "$a1" "$a2" "${a3:-}" ;;
 	fs-put-done) fs_put_done "$a1" "$a2" "${a3:-}" ;;
 	fs-put-abort) fs_put_abort "$a1" "$a2" ;;

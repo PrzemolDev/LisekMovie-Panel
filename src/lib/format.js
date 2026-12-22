@@ -36,6 +36,12 @@ export function bytes(n) {
 	return Math.max(1, Math.round(n / 1024)) + '\u00a0KB';
 }
 
+/** "zostało około 6 min" @param {number} s seconds */
+export function timeLeft(s) {
+	const m = Math.ceil(s / 60);
+	return s < 50 ? 'zostało mniej niż minutę' : m < 60 ? `zostało około ${m} min` : `zostało około ${Math.floor(m / 60)} godz. ${m % 60} min`;
+}
+
 /** @param {number} n @param {string} one @param {string} few @param {string} many */
 export function plural(n, one, few, many) {
 	if (n === 1) return one;

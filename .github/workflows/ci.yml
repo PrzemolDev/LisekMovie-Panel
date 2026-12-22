@@ -63,6 +63,8 @@ jobs:
       - run: npm run test:passkey
       - run: npm run test:repair
       - run: npm run test:terminal
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: npm run test:files
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4
