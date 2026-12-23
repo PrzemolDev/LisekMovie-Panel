@@ -26,6 +26,8 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 		for (const it of r.items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: it.href ?? '/maszyna', where: '/maszyna' });
 	}
 	for (const p of app().pcs.list()) for (const it of p.report().items) if (it.level === 'bad' || it.level === 'warn') list.push({ level: it.level, title: it.title, text: it.text, href: `/komputer/${p.id}`, where: '/komputer' });
+	const reach = app().pcs.list().length ? app().pcAccess.reach() : null;
+	if (reach?.level === 'public') list.push({ level: 'bad', title: 'Panel widać z internetu', text: `${reach.why} Terminal, pliki i wyłączanie komputera są zablokowane, dopóki tego nie zamkniesz.`, href: '/komputer/local/bezpieczenstwo', where: '/komputer' });
 	for (const a of ownAlerts(app())) list.push({ level: a.level, title: a.title, text: a.text, href: a.href, where: '/ustawienia' });
 	const last = app().updater.get().last;
 	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia?zakladka=aktualizacja#aktualizacja', where: '/ustawienia' });

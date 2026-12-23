@@ -68,7 +68,15 @@ function init() {
 				noteState(db, up);
 			}
 		}, 60e3).unref?.();
-	const pcAccess = createPcAccess({ db, actionsEnabled: process.env.PANEL_ACTIONS === '1' });
+	const pcAccess = createPcAccess({
+		db,
+		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		onPublic: (why) => {
+			// Who came is not known here: the page and the message say only that the door is open.
+			notifier.push([{ kind: 'pc_warn', repo: '', label: 'Panel', title: '🌐 Panel widać z internetu', text: `${why} Terminal, pliki i wyłączanie komputera są zablokowane, dopóki tego nie zamkniesz.`, url: '', level: 'bad' }]);
+			pcTerminals.closeAll('panel widać z internetu');
+		}
+	});
 	const pcFiles = createPcFiles({
 		dataDir,
 		recycle: async (paths) => (pcs.windows ? pcs.find('local')?.run(['recycle'], 300000, Buffer.from(paths.join('\n')).toString('base64')) : linuxTrash(paths))

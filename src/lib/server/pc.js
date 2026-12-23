@@ -47,6 +47,9 @@ export function explainPc(m) {
 	if (t === 'no such program') return 'Ten program już nie działa.';
 	if (t === 'no rights') return 'Windows nie pozwolił zamknąć tego programu. Działa pewnie z uprawnieniami administratora, więc zamknij go w Menedżerze zadań.';
 	if (t === 'unknown command') return 'Ten komputer nie umie jeszcze tego zrobić. Zaktualizuj na nim program panelu.';
+	if (t === 'already planned') return 'Wyłączenie albo restart jest już zaplanowany.';
+	if (t === 'nothing planned') return 'Nic nie było zaplanowane, więc nie ma czego odwoływać.';
+	if (t === 'no screen') return 'Nie da się teraz zrobić zrzutu. Ekran jest pewnie zablokowany albo nikt nie jest zalogowany w Windows.';
 	if (/ENOENT/.test(t)) return 'Na tym komputerze nie ma programu PowerShell, więc panel nie odczyta jego stanu.';
 	return t.slice(0, 300) || 'Komputer nie odpowiedział.';
 }
@@ -100,7 +103,7 @@ export function askAgent(a, cmd, timeoutMs = 30000, input, spawnImpl = spawn) {
 			p.kill();
 			reject(new Error('Komputer nie odpowiedział na czas.'));
 		}, timeoutMs);
-		p.stdout?.on('data', (/** @type {Buffer} */ d) => ((size += d.length) > 20e6 ? p.kill() : out.push(d)));
+		p.stdout?.on('data', (/** @type {Buffer} */ d) => ((size += d.length) > 60e6 ? p.kill() : out.push(d)));
 		p.stderr?.on('data', (d) => (err = (err + d).slice(-4000)));
 		p.on('error', (e) => { clearTimeout(t); reject(new Error(explainPc(/** @type {any} */ (e).code ?? e.message))); });
 		p.on('close', () => {
@@ -280,7 +283,13 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 				return ask(a, cmd, timeoutMs, input);
 			},
 			/** @param {string} program */
-			kill(program) { return this.run(['kill', pathArg(program)]); }
+			kill(program) { return this.run(['kill', pathArg(program)]); },
+			/** One of the agent's jobs; its refusal comes back as an error in plain words. @param {string} verb @param {string} [what] @param {number} [timeoutMs] */
+			async job(verb, what, timeoutMs = 60000) {
+				const r = await this.run(what ? [verb, pathArg(what)] : [verb], timeoutMs);
+				if (!r?.ok) throw new Error(explainPc(r?.message));
+				return r;
+			}
 		};
 	}
 

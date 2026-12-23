@@ -42,6 +42,19 @@ if (verb === 'live') {
 		ifaces: [{ name: 'Wi-Fi', about: 'Intel(R) Wi-Fi 6E', state: 'up', ip: '192.168.1.34', mbit: 866, wifi: true, virtual: false, main: true, mac: '', rxBps: 2_400_000, txBps: 180_000 }, { name: 'Dom', about: 'WireGuard Tunnel', state: 'up', ip: '10.8.0.2', mbit: null, wifi: false, virtual: true, main: false, mac: '', rxBps: 12_000, txBps: 3_000 }],
 		net: { rx: 5e9, tx: 1e9 }, speed: { rx: 2_400_000, tx: 180_000 }, top, system: { procs: 268, rebootRequired: true, bootTime: t - 200_000 }
 	});
+} else if (verb === 'power') {
+	say(['restart', 'off', 'sleep', 'cancel'].includes(decode(a1)) ? { ok: true } : { ok: false, message: 'unknown command' });
+} else if (verb === 'shot') {
+	// A 2x1 picture; the page shows whatever the computer sends.
+	say({ ok: true, width: 2, height: 1, jpeg: '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=' });
+} else if (verb === 'clean-scan') {
+	say({ ok: true, temp: { count: 1840, bytes: 3.2 * GB }, bin: { count: 12, bytes: 0.7 * GB } });
+} else if (verb === 'clean') {
+	say({ ok: true, count: 12, bytes: 0.7 * GB });
+} else if (verb === 'updates') {
+	say({ ok: true, windows: [{ title: '2026-12 Aktualizacja zbiorcza dla systemu Windows 11 (KB5070001)', important: true, bytes: 900e6 }], apps: [{ name: 'Mozilla Firefox', id: 'Mozilla.Firefox', have: '146.0', next: '147.0.1' }, { name: 'VLC media player', id: 'VideoLAN.VLC', have: '3.0.21', next: '3.0.23' }] });
+} else if (verb === 'errors') {
+	say({ ok: true, items: [{ source: 'Microsoft-Windows-Kernel-Power', id: 41, count: 1, last: Date.now() - 26 * 3600e3, critical: true, text: 'System został uruchomiony ponownie bez uprzedniego czystego zamknięcia.' }, { source: 'Application Error', id: 1000, count: 4, last: Date.now() - 3 * 3600e3, critical: false, text: 'Nazwa aplikacji powodującej błąd: gra.exe' }] });
 } else {
 	say({ ok: false, message: 'unknown command' });
 	process.exitCode = 1;

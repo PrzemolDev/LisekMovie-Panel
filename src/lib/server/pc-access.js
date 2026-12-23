@@ -62,8 +62,8 @@ export function cleanEnv(env = process.env) {
 	return Object.fromEntries(Object.entries(env).filter(([k]) => !mine.has(k) && !/^(PANEL|LISEK|GITHUB|SMTP|DISCORD)_|^(ORIGIN|HOST|PORT|DATA_DIR|BODY_SIZE_LIMIT|SHUTDOWN_TIMEOUT|SSH_ORIGINAL_COMMAND|NODE_OPTIONS|NODE_CHANNEL_FD)$/.test(k)));
 }
 
-/** @param {{ db: import('node:sqlite').DatabaseSync, actionsEnabled: boolean, env?: NodeJS.ProcessEnv, now?: () => number }} o */
-export function createPcAccess({ db, actionsEnabled, env = process.env, now = Date.now }) {
+/** @param {{ db: import('node:sqlite').DatabaseSync, actionsEnabled: boolean, env?: NodeJS.ProcessEnv, now?: () => number, onPublic?: (why: string) => void }} o onPublic: said once, when the way in from the internet is first seen */
+export function createPcAccess({ db, actionsEnabled, env = process.env, now = Date.now, onPublic = () => {} }) {
 	/** Sign-in (hash of its cookie) -> until when it is open. @type {Map<string, number>} */
 	const open = new Map();
 	/** Stops what is still being copied when control is turned off. */
@@ -89,7 +89,11 @@ export function createPcAccess({ db, actionsEnabled, env = process.env, now = Da
 		/** Called for every request: one from outside, or through a public name (a tunnel), is remembered for a week. @param {string} ip @param {string|null} [host] */
 		saw(ip, host) {
 			const outside = isIP(ip.replace(/^::ffff:(?=\d+\.)/i, '')) !== 0 && !isHome(ip);
-			if ((outside || isPublicHost(host ?? '')) && getSetting(db, 'seen_public', 0) < now() - 3600e3) setSetting(db, 'seen_public', now());
+			if ((outside || isPublicHost(host ?? '')) && getSetting(db, 'seen_public', 0) < now() - 3600e3) {
+				const known = reach().level === 'public';
+				setSetting(db, 'seen_public', now());
+				if (!known) onPublic(reach().why);
+			}
 		},
 		/** The owner closed the hole (e.g. removed the port on the router). */
 		forget: () => setSetting(db, 'seen_public', 0),

@@ -4,6 +4,11 @@
 #   status            everything about the computer, one line of JSON
 #   live              the changing numbers, one line of JSON every 3 seconds
 #   kill NAME         close every process of a program (not the ones Windows needs)
+#   recycle           move files to the Recycle Bin (their paths come on stdin)
+#   power WHAT        restart, off, cancel, sleep
+#   shot              a picture of the screen
+#   clean-scan, clean WHAT    old temporary files (temp) and the Recycle Bin (bin)
+#   updates, errors   what waits to be updated, what Windows wrote down as errors
 # It reads and answers; it never asks for administrator rights. Keep this file in plain ASCII:
 # Windows PowerShell reads a file without a BOM in the old code page of the computer.
 param([string]$Verb = 'status', [string]$Arg1 = '', [string]$Arg2 = '')
@@ -302,10 +307,129 @@ public static class LisekBin {
 	if ($left -eq 0) { Out-Line @{ ok = $true; count = $paths.Count } } elseif ($left -lt $paths.Count) { Fail 'part' } elseif ($code -in 0x20, 5, 0x78, -1) { Fail 'in use' } else { Fail "Windows $code" }
 }
 
+# Restart, shut down, sleep. A minute's notice, so that it can still be called off.
+function Set-Power($what) {
+	if ($what -eq 'sleep') {
+		# Answer first: once the computer sleeps, nobody hears it.
+		Out-Line @{ ok = $true }
+		[Console]::Out.Flush()
+		Start-Sleep -Seconds 3
+		Add-Type -AssemblyName System.Windows.Forms
+		$null = [Windows.Forms.Application]::SetSuspendState([Windows.Forms.PowerState]::Suspend, $false, $false)
+		return
+	}
+	$how = @{ restart = @('/r', '/t', '60'); off = @('/s', '/t', '60'); cancel = @('/a') }[$what]
+	if (-not $how) { Fail 'unknown command' }
+	$null = & "$env:SystemRoot\System32\shutdown.exe" @how 2>&1
+	if ($LASTEXITCODE -eq 0) { Out-Line @{ ok = $true } } elseif ($LASTEXITCODE -eq 1190) { Fail 'already planned' } elseif ($LASTEXITCODE -eq 1116) { Fail 'nothing planned' } else { Fail "Windows $LASTEXITCODE" }
+}
+# What is on the screen now, all monitors, as a JPEG. Nothing is saved on this computer.
+function Shot {
+	Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+	Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class LisekDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+	$null = [LisekDpi]::SetProcessDPIAware()
+	$r = [Windows.Forms.SystemInformation]::VirtualScreen
+	if ($r.Width -lt 1) { Fail 'no screen' }
+	$bmp = New-Object Drawing.Bitmap $r.Width, $r.Height
+	$g = [Drawing.Graphics]::FromImage($bmp)
+	try { $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $r.Size) } catch { Fail 'no screen' } finally { $g.Dispose() }
+	$ms = New-Object IO.MemoryStream
+	$jpg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+	$q = New-Object Drawing.Imaging.EncoderParameters 1
+	$q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]85)
+	$bmp.Save($ms, $jpg, $q)
+	$bmp.Dispose()
+	Out-Line @{ ok = $true; width = $r.Width; height = $r.Height; jpeg = [Convert]::ToBase64String($ms.ToArray()) }
+}
+# Leftovers of programs in this person's own temporary folder. The last two days stay: something may still use them.
+function Old-Temp {
+	$dir = [IO.Path]::GetTempPath()
+	if ($dir -notmatch '\\Temp\\' -and $dir -notmatch '\\Temp\\?$') { return }
+	$limit = (Get-Date).AddDays(-2)
+	$link = [IO.FileAttributes]::ReparsePoint
+	$todo = New-Object Collections.Stack
+	$todo.Push($dir)
+	while ($todo.Count) {
+		foreach ($x in Get-ChildItem -LiteralPath $todo.Pop() -Force) {
+			# A link in the temporary folder may lead to real files somewhere else: never go through it.
+			if ($x.Attributes -band $link) { continue }
+			if ($x.PSIsContainer) { $todo.Push($x.FullName) } elseif ($x.LastWriteTime -lt $limit -and $x.CreationTime -lt $limit) { $x }
+		}
+	}
+}
+function Bin-Size {
+	$n = 0; $b = [long]0
+	foreach ($i in (New-Object -ComObject Shell.Application).Namespace(10).Items()) { $n++; $b += [long]$i.ExtendedProperty('Size') }
+	@{ count = $n; bytes = $b }
+}
+function Clean-Scan {
+	$t = Old-Temp | Measure-Object Length -Sum
+	Out-Line @{ ok = $true; temp = @{ count = [int]$t.Count; bytes = [long]$t.Sum }; bin = Bin-Size }
+}
+function Clean($what) {
+	$freed = [long]0; $count = 0
+	if ($what -eq 'temp') {
+		foreach ($f in @(Old-Temp)) {
+			$len = $f.Length
+			try { [IO.File]::Delete($f.FullName); $freed += $len; $count++ } catch { }
+		}
+	} elseif ($what -eq 'bin') {
+		$b = Bin-Size
+		Clear-RecycleBin -Force -Confirm:$false
+		$after = Bin-Size
+		$freed = $b.bytes - $after.bytes; $count = $b.count - $after.count
+	} else { Fail 'unknown command' }
+	Out-Line @{ ok = $true; count = $count; bytes = $freed }
+}
+# Windows' own search for updates and the programs winget knows. Nothing is installed.
+function Updates {
+	$win = $null; $apps = $null
+	try {
+		$found = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0').Updates
+		$win = @($found | ForEach-Object { @{ title = "$($_.Title)"; important = -not $_.BrowseOnly; bytes = [long]$_.MaxDownloadSize } })
+	} catch { }
+	if (Get-Command winget.exe) {
+		$raw = @(& winget.exe upgrade --include-unknown --accept-source-agreements --disable-interactivity 2>$null | ForEach-Object { "$_" })
+		# The table's columns stand where its heading says; the heading's words depend on the language, the line under it does not.
+		$line = -1
+		for ($i = 1; $i -lt $raw.Count; $i++) { if ($raw[$i] -match '^-{10,}\s*$') { $line = $i; break } }
+		$apps = @()
+		if ($line -gt 0) {
+			$head = ($raw[$line - 1] -split "`r")[-1]
+			$at = @([regex]::Matches($head, '\S+') | ForEach-Object { $_.Index })
+			if ($at.Count -ge 4) {
+				for ($i = $line + 1; $i -lt $raw.Count; $i++) {
+					$l = $raw[$i]
+					if ($l.Length -lt $at[3] -or $l -notmatch '\S\s{1,}\S') { break }
+					$end = if ($at.Count -gt 4) { [Math]::Min($at[4], $l.Length) } else { $l.Length }
+					$apps += @{ name = $l.Substring(0, $at[1]).Trim(); id = $l.Substring($at[1], $at[2] - $at[1]).Trim(); have = $l.Substring($at[2], $at[3] - $at[2]).Trim(); next = $l.Substring($at[3], $end - $at[3]).Trim() }
+				}
+			}
+		}
+	}
+	Out-Line @{ ok = $true; windows = $win; apps = $apps }
+}
+# Errors Windows wrote down in the last week, the same ones counted together.
+function Errors {
+	$ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System', 'Application'; Level = 1, 2; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 400)
+	$list = @($ev | Group-Object ProviderName, Id | ForEach-Object {
+		$e = $_.Group[0]
+		$text = ("$($e.Message)" -replace '\s+', ' ').Trim()
+		@{ source = "$($e.ProviderName)"; id = [int]$e.Id; count = $_.Count; last = (Unix $e.TimeCreated) * 1000; critical = $e.Level -eq 1; text = $text.Substring(0, [Math]::Min(400, $text.Length)) }
+	} | Sort-Object { -$_.last } | Select-Object -First 40)
+	Out-Line @{ ok = $true; items = $list }
+}
+
 switch ($Verb) {
 	'status' { Status }
 	'live' { Live }
 	'kill' { Kill-Program (Decode $Arg1) }
 	'recycle' { Recycle }
+	'power' { Set-Power (Decode $Arg1) }
+	'shot' { Shot }
+	'clean-scan' { Clean-Scan }
+	'clean' { Clean (Decode $Arg1) }
+	'updates' { Updates }
+	'errors' { Errors }
 	default { Fail 'unknown command' }
 }

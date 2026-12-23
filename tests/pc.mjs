@@ -216,7 +216,30 @@ try {
 	await page.goto(base + '/dziennik');
 	await page.getByText('Pliki: do Kosza').first().waitFor();
 
-	// 7. Closed now: the panel asks for the key again.
+	// 7. Tools: cleaning, updates, errors, the screen, and a restart that is called off.
+	await page.goto(base + '/komputer/local/narzedzia');
+	await page.getByRole('button', { name: 'Sprawdź, ile można zwolnić' }).click();
+	await page.getByRole('button', { name: 'Opróżnij' }).click();
+	await page.locator('dialog[open]').getByText('zniknie na zawsze').waitFor();
+	await go.click();
+	await done(/Zwolniono/);
+	await page.getByRole('button', { name: 'Sprawdź aktualizacje' }).click();
+	await page.getByText('Mozilla Firefox').waitFor();
+	await page.getByRole('button', { name: 'Pokaż błędy' }).click();
+	await page.getByText('Microsoft-Windows-Kernel-Power').waitFor();
+	await page.getByRole('button', { name: 'Zrób zrzut' }).click();
+	await page.getByRole('img', { name: 'Ekran komputera' }).waitFor();
+	await page.getByRole('button', { name: 'Uruchom ponownie' }).click();
+	await page.locator('dialog[open]').getByText('Panel działa na tym komputerze').waitFor();
+	await go.click();
+	await page.getByText(/Komputer uruchomi się ponownie za \d+ s/).waitFor();
+	await shot('narzedzia');
+	await page.getByRole('button', { name: 'Odwołaj' }).click();
+	await go.click();
+	await done(/Odwołane/);
+	assert.deepEqual(asked().filter((l) => l.startsWith('power')), ['power restart', 'power cancel']);
+
+	// 8. Closed now: the panel asks for the key again.
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByRole('button', { name: 'Zamknij teraz' }).click();
 	await page.locator('dialog[open] .row button:last-child').click();
@@ -227,7 +250,7 @@ try {
 	assert.equal((await page.request.get(base + '/komputer/local/terminal/io?id=x')).status(), 423);
 	assert.equal((await page.request.get(url(join(docs, 'pendrive.txt')))).status(), 423);
 
-	// 8. Somebody opens the panel through a public name: everything that controls the computer stops.
+	// 9. Somebody opens the panel through a public name: everything that controls the computer stops.
 	assert.ok((await page.request.get(base + '/login', { headers: { Host: 'panel.example.com' } })).status() < 500);
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByText('Niebezpiecznie: panel widać z internetu').waitFor();
