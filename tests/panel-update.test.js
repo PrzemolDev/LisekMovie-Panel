@@ -48,6 +48,7 @@ async function withClone(body) {
 		git(dir, '-c', 'core.autocrlf=false', 'clone', '-q', up, mine);
 		git(mine, 'config', 'core.autocrlf', 'false');
 		mkdirSync(join(mine, 'node_modules'));
+		writeFileSync(join(mine, 'node_modules/.package-lock.json'), '{}'); // npm's mark of a finished install
 		const port = await freePort();
 		await body({
 			up,
@@ -213,4 +214,23 @@ test('an old Node.js gets as far as the plain message: nothing it lacks is impor
 	const panel = readFileSync('scripts/panel.mjs', 'utf8');
 	assert.equal(/^import .*$/m.exec(panel)?.[0], "import './check-node.mjs';");
 	assert.doesNotMatch(panel, /import \{[^}]*parseEnv/);
+});
+
+test('an install that was cut off half-way is done again at the next start', { skip: process.platform === 'win32' }, () => {
+	const dir = mkdtempSync(join(tmpdir(), 'lisek-cut-'));
+	try {
+		mkdirSync(join(dir, 'scripts'));
+		mkdirSync(join(dir, 'bin'));
+		mkdirSync(join(dir, 'src'));
+		mkdirSync(join(dir, 'node_modules')); // left by the first try, without npm's mark
+		for (const f of ['check-node.mjs', 'panel.mjs', 'panel-update.mjs']) copyFileSync('scripts/' + f, join(dir, 'scripts', f));
+		for (const f of ['.env.example', 'package-lock.json', 'package.json', 'vite.config.js']) writeFileSync(join(dir, f), '');
+		writeFileSync(join(dir, 'bin/npm'), '#!/bin/sh\necho "npm $*" >> calls.txt\nexit 1\n', { mode: 0o755 });
+		const r = spawnSync(process.execPath, ['scripts/panel.mjs'], { cwd: dir, encoding: 'utf8', timeout: 30000, env: { ...process.env, PATH: join(dir, 'bin') + ':' + process.env.PATH, PANEL_AUTO_UPDATE: '0', PANEL_NO_BROWSER: '1' } });
+		assert.equal(r.status, 1);
+		assert.match(readFileSync(join(dir, 'calls.txt'), 'utf8'), /^npm ci /);
+		assert.match(r.stderr, /ma internet/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

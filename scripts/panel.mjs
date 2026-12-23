@@ -43,7 +43,7 @@ function newest(dir) {
 class StepError extends Error {
 	/** @param {'install'|'build'} stage @param {string} command @param {string} detail */
 	constructor(stage, command, detail) {
-		super(`Nie udało się: npm ${command}. Przewiń wyżej, żeby zobaczyć błąd.`);
+		super(`Nie udało się: npm ${command}. Przewiń wyżej, żeby zobaczyć błąd.${stage === 'install' ? '\nSprawdź, czy ten komputer ma internet, i uruchom panel jeszcze raz.' : ''}`);
 		this.stage = stage;
 		this.detail = detail;
 	}
@@ -98,7 +98,8 @@ async function update(asked = false) {
 
 /** Install libraries and build when anything changed since the last build. */
 function prepare() {
-	if (!existsSync('node_modules') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
+	// npm writes this file last, so without it the last install was cut off half-way (window closed, no internet).
+	if (!existsSync('node_modules/.package-lock.json') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
 		say('Instaluję potrzebne biblioteki (tylko za pierwszym razem, ok. 1 minuty)…');
 		safe.keepLibraries();
 		run('install', ['ci', '--no-audit', '--no-fund']);
