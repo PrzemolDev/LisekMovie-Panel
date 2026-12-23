@@ -13,6 +13,9 @@ COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/scripts/backup.mjs ./scripts/backup.mjs
+# The way back in when nobody can sign in: docker compose exec panel node scripts/rescue.mjs
+COPY --from=build /app/scripts/rescue.mjs ./scripts/rescue.mjs
+COPY --from=build /app/src/lib ./src/lib
 # ssh: the "Maszyna" tab talks to the server machine over SSH (docs/HOST-MONITOR.md)
 RUN apk add --no-cache openssh-client
 RUN mkdir -p /data /backups && chown node:node /data /backups

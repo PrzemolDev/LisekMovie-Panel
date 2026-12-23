@@ -35,6 +35,14 @@ Restore: stop the panel (`docker compose stop panel`), copy the chosen file as `
 
 The panel also makes its own daily copy in `/data/backups` and can bring one back from **Ustawienia → Kopie**. When you load a `.lmpanel` file from another computer there, the settings from its `.env` are only listed: set them in `.env` next to `docker-compose.yml` yourself.
 
+## Nobody can sign in
+
+```sh
+docker compose exec panel node --disable-warning=ExperimentalWarning scripts/rescue.mjs
+```
+
+It prints a link that works once, for an hour, to make a new administrator account. Remove the old one afterwards in **Ustawienia → Osoby i role**.
+
 ## Updating
 
 ```sh
