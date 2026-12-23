@@ -148,7 +148,7 @@
 		 {#if modern() && s}
 			<MachineFacts items={[
 				['server','Proces serwera',!h.ok ? 'nie wiadomo' : s.service.running ? 'działa' : 'nie działa'],
-				['activity','API LisekMovie',data.probe?.checkedAt ? (data.probe.ok ? 'odpowiada' : 'brak odpowiedzi')+' · '+ago(data.probe.checkedAt) : null],
+				['activity','API LisekMovie',h.ok && !s.service.running ? 'brak odpowiedzi' : data.probe?.checkedAt ? (data.probe.ok ? 'odpowiada' : 'brak odpowiedzi')+' · '+ago(data.probe.checkedAt) : null],
 				['clock','Czas pracy',uptime(s.uptime)]
 			]}/>
 		{/if}
@@ -164,7 +164,7 @@
 				{/each}
 			</div>
 		{/if}
-		{#if s && h.checkedAt && !h.ok}<p class="stale small"><Icon name="clock" size={14} />{tr("Maszyna teraz nie odpowiada. Liczby niżej to ostatni znany stan sprzed")} {tr(ago(h.checkedAt).replace(/ temu$/, ''))}.</p>{/if}
+		{#if s && h.okAt && !h.ok}<p class="stale small"><Icon name="clock" size={14} />{tr("Maszyna teraz nie odpowiada. Liczby niżej to ostatni znany stan:")} {tr(ago(h.okAt))}.</p>{/if}
 	{/if}
 </section>
 

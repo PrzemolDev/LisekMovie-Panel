@@ -32,7 +32,7 @@
 </section>
 
 {#if r.error}
-	<Verdict v={{ level: 'warn', title: 'Panel nie widzi tego repozytorium', text: r.error, next: 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.' }} />
+	<Verdict v={{ level: 'warn', ...data.problem }} />
 {:else}
 	<section class="section">
 		<header><h2>{tr("Testy (CI)")}</h2><Help text="CI to automatyczne testy i budowanie programu po każdej zmianie kodu. Zielone znaczy, że wszystko przeszło." /></header>

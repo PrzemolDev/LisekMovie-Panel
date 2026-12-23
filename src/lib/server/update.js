@@ -135,7 +135,9 @@ export function createUpdater({ root = process.cwd(), dataDir = join(root, 'data
 				const msg = /** @type {Error} */ (e).message;
 				st.error = /could not read Username|Authentication failed|terminal prompts disabled/i.test(msg)
 					? 'Git nie pamięta logowania do GitHuba, więc panel nie może sprawdzić aktualizacji. W PowerShell w folderze panelu wpisz: git config --global credential.helper manager, potem git fetch, i zaloguj się w okienku, które się pojawi.'
-					: 'Nie udało się zapytać GitHuba o nową wersję panelu: ' + msg;
+					: /Could not resolve host|Failed to connect|unable to access|timed out|Connection (reset|refused)/i.test(msg)
+						? 'Nie udało się zapytać GitHuba o nową wersję panelu: brak połączenia z GitHubem. Panel spróbuje znowu za jakiś czas.'
+						: 'Nie udało się zapytać GitHuba o nową wersję panelu: ' + msg;
 				log(st.error);
 			}
 			st.checkedAt = new Date().toISOString();

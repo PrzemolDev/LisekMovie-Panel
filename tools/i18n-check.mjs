@@ -1,10 +1,12 @@
 // Lists interface texts that have no English in src/lib/i18n/en.js.
 //   npm run i18n            missing texts, one per line
 //   npm run i18n -- --json  the same as a JSON object ready to paste into en.js and fill in
+//   npm run i18n -- --check   fails when a text is neither translated nor listed in tools/i18n-same.json (CI)
+//   npm run i18n -- --accept  writes tools/i18n-same.json: every text missing now is the same in English, or not for people
 //   npm run i18n -- --unused  dictionary entries no longer found in the code
 // Texts are: text in Svelte markup and text attributes (what tr() wraps), and string and template
 // literals in the code that look like words for people (template gaps become {0}, {1}, ...).
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseSvelte } from 'svelte/compiler';
 import { parse as parseJs } from 'acorn';
@@ -120,7 +122,15 @@ if (args.includes('--unused')) {
 	for (const k of Object.keys(EN)) if (!found.has(k)) console.log(k);
 } else {
 	const missing = [...found].filter(([k]) => !has(k));
-	if (args.includes('--json')) console.log(JSON.stringify(Object.fromEntries(missing.map(([k, w]) => [k, w])), null, '\t'));
+	const SAME = new URL('./i18n-same.json', import.meta.url);
+	if (args.includes('--accept')) writeFileSync(SAME, JSON.stringify(missing.map(([k]) => k).sort(), null, '\t') + '\n');
+	else if (args.includes('--check')) {
+		const same = new Set(JSON.parse(readFileSync(SAME, 'utf8')));
+		const bad = missing.filter(([k]) => !same.has(k));
+		for (const [k, w] of bad) console.log(`${w}\t${k}`);
+		console.log(bad.length ? `${bad.length} new texts have no English: add them to src/lib/i18n/en.js (or, when they are the same in English, run npm run i18n -- --accept).` : 'Every text has English.');
+		process.exitCode = bad.length ? 1 : 0;
+	} else if (args.includes('--json')) console.log(JSON.stringify(Object.fromEntries(missing.map(([k, w]) => [k, w])), null, '\t'));
 	else {
 		for (const [k, w] of missing) console.log(`${w}\t${k}`);
 		console.error(`${missing.length} of ${found.size} texts have no English.`);

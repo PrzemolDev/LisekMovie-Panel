@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
+import { repoProblem } from '#lib/server/analyze.js';
 import { explainWriteError } from '#lib/server/github.js';
 import { manualWorkflows, readInputs } from '#lib/server/dispatch.js';
 
@@ -18,7 +19,7 @@ export async function load({ params }) {
 	/** @type {any[]} */
 	let manual = [];
 	if (actionsEnabled && !r.error) manual = await manualWorkflows(gh, r.full_name, r.info?.branch || 'main').catch(() => []);
-	return { r, attention: s.attention.filter((/** @type {any} */ a) => a.repo === r.full_name || a.labels?.includes(r.label)), manual, actionsEnabled };
+	return { r, problem: r.error ? repoProblem(r.error) : null, attention: s.attention.filter((/** @type {any} */ a) => a.repo === r.full_name || a.labels?.includes(r.label)), manual, actionsEnabled };
 }
 
 export const actions = {

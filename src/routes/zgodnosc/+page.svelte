@@ -79,7 +79,7 @@
 		{:else if data.stats.error}
 			<p class="err">{tr("Nie udało się pobrać statystyk:")} {tr(data.stats.error)}</p>
 		{:else if !data.stats.daily}
-			<p class="mute small">{tr("Pobieram…")}</p>
+			<p class="mute small">{tr(m.server.ok ? 'Pobieram…' : 'Serwer teraz nie odpowiada, więc nie ma statystyk.')}</p>
 		{:else}
 			<div class="grid">
 				{#each [['Dziś', data.stats.daily], ['Ostatnie 7 dni', data.stats.weekly]] as [title, s]}
@@ -129,7 +129,6 @@
 			['desktop', 'Zgodne aplikacje', `${fits} z ${m.apps.length}`, fits === m.apps.length ? 'ok' : 'warn']
 		]} />
 		<Verdict hero v={m.verdict} />
-		{#if m.server.configured && !m.server.ok && m.server.error}<p class="err">{tr(m.server.error)}</p>{/if}
 		{#if !m.server.configured}<p class="small mute">{tr("Adres serwera nie jest ustawiony (LISEK_SERVER_URL w pliku .env).")}</p>{/if}
 
 		<div class="lk-h"><h2>{tr("Oglądanie")}</h2><Help text="Statystyki z serwera LisekMovie: ile godzin oglądano, co i kto. Panel czyta je kluczem API z uprawnieniem „stats”, który tylko czyta statystyki i niczego nie zmienia." />
@@ -140,7 +139,7 @@
 		{:else if data.stats.error}
 			<p class="err">{tr("Nie udało się pobrać statystyk:")} {tr(data.stats.error)}</p>
 		{:else if !stats}
-			<p class="mute small">{tr("Pobieram…")}</p>
+			<p class="mute small">{tr(m.server.ok ? 'Pobieram…' : 'Serwer teraz nie odpowiada, więc nie ma statystyk.')}</p>
 		{:else}
 			<Metrics items={[
 				{ id: 'time', icon: 'clock', label: 'Obejrzano', value: stats.totals.watched, note: stats.label },

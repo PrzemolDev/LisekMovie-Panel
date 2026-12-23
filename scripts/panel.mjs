@@ -4,12 +4,13 @@
 // the code changed, and starts the panel on http://localhost only. When the panel asks for it (button
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 // A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
+import './check-node.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
+import * as util from 'node:util'; // whole: an old Node.js has no parseEnv and must get as far as the check below
 import { answers, createSafeUpdate } from './panel-update.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -18,12 +19,6 @@ process.chdir(root);
 process.umask(0o077);
 const say = (/** @type {string} */ m) => console.log(`\n▶ ${m}`);
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-
-const [maj, min] = process.versions.node.split('.').map(Number);
-if (maj < 22 || (maj === 22 && min < 13)) {
-	console.error(`\nPotrzebny jest Node.js 22.13 albo nowszy (masz ${process.versions.node}).\nPobierz wersję LTS z https://nodejs.org i uruchom panel jeszcze raz.\n`);
-	process.exit(1);
-}
 
 if (!existsSync('.env')) {
 	copyFileSync('.env.example', '.env');
@@ -48,7 +43,7 @@ function newest(dir) {
 class StepError extends Error {
 	/** @param {'install'|'build'} stage @param {string} command @param {string} detail */
 	constructor(stage, command, detail) {
-		super(`Nie udało się: npm ${command}. Przewiń wyżej, żeby zobaczyć błąd.`);
+		super(`Nie udało się: npm ${command}. Przewiń wyżej, żeby zobaczyć błąd.${stage === 'install' ? '\nSprawdź, czy ten komputer ma internet, i uruchom panel jeszcze raz.' : ''}`);
 		this.stage = stage;
 		this.detail = detail;
 	}
@@ -103,7 +98,8 @@ async function update(asked = false) {
 
 /** Install libraries and build when anything changed since the last build. */
 function prepare() {
-	if (!existsSync('node_modules') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
+	// npm writes this file last, so without it the last install was cut off half-way (window closed, no internet).
+	if (!existsSync('node_modules/.package-lock.json') || statSync('package-lock.json').mtimeMs > statSync('node_modules').mtimeMs) {
 		say('Instaluję potrzebne biblioteki (tylko za pierwszym razem, ok. 1 minuty)…');
 		safe.keepLibraries();
 		run('install', ['ci', '--no-audit', '--no-fund']);
@@ -253,7 +249,7 @@ setInterval(() => {
 	if (reloading || stopping || !existsSync(request) || child.exitCode !== null || child.signalCode !== null) return;
 	rmSync(request, { force: true });
 	try {
-		for (const [k, v] of Object.entries(parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
+		for (const [k, v] of Object.entries(util.parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
 	} catch {}
 	reloading = true;
 	child.kill();

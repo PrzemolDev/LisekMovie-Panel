@@ -53,7 +53,7 @@
 		if (ps?.lid) lid = ps.lid;
 		if (ps?.profile) prof = ps.profile;
 	});
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	/** @type {any} */
 	const job = $derived(/** @type {any} */ (J.value));
 	const jobRunning = $derived(job?.state === 'running');
@@ -111,7 +111,7 @@
 			['database','Kopie ustawień',mb?.files?.length]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Aktualizacje systemu")}</h2><Help text="Nowe wersje programów systemowych (Ubuntu/Debian). „Bezpieczeństwa” łatają znane luki i warto je instalować szybko. Serwer LisekMovie aktualizuje się osobno, w Przeglądzie." /></div>
@@ -159,8 +159,8 @@
 		<article class="card">
 			<div class="hd"><h2><Icon name="power" size={18} />{tr("Zasilanie")}</h2><Help text="Ponowne uruchomienie albo wyłączenie całej maszyny. Na ten czas serwer LisekMovie nie działa, a panel traci z nią kontakt." /></div>
 			{#if sched}
-				<Verdict compact v={{ level: 'info', title: `${sched.mode === 'poweroff' ? 'Wyłączenie' : 'Ponowne uruchomienie'} zaplanowane na ${sched.at.toLocaleString(dateLocale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`, text: 'Możesz to anulować.' }}>
-					{#if data.actionsEnabled}<Confirm action="?/cancel" icon="x" label="Anuluj" blocked={noRoot} text="Zaplanowane ponowne uruchomienie / wyłączenie maszyny nie nastąpi." />{/if}
+				<Verdict compact v={{ level: 'info', title: `${sched.mode === 'poweroff' ? 'Wyłączenie' : 'Ponowne uruchomienie'} zaplanowane na ${sched.at.toLocaleString(dateLocale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`, text: 'Możesz to jeszcze odwołać.' }}>
+					{#if data.actionsEnabled}<Confirm action="?/cancel" icon="x" label="Odwołaj" blocked={noRoot} text="Zaplanowane ponowne uruchomienie / wyłączenie maszyny nie nastąpi." />{/if}
 				</Verdict>
 			{/if}
 			{#if data.actionsEnabled}
@@ -282,7 +282,7 @@
 <style>
 	.loading { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
 	.card { margin-top: 14px; }
-	.hd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+	.hd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
 	.hd h2, .hd h3 { margin: 0; display: inline-flex; gap: 8px; align-items: center; }
 	.hd h2 { font-size: var(--t-lg); }
 	article p { margin: 8px 0; }

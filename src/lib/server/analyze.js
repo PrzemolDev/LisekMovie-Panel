@@ -315,6 +315,18 @@ export function daysSince(iso, now = Date.now()) {
 	return iso ? Math.floor((now - new Date(iso).getTime()) / 864e5) : null;
 }
 
+const ONE_CARD = new Set(['Token GitHuba nie działa', 'GitHub nie odpowiada', 'Panel nie widzi tego repozytorium', 'Uśpione repozytorium']);
+
+/**
+ * Why a repository could not be read: a bad token, GitHub being down and a wrong name need different advice.
+ * @param {string} error
+ */
+export function repoProblem(error) {
+	if (/Token GitHuba jest nieprawidłowy/.test(error)) return { title: 'Token GitHuba nie działa', text: error + '.', next: 'Zrób na GitHubie nowy token, wklej go do pliku .env jako GITHUB_TOKEN i uruchom panel ponownie.' };
+	if (/błędem 5\d\d|nie odpowi|Brak połączenia/i.test(error)) return { title: 'GitHub nie odpowiada', text: error, next: 'Zwykle to chwilowe. Panel sam spróbuje jeszcze raz za kilka minut.' };
+	return { title: 'Panel nie widzi tego repozytorium', text: error, next: 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.' };
+}
+
 /**
  * Everything that needs attention across all repos, worst first, in plain words.
  * @param {any[]} repos analysed repo states
@@ -329,7 +341,8 @@ export function attention(repos, settings, now = Date.now()) {
 			items.push({ level, kind, repo: r.full_name, label: r.label, title, text, next });
 		if (r.error) {
 			kind = 'access';
-			add('warn', 'Panel nie widzi tego repozytorium', r.error, 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.');
+			const p = repoProblem(r.error);
+			add('warn', p.title, p.text, p.next);
 			continue;
 		}
 		kind = 'ci';
@@ -355,7 +368,7 @@ export function attention(repos, settings, now = Date.now()) {
 	/** @type {Map<string, any>} */
 	const seen = new Map();
 	for (const it of items) {
-		const key = it.title === 'Panel nie widzi tego repozytorium' || it.title === 'Uśpione repozytorium' ? it.title + '|' + it.text.replace(/\d+/g, '#') : null;
+		const key = ONE_CARD.has(it.title) ? it.title + '|' + it.text.replace(/\d+/g, '#') : null;
 		const prev = key && seen.get(key);
 		if (prev) {
 			prev.labels.push(it.label);
@@ -478,7 +491,31 @@ export const FEATURE_TEXT = /** @type {Record<string, string>} */ ({
 	bug_reports: '„Zgłoś problem” w ustawieniach aplikacji',
 	refresh_tokens: 'Dłuższe logowanie bez wpisywania hasła',
 	http_compression: 'Kompresja odpowiedzi serwera',
-	hls: 'Odtwarzanie z dzieleniem na fragmenty (HLS)'
+	hls: 'Odtwarzanie z dzieleniem na fragmenty (HLS)',
+	password_login: 'Logowanie nazwą i hasłem',
+	media_tokens: 'Osobne, krótko ważne klucze do odtwarzania',
+	client_headers: 'Rozpoznawanie, która aplikacja się łączy',
+	devices: 'Lista zalogowanych urządzeń',
+	direct_play: 'Odtwarzanie oryginalnego pliku bez przeróbek',
+	remux: 'Przepakowanie filmu bez utraty jakości',
+	transcode: 'Przeróbka filmu dla słabszych urządzeń i sieci',
+	subtitles: 'Napisy',
+	trickplay: 'Podgląd klatek na pasku przewijania',
+	chapters: 'Rozdziały filmów',
+	syncplay: 'Wspólne oglądanie',
+	downloads: 'Pobieranie do oglądania bez internetu',
+	music: 'Muzyka',
+	audiobooks: 'Audiobooki',
+	ebooks: 'E-booki',
+	concerts: 'Koncerty',
+	livetv: 'Telewizja na żywo',
+	tv_channels: 'Własne kanały TV z filmów z biblioteki',
+	notifications_socket: 'Powiadomienia na żywo w aplikacjach',
+	video_playlists: 'Playlisty filmów',
+	continue_watching: 'Oglądaj dalej',
+	remote_commands: 'Sterowanie odtwarzaniem na innym urządzeniu',
+	file_status: 'Informacja, że pliku filmu brakuje na dysku',
+	item_removal: 'Bezpieczne usuwanie filmów z biblioteki'
 });
 
 /**

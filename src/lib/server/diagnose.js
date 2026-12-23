@@ -120,22 +120,30 @@ export function checks({ status, diag, units, server, cert, update = null }) {
 }
 
 
-/** Ask the machine and word the answers (about 10 s at most). */
-export async function runChecks() {
+/**
+ * Ask the machine and word the answers (about 10 s at most).
+ * A page load passes `fresh: false`: it takes the machine's status from its last regular check as it is. A new check
+ * tells every open page to reload, so a check on every load would make Diagnostyka reload itself forever.
+ * @param {{ fresh?: boolean }} [o]
+ */
+export async function runChecks({ fresh = true } = {}) {
 	const { host, lisek } = app();
 	const [diag, units, cert] = await Promise.all([
 		machineRead('diag', { ttlMs: 20000, timeoutMs: 45000 }),
 		machineRead('units', { ttlMs: 20000 }),
-		certInfo(process.env.LISEK_SERVER_URL?.trim())
+		certInfo(process.env.LISEK_SERVER_URL?.trim()),
+		fresh ? lisek?.check?.() : null
 	]);
-	await host.check().catch(() => {});
+	if (fresh || Date.now() - Date.parse(host.get().checkedAt ?? '1970-01-01') > 90e3) await host.check().catch(() => {});
 	const h = host.get();
+	// No answer from the machine now: its last known status must not pass as checked.
+	const gone = !h.ok || /^Brak połączenia/.test(diag.error ?? '');
 	const u = h.status?.update;
 	const update = h.ok && u?.state === 'done' && u.exit !== 0 ? diagnoseUpdate(await host.text('update-log').catch(() => '')) : null;
 	return {
 		at: new Date().toISOString(),
 		error: h.ok ? (diag.error ?? null) : (h.error ?? 'Brak połączenia z maszyną.'),
-		list: checks({ status: h.status, diag, units: units.error ? null : units, server: lisek?.get?.() ?? null, cert, update })
+		list: checks({ status: gone ? null : h.status, diag, units: gone || units.error ? null : units, server: lisek?.get?.() ?? null, cert, update })
 	};
 }
 

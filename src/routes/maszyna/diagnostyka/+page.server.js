@@ -17,7 +17,7 @@ export function load({ depends, url }) {
 	const more = url.searchParams.get('historia') === 'cala';
 	return {
 		configured: true,
-		result: runChecks(),
+		result: runChecks({ fresh: false }),
 		incidents: incidentList(db, more ? 1000 : 20),
 		fixes: Object.fromEntries(Object.entries(FIXES).map(([k, f]) => [k, { label: f.label, icon: f.icon, interrupts: !!f.interrupts }]))
 	};

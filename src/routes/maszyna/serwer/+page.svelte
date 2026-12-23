@@ -40,7 +40,7 @@
 	const backups = $derived(/** @type {any} */ (B.value) ?? { files: [] });
 	/** @type {any} */
 	const env = $derived(/** @type {any} */ (E.value) ?? { values: {} });
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	/** @type {any} */
 	const job = $derived(/** @type {any} */ (J.value));
 	const jobRunning = $derived(job?.state === 'running');
@@ -80,7 +80,7 @@
 			['clock','Ostatnia kopia',newest?.at ? ago(newest.at) : null]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc większość przycisków jest wyłączona. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc większość przycisków jest wyłączona. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="download" size={18} />{tr("Wersja")}</h2>{#if data.service}<Status s={data.service.running ? 'ok' : 'bad'} text={data.service.running ? 'serwer działa' : 'serwer nie działa'} />{:else if data.offline}<Status s="warn" text="maszyna nie odpowiada" />{/if}</div>
@@ -153,7 +153,8 @@
 				<div class="job">
 					<div class="hd"><h3>{tr(job?.name === 'db-restore' ? 'Przywracanie bazy' : 'Kopia bazy')}</h3>
 						{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
-					{#if job?.state === 'done' && job.exit !== 0}<p class="small err">{tr("Nie udało się. Zobacz log niżej. Jeśli to było przywracanie, baza została taka jak przed nim.")}</p>{/if}
+					{#if job?.state === 'done' && job.exit !== 0 && /MB free in|No space left/.test(job.text)}<p class="small err">{tr("Na dysku maszyny jest za mało miejsca na kopię: potrzeba co najmniej 500 MB. Zwolnij miejsce w zakładce")} <a href="/maszyna/dysk">{tr("Dysk")}</a>.</p>
+					{:else if job?.state === 'done' && job.exit !== 0}<p class="small err">{tr("Nie udało się. Zobacz log niżej. Jeśli to było przywracanie, baza została taka jak przed nim.")}</p>{/if}
 					<LiveLog which="job" onLine={onJobLine} />
 				</div>
 			{/if}

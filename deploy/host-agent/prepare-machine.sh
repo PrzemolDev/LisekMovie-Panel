@@ -34,9 +34,10 @@ else
 	echo "Doinstaluję: ${need[*]}"
 	apt() { sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -y -q -o DPkg::Lock::Timeout=300 "$@" </dev/null; }
 	apt update >/dev/null || echo 'Nie udało się odświeżyć listy programów (internet na maszynie?). Próbuję mimo to.'
+	missing=0
 	apt install --no-install-recommends --no-remove "${need[@]}" >"$DIR/packages.log" 2>&1 ||
-		for p in "${need[@]}"; do apt install --no-install-recommends --no-remove "$p" >>"$DIR/packages.log" 2>&1 || echo "  Nie udało się: $p"; done
-	echo 'Gotowe.'
+		for p in "${need[@]}"; do apt install --no-install-recommends --no-remove "$p" >>"$DIR/packages.log" 2>&1 || { echo "  Nie udało się: $p"; missing=1; }; done
+	if [ "$missing" = 0 ]; then echo 'Gotowe.'; else echo 'Nie wszystko się zainstalowało. Gdy maszyna będzie miała internet, uruchom ten program jeszcze raz.'; fi
 fi
 
 say 'Pozwalam panelowi czytać dziennik serwera…'

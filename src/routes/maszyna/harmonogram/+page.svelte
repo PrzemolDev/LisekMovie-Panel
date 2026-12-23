@@ -19,7 +19,7 @@
 	const S = later(() => data.sched);
 	/** @type {any} */
 	const sched = $derived(/** @type {any} */ (S.value));
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	const byName = $derived(Object.fromEntries((sched?.tasks ?? []).map((/** @type {any} */ t) => [t.name, t])));
 	const nextTime = $derived((sched?.tasks ?? [])
 		.filter((/** @type {any} */ t) => t.spec && t.next && Number.isFinite(Date.parse(t.next.replace(/ [A-Z]{2,5}$/, ''))))
@@ -66,10 +66,10 @@
 		<MachineFacts items={[
 			['shield','Strażnik serwera',wd ? (gaveUp ? 'nie działa' : wd.on ? 'włączony' : 'wyłączony') : null],
 			['calendar','Włączone zadania',sched?.tasks?.filter((/** @type {any} */ t)=>t.spec).length],
-			['clock','Następny termin',nextTime]
+			['clock','Następny termin',nextTime ? fmt(new Date(nextTime.replace(/ [A-Z]{2,5}$/, ''))) : null]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Strażnik serwera")}</h2><Help text="Gdy serwer LisekMovie się wyłączy z błędem, system uruchamia go ponownie po 15 sekundach. Jeśli padnie tyle razy w 10 minut, ile prób ustawisz, strażnik przestaje próbować (żeby nie kręcić się w kółko) i panel wysyła alarm." /></div>

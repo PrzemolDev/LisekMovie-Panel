@@ -23,7 +23,7 @@ export function load({ depends }) {
 	return {
 		configured: true,
 		actionsEnabled,
-		root: !!h.status?.rootHelper,
+		root: h.status ? !!h.status.rootHelper : null,
 		hostName: host.config.name || h.status?.hostname || host.config.target,
 		update: h.status?.update ?? null,
 		apt,

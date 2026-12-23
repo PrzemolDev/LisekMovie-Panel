@@ -18,7 +18,7 @@ export function load({ depends }) {
 	return {
 		configured: true,
 		actionsEnabled,
-		root: !!h.status?.rootHelper,
+		root: h.status ? !!h.status.rootHelper : null,
 		// Known only while the machine answers: the last known state would say "running" for a machine that is off.
 		service: h.ok ? (h.status?.service ?? null) : null,
 		offline: !h.ok,

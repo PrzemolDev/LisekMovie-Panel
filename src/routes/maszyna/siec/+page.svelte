@@ -10,6 +10,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { later } from '#lib/later.svelte.js';
+	import { plural } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -26,7 +27,7 @@
 	const root = $derived(/** @type {any} */ (R.value));
 	/** @type {any} */
 	const sec = $derived(/** @type {any} */ (S.value));
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 
 	// Interfaces that carry an address, without the loopback and the container bridges.
 	const ifaces = $derived(
@@ -94,7 +95,7 @@
 			['down','Pobieranie',t?.mbps != null ? t.mbps.toFixed(1)+' Mb/s' : null]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Bez pomocnika administratora część informacji (porty, zapora, logowania) jest niedostępna. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Bez pomocnika administratora część informacji (porty, zapora, logowania) jest niedostępna. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Do poprawy")}</h2><Help text="Lista rzeczy, które warto poprawić, od najważniejszej. Nic się samo nie zmienia." /></div>
@@ -158,7 +159,7 @@
 						</tbody>
 					</table>
 				</div>
-				{#if hidden > 0}<p class="small mute">{tr("Ukryto")} {tr(hidden)} {tr("portów dostępnych tylko z tej maszyny. Pokazuje je tryb zaawansowany.")}</p>{/if}
+				{#if hidden > 0}<p class="small mute">{tr(hidden === 1 ? 'Ukryto 1 port dostępny tylko z tej maszyny. Pokazuje go tryb zaawansowany.' : `Ukryto ${hidden} ${plural(hidden, 'port dostępny', 'porty dostępne', 'portów dostępnych')} tylko z tej maszyny. Pokazuje je tryb zaawansowany.`)}</p>{/if}
 				{#if wol.length}
 					<h3 class="sub3"><Icon name="power" size={16} />{tr("Wake-on-LAN")}</h3>
 					<p class="small mute">{tr("Włączanie maszyny przez sieć: inne urządzenie w domu wysyła „magiczny pakiet” na adres MAC karty. Działa tylko po kablu i gdy jest włączone w BIOS-ie.")}</p>
