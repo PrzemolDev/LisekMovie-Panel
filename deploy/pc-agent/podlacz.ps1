@@ -110,6 +110,8 @@ if ($u -and $u.Description -ne $ABOUT) { Stop-Here "Konto $USER już istnieje i 
 if ($u) { Set-LocalUser -SID $u.SID -Password $pass } else { $u = New-LocalUser -Name $USER -Password $pass -Description $ABOUT -PasswordNeverExpires -UserMayNotChangePassword }
 # Users, Performance Monitor Users, Event Log Readers: by number, because their names are translated.
 foreach ($sid in 'S-1-5-32-545', 'S-1-5-32-558', 'S-1-5-32-573') { try { Add-LocalGroupMember -SID $sid -Member $u } catch { } }
+# Newer Windows lets only administrators and this group in through SSH.
+try { Add-LocalGroupMember -Name 'OpenSSH Users' -Member $u } catch { }
 if (-not (Test-Path $HIDE)) { $null = New-Item -Path $HIDE -Force }
 $null = New-ItemProperty -Path $HIDE -Name $USER -Value 0 -PropertyType DWord -Force
 
@@ -133,6 +135,8 @@ $conf.AddRange([string[]]@(
 	$END
 ))
 Save-Conf $conf
+$only = @($conf | Where-Object { $_ -match '^\s*(AllowUsers|DenyUsers|DenyGroups)\s' -and $_ -ne "AllowUsers $USER" })
+if ($only) { Say "Uwaga: ustawienia SSH na tym komputerze ograniczają, kto może wejść ($($only[0].Trim())). Jeśli panel się nie połączy, dopisz tam konto $USER." }
 
 $near = 'LocalSubnet', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10'
 $port = 22

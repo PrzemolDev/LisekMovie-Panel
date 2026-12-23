@@ -45,7 +45,7 @@ const url = (/** @type {number} */ port) => `http://127.0.0.1:${port}`;
 const procs = [ON, OFF].map((port) =>
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['ignore', 'ignore', 'inherit'],
-		env: { ...process.env, PATH: bin + delimiter + process.env.PATH, DATA_DIR: join(dir, String(port)), LISEK_HOST_SSH: 'user@media-server', GITHUB_API_URL: 'http://127.0.0.1:1', GITHUB_TOKEN: 'test', GITHUB_OAUTH_CLIENT_ID: 'id', GITHUB_OAUTH_CLIENT_SECRET: 'secret', PANEL_NO_COLLECTOR: '1', HOST: '127.0.0.1', PORT: String(port), ORIGIN: url(port), PANEL_ACTIONS: port === ON ? '1' : '0', PANEL_TERMINAL: '1' }
+		env: { ...process.env, PATH: bin + delimiter + process.env.PATH, DATA_DIR: join(dir, String(port)), LISEK_HOST_SSH: 'user@media-server', GITHUB_API_URL: 'http://127.0.0.1:1', GITHUB_TOKEN: 'test', GITHUB_OAUTH_CLIENT_ID: 'id', GITHUB_OAUTH_CLIENT_SECRET: 'secret', PANEL_NO_COLLECTOR: '1', HOST: '127.0.0.1', PORT: String(port), ORIGIN: url(port), PANEL_ACTIONS: port === ON ? '1' : '0', ...(port === OFF ? { ADDRESS_HEADER: 'X-Forwarded-For' } : {}), PANEL_TERMINAL: '1' }
 	})
 );
 const form = (/** @type {number} */ port, /** @type {string} */ path, /** @type {Record<string, string>} */ body = {}, /** @type {string} */ who = '', /** @type {Record<string, string>} */ headers = {}) =>
@@ -78,6 +78,7 @@ try {
 		for (let i = 0; i < 100; i++) {
 			try { await fetch(url(port) + '/login'); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
 		}
+	assert.equal((await fetch(url(OFF) + '/login')).status, 200, 'behind a proxy the health check of the container still gets a page');
 	assert.ok(ACTIONS.length > 50, `found the form actions (${ACTIONS.length})`);
 
 	// 1. Nobody signed in, or a session that ran out: no action, no page, no API.

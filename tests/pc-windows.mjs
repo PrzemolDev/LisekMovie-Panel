@@ -124,6 +124,11 @@ if (connect) {
 			assert.equal(far.get().ok, true, far.get().error ?? '');
 			return readable(far.get().status);
 		});
+		if (!far.get().ok) {
+			// Why Windows did not let the panel in, for whoever reads this log.
+			const why = spawnSync('powershell.exe', ['-NoProfile', '-Command', "Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 15 | ForEach-Object { $_.Message }; Select-String -Path \"$env:ProgramData\\ssh\\sshd_config\" -Pattern '^\\s*[^#\\s]' | ForEach-Object { $_.Line }"], { encoding: 'utf8', env: { ...process.env, PSModulePath: undefined } });
+			console.log((why.stdout + why.stderr).slice(-4000));
+		}
 		await step('errors over the connection', async () => `${(await far.job('errors')).items.length} kinds`);
 		await step('the panel\'s key opens nothing else there', async () => {
 			for (const cmd of [['kill', 'pbm90ZXBhZA'], ['shot'], ['recycle'], ['clean', 'pdGVtcA'], ['whoami'], ['powershell', '-Command', 'whoami']]) {
