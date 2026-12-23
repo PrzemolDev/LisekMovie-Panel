@@ -158,11 +158,13 @@ export const actions = {
 		const f = await request.formData();
 		/** @type {Record<string, [number, number]>} */
 		const limits = { pollSeconds: [30, 3600], pollBusySeconds: [10, 600], dormantDays: [1, 3650], releaseHintCommits: [1, 1000], releaseHintDays: [1, 365], queueStuckMinutes: [1, 240] };
+		/** The names of the fields, as on the page (LABELS in +page.svelte). @type {Record<string, string>} */
+		const names = { pollSeconds: 'Co ile sekund sprawdzać GitHuba', pollBusySeconds: 'Co ile sekund, gdy testy trwają', dormantDays: 'Po ilu dniach repo jest „uśpione”', releaseHintCommits: 'Podpowiedź „pora na wydanie” po tylu zmianach', releaseHintDays: '…albo po tylu dniach od wydania', queueStuckMinutes: 'Po ilu minutach job „utknął w kolejce”' };
 		/** @type {Record<string, number>} */
 		const next = {};
 		for (const [k, [lo, hi]] of Object.entries(limits)) {
 			const n = Math.round(Number(f.get(k)));
-			if (!Number.isFinite(n) || n < lo || n > hi) return fail(400, { setError: `Wartość „${k}” musi być między ${lo} a ${hi}.` });
+			if (!Number.isFinite(n) || n < lo || n > hi) return fail(400, { setError: `Pole „${names[k]}” musi mieć wartość od ${lo} do ${hi}.` });
 			next[k] = n;
 		}
 		setSetting(db, 'settings', next);
@@ -197,7 +199,7 @@ export const actions = {
 		const { db } = app();
 		const f = await request.formData();
 		const user = /** @type {any} */ (db.prepare('SELECT * FROM users WHERE id = ?').get(locals.user?.id ?? -1));
-		if (!user || !(await verifyPassword(str(f, 'current'), user.pw_hash))) return fail(400, { pwError: 'Obecne hasło się nie zgadza.' });
+		if (!user || !(await verifyPassword(String(f.get('current') ?? ''), user.pw_hash))) return fail(400, { pwError: 'Obecne hasło się nie zgadza.' });
 		const pw = String(f.get('password') ?? '');
 		const problem = passwordProblem(pw, user.name);
 		if (problem) return fail(400, { pwError: problem });
@@ -212,7 +214,7 @@ export const actions = {
 		const { db } = app();
 		const f = await request.formData();
 		const user = /** @type {any} */ (db.prepare('SELECT * FROM users WHERE id = ?').get(locals.user?.id ?? -1));
-		if (!user || !(await verifyPassword(str(f, 'current'), user.pw_hash))) return fail(400, { rcError: 'Hasło się nie zgadza.' });
+		if (!user || !(await verifyPassword(String(f.get('current') ?? ''), user.pw_hash))) return fail(400, { rcError: 'Hasło się nie zgadza.' });
 		const codes = newRecoveryCodes();
 		db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(user.id);
 		const ins = db.prepare('INSERT INTO recovery_codes (user_id, hash) VALUES (?, ?)');
@@ -279,6 +281,7 @@ export const actions = {
 	},
 	notifyTest: async ({ locals }) => {
 		const errors = await app().notifier.test(locals.user?.name ?? '?');
+		if (errors.none) return fail(400, { notifyError: errors.none });
 		const bad = Object.entries(errors);
 		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
 	},

@@ -202,6 +202,13 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 		/** Send a test message to every configured channel. @param {string} who */
 		async test(who) {
 			const cfg = notifySettings(db);
+			// Nothing to send to: "sent" would be a lie. Errors of a channel that is gone don't count either.
+			for (const k of Object.keys(lastError)) if (!cfg[/** @type {'discord'} */ (k)]) delete lastError[k];
+			if (!cfg.discord && !cfg.webhook && !cfg.email) return { none: 'Nie ma dokąd wysłać wiadomości. Najpierw wpisz adres Discorda, webhooka albo e-mail i zapisz.' };
+			if (cfg.email && !mailer) {
+				if (!cfg.discord && !cfg.webhook) return { none: 'Panel nie ma skrzynki do wysyłania e-maili. Ustaw SMTP_URL w pliku .env i uruchom panel ponownie.' };
+				lastError.email = 'panel nie ma skrzynki do wysyłania (SMTP_URL w pliku .env)';
+			}
 			await send([{ kind: 'release', repo: '', label: 'Panel', title: '🔔 Test powiadomień z LisekMovie Panel', text: `Jeśli to widzisz, powiadomienia działają. Wysłał: ${who}.`, url: 'https://github.com/LisekMovieApp', level: 'info' }], cfg);
 			audit(db, who, 'test powiadomień', '', Object.keys(lastError).length ? 'błąd: ' + JSON.stringify(lastError) : 'ok');
 			return { ...lastError };
