@@ -188,6 +188,21 @@ jobs:
 	assert.deepEqual(actionsFor('bad'), ['rerun-failed', 'rerun']);
 });
 
+test('test message: says so when there is nowhere to send it', async () => {
+	const { createNotifier } = await import('../src/lib/server/notify.js');
+	const { openDb, setSetting } = await import('../src/lib/server/db.js');
+	const db = openDb(':memory:');
+	let sent = 0;
+	const n = createNotifier({ db, collector: {}, fetchImpl: /** @type {any} */ (async () => (sent++, { ok: true })), log: () => {} });
+	assert.match((await n.test('anna')).none, /Nie ma dokąd/);
+	setSetting(db, 'notify', { email: 'owner@example.com' });
+	assert.match((await n.test('anna')).none, /SMTP_URL/);
+	setSetting(db, 'notify', { discord: 'https://discord.com/api/webhooks/1/x' });
+	assert.deepEqual(await n.test('anna'), {});
+	assert.equal(sent, 1);
+	db.close();
+});
+
 test('notifications: detect new failures, fixes and releases once', async () => {
 	const { detect, isQuiet, isDiscordUrl } = await import('../src/lib/server/notify.js');
 	const run = (/** @type {number} */ id, /** @type {string} */ conclusion) => ({ id, name: 'CI', status: 'completed', conclusion, title: 'Change', sha: 'abc1234', url: 'u', created: '2026-12-18T10:00:00Z' });
@@ -327,4 +342,11 @@ test('notifications: no machine is not a failure, and a fix after it is still an
 	const x = A.settleNoMachine(run({ id: 3, conclusion: 'failure' }), ['mac']);
 	assert.deepEqual(detect(look(x, A.cancelCause(x, [x], null)), seen, s).map((e) => e.kind), ['ci_cancelled_github']);
 	assert.deepEqual(detect(look(run({ id: 4 })), seen, s).map((e) => e.kind), ['ci_fixed']);
+});
+
+test('repo problem: a bad token, GitHub down and a wrong name get different advice', () => {
+	assert.equal(A.repoProblem('Token GitHuba jest nieprawidłowy albo wygasł').title, 'Token GitHuba nie działa');
+	assert.equal(A.repoProblem('GitHub odpowiedział błędem 502').title, 'GitHub nie odpowiada');
+	assert.equal(A.repoProblem('Brak połączenia z GitHubem').title, 'GitHub nie odpowiada');
+	assert.equal(A.repoProblem('Nie znaleziono (repo nie istnieje)').title, 'Panel nie widzi tego repozytorium');
 });
