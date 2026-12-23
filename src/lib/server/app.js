@@ -14,6 +14,7 @@ import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
+import { createPcs } from './pc.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 import { track } from './incidents.js';
@@ -39,6 +40,8 @@ function init() {
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev), onCheck: (m) => track(db, m) });
+	const pcs = createPcs({ db, notify: (ev) => notifier.push(ev) });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') pcs.start();
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	// The server or its whole machine went up or down: ask the API again now, not at the next look in a few minutes, so the pages agree.
 	/** @type {boolean|null} */
@@ -94,6 +97,7 @@ function init() {
 		notifier,
 		lisek,
 		host,
+		pcs,
 		terminals,
 		hasMailer: !!mailer,
 		dataDir,

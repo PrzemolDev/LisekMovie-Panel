@@ -31,9 +31,10 @@
 			['/aktywnosc', 'Aktywność', 'activity', 'Aktywność'],
 			['/zdrowie', 'Zdrowie', 'health', 'Zdrowie']
 		]],
-		['Serwer', [
+		['Serwer i komputer', [
 			['/zgodnosc', 'Serwer', 'server', 'Serwer'],
-			['/maszyna', 'Maszyna', 'cpu', 'Maszyna']
+			['/maszyna', 'Maszyna', 'cpu', 'Maszyna'],
+			['/komputer', 'Komputer', 'desktop', 'Komputer']
 		]],
 		['', [
 			['/pomoc', 'Pomoc', 'help', 'Pomoc'],
@@ -97,6 +98,7 @@
 		es.addEventListener('hello', () => (live = true));
 		es.addEventListener('update', () => invalidateAll());
 		es.addEventListener('host', () => invalidate('app:host'));
+		es.addEventListener('pc', () => invalidate('app:pc'));
 		es.onerror = () => (live = false);
 		const t = setInterval(() => (now = Date.now()), 5000);
 		const k = (/** @type {KeyboardEvent} */ e) => {

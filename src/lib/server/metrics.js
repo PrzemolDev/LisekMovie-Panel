@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS host_metrics (
   n INTEGER NOT NULL,   -- minute samples in it
   cpu REAL, cpu_max REAL, mem REAL, temp REAL, temp_max REAL, rx REAL, tx REAL, gpu REAL, disk REAL,
   PRIMARY KEY (res, t)
+);
+-- the same for the owner's computers (Komputer), each under its own name
+CREATE TABLE IF NOT EXISTS pc_metrics (
+  pc TEXT NOT NULL, res INTEGER NOT NULL, t INTEGER NOT NULL, n INTEGER NOT NULL,
+  cpu REAL, cpu_max REAL, mem REAL, temp REAL, temp_max REAL, rx REAL, tx REAL, gpu REAL, disk REAL,
+  PRIMARY KEY (pc, res, t)
 );`;
 
 const KEEP = { 10: 15 * 864e5, 60: 400 * 864e5 };
@@ -25,17 +31,21 @@ const max = (a, f) => {
 	return v.length ? Math.max(...v) : null;
 };
 
+/** Which table, and the condition for one computer. @param {string|null} pc */
+const place = (pc) => (pc ? { table: 'pc_metrics', only: 'pc = ? AND ', id: [pc] } : { table: 'host_metrics', only: '', id: [] });
+
 /**
  * Store every finished 10-minute and hourly period that the minute samples cover and that is not stored yet.
- * @param {import('node:sqlite').DatabaseSync} db @param {any[]} minutes {t, cpu, mem, temp, rx, tx, gpu, disk} @param {number} now
+ * @param {import('node:sqlite').DatabaseSync} db @param {any[]} minutes {t, cpu, mem, temp, rx, tx, gpu, disk} @param {number} now @param {string|null} [pc] one of the owner's computers instead of the server machine
  */
-export function rollup(db, minutes, now = Date.now()) {
+export function rollup(db, minutes, now = Date.now(), pc = null) {
 	if (!minutes.length) return 0;
 	let added = 0;
-	const ins = db.prepare('INSERT OR IGNORE INTO host_metrics (res, t, n, cpu, cpu_max, mem, temp, temp_max, rx, tx, gpu, disk) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+	const { table, only, id } = place(pc);
+	const ins = db.prepare(`INSERT OR IGNORE INTO ${table} (${pc ? 'pc, ' : ''}res, t, n, cpu, cpu_max, mem, temp, temp_max, rx, tx, gpu, disk) VALUES (${pc ? '?, ' : ''}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 	for (const res of [10, 60]) {
 		const ms = res * 60000;
-		const last = /** @type {any} */ (db.prepare('SELECT MAX(t) AS t FROM host_metrics WHERE res = ?').get(res))?.t ?? 0;
+		const last = /** @type {any} */ (db.prepare(`SELECT MAX(t) AS t FROM ${table} WHERE ${only}res = ?`).get(...id, res))?.t ?? 0;
 		const done = Math.floor(now / ms) * ms; // periods that start before this are finished
 		/** @type {Map<number, any[]>} */
 		const by = new Map();
@@ -45,10 +55,10 @@ export function rollup(db, minutes, now = Date.now()) {
 			(by.get(k) ?? by.set(k, []).get(k))?.push(p);
 		}
 		for (const [t, a] of [...by].sort((x, y) => x[0] - y[0])) {
-			const r = ins.run(res, t, a.length, avg(a, 'cpu'), max(a, 'cpu'), avg(a, 'mem'), avg(a, 'temp'), max(a, 'temp'), avg(a, 'rx'), avg(a, 'tx'), avg(a, 'gpu'), avg(a, 'disk'));
+			const r = ins.run(...id, res, t, a.length, avg(a, 'cpu'), max(a, 'cpu'), avg(a, 'mem'), avg(a, 'temp'), max(a, 'temp'), avg(a, 'rx'), avg(a, 'tx'), avg(a, 'gpu'), avg(a, 'disk'));
 			added += Number(r.changes);
 		}
-		db.prepare('DELETE FROM host_metrics WHERE res = ? AND t < ?').run(res, now - KEEP[/** @type {10|60} */ (res)]);
+		db.prepare(`DELETE FROM ${table} WHERE ${only}res = ? AND t < ?`).run(...id, res, now - KEEP[/** @type {10|60} */ (res)]);
 	}
 	return added;
 }
@@ -77,18 +87,20 @@ export function buckets(rows, ms) {
 
 /**
  * Points for one chart range.
- * @param {import('node:sqlite').DatabaseSync} db @param {string} key @param {any[]} minutes @param {number} now
+ * @param {import('node:sqlite').DatabaseSync} db @param {string} key @param {any[]} minutes @param {number} now @param {string|null} [pc]
  */
-export function series(db, key, minutes, now = Date.now()) {
+export function series(db, key, minutes, now = Date.now(), pc = null) {
+	const { table, only, id } = place(pc);
 	const r = RANGES[/** @type {keyof typeof RANGES} */ (key)] ?? RANGES['24h'];
 	const from = now - r.ms;
 	const rows = r.res
-		? /** @type {any[]} */ (db.prepare('SELECT t, cpu, cpu_max AS cpuMax, mem, temp, temp_max AS tempMax, rx, tx, gpu, disk FROM host_metrics WHERE res = ? AND t >= ? ORDER BY t').all(r.res, from))
+		? /** @type {any[]} */ (db.prepare(`SELECT t, cpu, cpu_max AS cpuMax, mem, temp, temp_max AS tempMax, rx, tx, gpu, disk FROM ${table} WHERE ${only}res = ? AND t >= ? ORDER BY t`).all(...id, r.res, from))
 		: minutes.filter((p) => p.t >= from);
 	return { points: buckets(rows, r.point), gap: r.point * 2.5, from };
 }
 
-/** Oldest stored hour, to grey out ranges with no data yet. @param {import('node:sqlite').DatabaseSync} db */
-export function oldest(db) {
-	return /** @type {any} */ (db.prepare('SELECT MIN(t) AS t FROM host_metrics').get())?.t ?? null;
+/** Oldest stored hour, to grey out ranges with no data yet. @param {import('node:sqlite').DatabaseSync} db @param {string|null} [pc] */
+export function oldest(db, pc = null) {
+	const { table, id } = place(pc);
+	return /** @type {any} */ (db.prepare(`SELECT MIN(t) AS t FROM ${table} ${pc ? 'WHERE pc = ?' : ''}`).get(...id))?.t ?? null;
 }

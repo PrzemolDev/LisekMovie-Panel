@@ -26,6 +26,7 @@
 	"Auto",
 	"Bearer {0}",
 	"Bluetooth",
+	"Bypass",
 	"CI failed in {0}: workflow \"{1}\" on {2}, commit {3} (\"{4}\").",
 	"Chrome",
 	"Claude",
@@ -99,6 +100,7 @@
 	"Uruchom serwer ponownie%",
 	"Uruchom serwer%",
 	"Usuń nieużywane obrazy%",
+	"WHERE pc = ?",
 	"Windows",
 	"Windows ARM",
 	"WireGuard (VPN)",
@@ -146,6 +148,7 @@
 	"macOS ARM",
 	"macOS Intel",
 	"min (",
+	"no such computer",
 	"not configured",
 	"npm run host-setup",
 	"npm run host-setup -- --root",
@@ -153,6 +156,8 @@
 	"npm run host-setup -- --terminal-off",
 	"npm run panel",
 	"ok ({0} B)",
+	"pc = ? AND",
+	"pc metrics:",
 	"podlacz-serwer",
 	"private, no-store",
 	"ps aux --sort=-%cpu | head -15",
@@ -191,5 +196,6 @@
 	"· port {0}",
 	"· start",
 	"· tag:",
-	"· {0}°C"
+	"· {0}°C",
+	"🔥 {0}: {1}°C"
 ]

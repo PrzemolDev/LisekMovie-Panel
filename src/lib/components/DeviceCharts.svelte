@@ -3,8 +3,8 @@
 	import { bytes } from '#lib/format.js';
 	import Icon from './Icon.svelte';
 	import Spark from './Spark.svelte';
-	/** @type {{status:any, fresh?:any, history:any, gap:number, disksOnly?:boolean, range:string}} */
-	let {status,fresh=null,history,gap,disksOnly=false,range}=$props();
+	/** @type {{status:any, fresh?:any, history:any, gap:number, disksOnly?:boolean, range:string, fill?:boolean}} fill: the last row stretches */
+	let {status,fresh=null,history,gap,disksOnly=false,range,fill=false}=$props();
 	const tr=useTr();
 	const val=(/** @type {any} */ n, /** @type {string} */ unit)=> n==null ? '—' : n+unit;
 	const rate=(/** @type {number} */ n)=>n==null?'—':n===0?'0 B/s':bytes(n)+'/s';
@@ -39,7 +39,7 @@
 {#if cards.length || drives.length || volumes.length}
 <section class="section">
 	<header><h2>{tr(disksOnly?'Nośniki i woluminy':'Urządzenia i woluminy')}</h2><span>{tr(range)}</span></header>
-	<div class="devices">
+	<div class="devices" class:fill>
 	{#each cards as g,i}
 		{@const sample=fresh?.gpus?.find((/** @type {any} */ x)=>x.id===g.id)}
 		{@const gpu=sample ? {...g,...sample} : g}
@@ -78,6 +78,8 @@
 {/if}
 <style>
 	.devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:14px}
+	.fill{display:flex;flex-wrap:wrap}
+	.fill>article{flex:1 1 min(345px,100%)}
 	article{min-width:0;display:flex;flex-direction:column;gap:8px;font-size:var(--t-sm);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 	h3{font-size:var(--t-md);margin:0}
 	h3 :global(svg){color:var(--gold-ink)}

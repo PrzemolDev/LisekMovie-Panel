@@ -36,6 +36,15 @@ export function bytes(n) {
 	return Math.max(1, Math.round(n / 1024)) + '\u00a0KB';
 }
 
+/** How long a machine has been on. @param {number|null|undefined} sec */
+export function uptime(sec) {
+	if (sec == null) return '?';
+	const d = Math.floor(sec / 86400);
+	const h = Math.floor((sec % 86400) / 3600);
+	const m = Math.floor((sec % 3600) / 60);
+	return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
 /** "zostało około 6 min" @param {number} s seconds */
 export function timeLeft(s) {
 	const m = Math.ceil(s / 60);

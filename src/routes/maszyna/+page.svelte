@@ -18,7 +18,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Gauge from '#lib/components/Gauge.svelte';
-	import { ago, bytes } from '#lib/format.js';
+	import { ago, bytes, uptime } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -74,14 +74,6 @@
 	/** Which live log is open. @type {'server'|'update'|null} */
 	let logTab = $state(null);
 
-	/** @param {number|null|undefined} sec */
-	function uptime(sec) {
-		if (sec == null) return '?';
-		const d = Math.floor(sec / 86400);
-		const hh = Math.floor((sec % 86400) / 3600);
-		const mm = Math.floor((sec % 3600) / 60);
-		return d ? `${d} d ${hh} h` : hh ? `${hh} h ${mm} min` : `${mm} min`;
-	}
 	const rate = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : v < 512 ? '0 KB/s' : `${bytes(v)}/s`);
 	const VENDOR = /** @type {Record<string, string>} */ ({ '0x8086': 'Intel (zintegrowana)', '0x1002': 'AMD', '0x10de': 'NVIDIA' });
 	const gpuName = (/** @type {any} */ g) => g.name || VENDOR[g.vendor] || g.driver || 'karta graficzna';

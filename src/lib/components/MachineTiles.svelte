@@ -4,8 +4,9 @@
 	import Icon from './Icon.svelte';
 	import Help from './Help.svelte';
 
-	/** @type {{host:any, report:any, limits:any, adv:boolean, fresh:any, uptime:Function, rate:Function, mhz:Function}} */
-	let { host, report, limits, adv, fresh, uptime, rate, mhz } = $props();
+	/** pc: one of the owner's computers, which has no server services and lists its programs elsewhere.
+	 * @type {{host:any, report:any, limits:any, adv:boolean, fresh:any, uptime:Function, rate:Function, mhz:Function, pc?:boolean}} */
+	let { host, report, limits, adv, fresh, uptime, rate, mhz, pc = false } = $props();
 	const tr = useTr();
 	const s = $derived(host.status);
 	const sys = $derived(s.system);
@@ -19,7 +20,7 @@
 		'Not charging': 'nie ładuje się', Unknown: 'nieznany stan'
 	});
 	const battery = $derived(s.power?.batteries?.[0]);
-	const ifaces = $derived((s.ifaces ?? []).filter((/** @type {any} */ i) => adv || i.state === 'up' || i.ip));
+	const ifaces = $derived((s.ifaces ?? []).filter((/** @type {any} */ i) => (adv && !pc) || (pc ? i.state !== 'down' && i.ip && (adv || !i.virtual) : i.state === 'up' || i.ip)));
 	const clamp = (/** @type {number} */ n) => Math.min(100, Math.max(0, n));
 	const size = (/** @type {number} */ n) => n === 0 ? '0 B' : Number.isFinite(n) ? bytes(n) : '—';
 	const tone = (/** @type {number} */ n, /** @type {number} */ warn, bad = 101) =>
@@ -46,7 +47,7 @@
 {/snippet}
 
 <div class="hardware">
-<div class="tiles">
+<div class="tiles" class:pc>
 	<div class="card system">
 		<div class="identity">
 			<div class="logo"><Icon name="server" size={24}/></div>
@@ -56,8 +57,10 @@
 		<div class="facts">
 			<div>{tr('Czas pracy')}<strong>{uptime(s.uptime)}</strong></div>
 			<div>{tr('Procesy')}<strong>{sys?.procs ?? '—'}</strong></div>
-			<div>{tr('Zalogowani')}<strong>{sys?.users ?? '—'}</strong></div>
-			<div class:bad={sys?.failedUnits > 0}>{tr('Usługi z błędem')}<strong>{sys?.failedUnits ?? '—'}</strong></div>
+			{#if !pc}
+				<div>{tr('Zalogowani')}<strong>{sys?.users ?? '—'}</strong></div>
+				<div class:bad={sys?.failedUnits > 0}>{tr('Usługi z błędem')}<strong>{sys?.failedUnits ?? '—'}</strong></div>
+			{/if}
 		</div>
 		{#if sys?.rebootRequired || sys?.securityUpdates > 0}
 			<strong class="warn">{sys.rebootRequired ? tr('Wymaga ponownego uruchomienia') : tr('Aktualizacje bezpieczeństwa') + ' · ' + sys.securityUpdates}</strong>
@@ -65,14 +68,18 @@
 		<details><summary>{tr('Szczegóły systemu')}</summary>
 			{@render pair('Jądro', s.kernel)}
 			{#if sys?.bootTime}{@render pair('Uruchomiono', new Date(sys.bootTime * 1000).toLocaleString(dateLocale()))}{/if}
-			{@render pair('Aktualizacje systemu', sys?.updates ?? tr('nie wiadomo'))}
-			{@render pair('Aktualizacje bezpieczeństwa', sys?.securityUpdates)}
+			{#if !pc}
+				{@render pair('Aktualizacje systemu', sys?.updates ?? tr('nie wiadomo'))}
+				{@render pair('Aktualizacje bezpieczeństwa', sys?.securityUpdates)}
+			{/if}
 			{#if adv}
 				{@render pair('Model', s.machine?.product)}
 				{@render pair('BIOS', s.machine?.bios)}
 			{/if}
-			{@render pair('Agent', s.agent)}
-			{@render pair('Połączenie', host.target)}
+			{#if !pc}
+				{@render pair('Agent', s.agent)}
+				{@render pair('Połączenie', host.target)}
+			{/if}
 		</details>
 	</div>
 
@@ -80,7 +87,7 @@
 		{@render title('cpu', 'Procesor')}
 		{@render meter(fresh?.cpu ?? s.cpu, limits.cpu, s.cpuModel || 'CPU')}
 		{@render pair('Taktowanie', [s.cpuMhz, s.cpuMaxMhz].filter(Boolean).map(n => mhz(n)).join(' / ') || '—')}
-		{@render pair('Obciążenie (1 / 5 / 15 min)', s.load?.join(' / '))}
+		{#if s.load}{@render pair('Obciążenie (1 / 5 / 15 min)', s.load.join(' / '))}{/if}
 		{#if adv && s.governor}{@render pair('Tryb', s.governor)}{/if}
 		{#if cores.length}
 			<div class="cores">{#each cores as c, i}
@@ -102,7 +109,7 @@
 		{@render title('network', 'Sieć')}
 		{#each ifaces as i}
 			<div class="interface">
-				<div class="line"><strong>{i.name} {i.wifi ? 'Wi-Fi' : /^wg/.test(i.name) ? 'WireGuard' : ''}</strong>
+				<div class="line"><strong>{i.name} {i.wifi && !/wi-?fi/i.test(i.name) ? 'Wi-Fi' : /^wg/.test(i.name) || /WireGuard/.test(i.about ?? '') ? 'WireGuard' : ''}</strong>
 					<span class:online={i.state === 'up' || (i.state === 'unknown' && (i.rxBps > 0 || i.txBps > 0))}>● {tr(i.state === 'up' ? 'połączona' : i.state === 'unknown' ? (i.rxBps > 0 || i.txBps > 0 ? 'wykryto ruch' : 'stan nieznany') : 'rozłączona')}</span></div>
 				<div>{[i.ip, i.mbit ? i.mbit + ' Mb/s' : ''].filter(Boolean).join(' · ')}</div>
 				<div class="rates"><Icon name="up" label={tr('Wysyłanie')} size={15}/>{rate(i.txBps)} <Icon name="down" label={tr('Pobieranie')} size={15}/>{rate(i.rxBps)}</div>
@@ -116,7 +123,8 @@
 			<strong>{temp == null ? tr('Brak danych') : temp >= limits.tempBad ? tr('Temperatura krytyczna') : temp >= limits.temp ? tr('Wysoka temperatura') : tr('Poniżej progu')}</strong></div>
 			{#if temp != null}{@render bar(temp / 110 * 100)}{/if}
 		</div>
-		{@render pair('Wentylator', fan == null ? '—' : [fan, ...(s.fans ?? []).slice(1)].join(', ') + ' ' + tr('obr./min'))}
+		{#if pc && temp == null}<p class="why">{tr('Ten komputer nie podaje temperatury zwykłym programom. Pokaże ją np. aplikacja producenta.')}</p>{/if}
+		{#if !pc || fan != null}{@render pair('Wentylator', fan == null ? '—' : [fan, ...(s.fans ?? []).slice(1)].join(', ') + ' ' + tr('obr./min'))}{/if}
 		{@render pair('Próg ostrzegawczy', limits.temp + '°C')}
 		{#if s.temps?.length}
 			<details><summary>{tr('Czujniki')} ({s.temps.length})</summary>
@@ -135,7 +143,7 @@
 			{#if s.batteryHealth?.cycles != null}{@render pair('Cykle ładowania', s.batteryHealth.cycles)}{/if}
 		</div>
 	{/if}
-	{#if s.top}
+	{#if s.top && !pc}
 		<div class="card processes" class:wide={!battery}>
 			<h3><Icon name="activity"/>{tr('Najbardziej obciążające procesy')} <Help text="Procesor: średnio od uruchomienia programu. Pamięć: ile RAM zajmuje teraz." /></h3>
 			<div class="rank">
@@ -197,6 +205,11 @@
 	.rank .pair { padding:4px 0; color:var(--ink-2); }
 	.rank .pair + .pair { border-top:1px solid var(--line); }
 	small { color:var(--ink-3); }
+	.why { margin:0; }
+	/* A computer has five tiles: the last row stretches, so no empty place is left. */
+	.tiles.pc { display:flex; flex-wrap:wrap; }
+	.pc > .card { flex:1 1 max(280px, 30%); }
+	.pc > .system { flex-basis:100%; }
 	@container (max-width:970px) {
 		.tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
 		.processes { grid-column:1/-1; }

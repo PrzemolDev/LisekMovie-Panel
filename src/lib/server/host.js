@@ -150,11 +150,12 @@ export function sshRun(c, verb, timeoutMs = 25000, input = null) {
 
 /**
  * Summary for the page: numbers in percent and a plain-language verdict.
- * @param {any} s status from the agent @param {{ok: boolean, error: string|null}} conn
+ * @param {any} s status from the agent @param {{ok: boolean, error: string|null, off?: boolean}} conn
  */
 export function hostReport(s, conn) {
 	/** @type {{level: 'ok'|'warn'|'bad'|'info', title: string, text: string, href?: string, fixLabel?: string}[]} */
 	const items = [];
+	if (conn.off) return { level: /** @type {const} */ ('info'), items: [{ level: /** @type {const} */ ('info'), title: 'Maszyna serwera jest rozłączona w panelu', text: 'Panel nie pyta jej o stan i nie ostrzega o problemach. Połączysz ją znowu w zakładce Komputer.', href: '/komputer', fixLabel: 'Połącz' }], mem: null, disks: [], bootDisks: [], temp: null, gpu: null };
 	if (!conn.ok) {
 		items.push({ level: 'bad', title: 'Brak połączenia z maszyną', text: conn.error || 'Jeszcze sprawdzam…' });
 		return { level: /** @type {const} */ ('bad'), items, mem: null, disks: [], bootDisks: [], temp: null, gpu: null };
@@ -259,8 +260,10 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		return out;
 	}
 
+	const off = () => getSetting(db, 'host_off', false) === true;
+
 	async function check() {
-		if (!cfg.configured) return st;
+		if (!cfg.configured || off()) return st;
 		try {
 			const s = await run(cfg, 'status');
 			if (!s || typeof s !== 'object' || s.agent == null) throw new Error('Agent na maszynie odpowiedział czymś nieznanym.');
@@ -354,7 +357,13 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 		},
 		stop: () => clearInterval(timer),
 		check,
-		get: () => ({ configured: cfg.configured, target: cfg.target, name: cfg.name, keyExists: existsSync(cfg.key), ...st }),
+		get: () => ({ configured: cfg.configured, target: cfg.target, name: cfg.name, keyExists: existsSync(cfg.key), off: off(), ...st }),
+		/** "Rozłącz" in Komputer: the panel stops asking the machine by itself until it is connected again. @param {boolean} on */
+		connect(on) {
+			setSetting(db, 'host_off', !on);
+			if (!on) Object.assign(st, { ok: false, error: null, failures: 0 });
+			for (const f of subs) f(st);
+		},
 		history: () => history,
 		historyStart: () => historyStart,
 		/** @param {(s: any) => void} f */

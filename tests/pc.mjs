@@ -1,0 +1,103 @@
+// The Komputer pages end to end in a real browser, with a stand-in for a Windows laptop (tests/fake-pc.mjs).
+// Run after `npm run build`: npm run test:pc      Screenshots go to test-results/pc/.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import * as OTPAuth from 'otpauth';
+
+const dir = mkdtempSync(join(tmpdir(), 'lmp-pc-'));
+const MOCK = 5881, PANEL = 5895;
+const base = `http://localhost:${PANEL}`;
+const outDir = 'test-results/pc';
+mkdirSync(outDir, { recursive: true });
+const pcLog = join(dir, 'pc.log');
+const procs = [
+	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
+	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
+		stdio: ['ignore', 'ignore', 'inherit'],
+		env: { ...process.env, DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'PCTEST1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs'), FAKE_PC_LOG: pcLog }
+	})
+];
+const asked = () => readFileSync(pcLog, 'utf8').split('\n');
+let failed = false;
+try {
+	for (let i = 0; i < 100; i++) {
+		try { await fetch(base + '/login'); break; } catch { await new Promise((r) => setTimeout(r, 200)); }
+	}
+	const browser = await chromium.launch();
+	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', locale: 'pl-PL', reducedMotion: 'reduce' });
+	const page = await ctx.newPage();
+	page.setDefaultTimeout(15000);
+	/** @type {string[]} */
+	const errors = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await page.goto(base + '/setup');
+	await page.fill('#code', 'PCTEST1234');
+	await page.fill('#name', 'tester');
+	await page.check('input[name=how][value=password]');
+	await page.fill('#password', 'pc-test-password-1');
+	await page.fill('#password2', 'pc-test-password-1');
+	await page.click('form[action="?/start"] button');
+	await page.waitForSelector('#totp');
+	const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32((await page.textContent('code'))?.replace(/\s/g, '') ?? '') });
+	await page.fill('#totp', totp.generate());
+	await page.click('form[action="?/confirm"] button');
+	await page.waitForURL(/\/setup\/kody/);
+
+	const shot = (/** @type {string} */ name) => page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
+	const done = (/** @type {RegExp} */ text) => page.waitForSelector(`.toast >> text=${text}`);
+
+	// 1. The list: this computer is there without installing anything, with its warning first.
+	await page.goto(base + '/komputer');
+	const card = page.locator('article', { hasText: 'Ten komputer' });
+	await card.getByText('online').waitFor();
+	assert.match(await card.innerText(), /LAPTOP[\s\S]*192\.168\.1\.34/);
+	await page.getByText('Dysk C: ma mało wolnego miejsca').first().waitFor();
+	await shot('lista');
+
+	// 2. Its page: live numbers, programs, closing one of them, and not one that Windows needs.
+	await card.getByRole('link', { name: 'Otwórz' }).click();
+	await page.getByText('na żywo').first().waitFor();
+	await page.getByText('Google Chrome', { exact: true }).waitFor();
+	assert.equal(await page.locator('li', { hasText: 'Eksplorator Windows' }).getByRole('button').count(), 0, 'system programs have no button');
+	await shot('informacje');
+	await page.locator('li', { hasText: 'Discord' }).getByRole('button', { name: 'Zakończ' }).click();
+	await page.locator('dialog[open]').getByText('Niezapisana praca').waitFor();
+	await page.locator('dialog[open] .row button:last-child').click();
+	await done(/Zamknięto program Discord/);
+	assert.ok(asked().includes('kill Discord'));
+
+	// 3. Disconnected: nothing is asked any more, and the page says so.
+	await page.goto(base + '/komputer');
+	await card.getByRole('button', { name: 'Rozłącz' }).click();
+	await page.locator('dialog[open] .row button:last-child').click();
+	await card.getByText('rozłączony', { exact: true }).waitFor();
+	const before = asked().filter((l) => l === 'status').length;
+	await page.getByRole('button', { name: 'Sprawdź teraz' }).click();
+	await page.waitForTimeout(800);
+	assert.equal(asked().filter((l) => l === 'status').length, before, 'a disconnected computer is left alone');
+	await card.getByRole('button', { name: 'Połącz' }).click();
+	await page.locator('dialog[open] .row button:last-child').click();
+	await card.getByText('online').waitFor();
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await shot('lista-telefon');
+	await page.goto(base + '/komputer/local');
+	await page.getByText('na żywo').first().waitFor();
+	await shot('informacje-telefon');
+
+	assert.deepEqual(errors, []);
+	await browser.close();
+	console.log('pc: OK');
+} catch (e) {
+	failed = true;
+	console.error(e);
+} finally {
+	for (const p of procs) p.kill();
+	await new Promise((r) => setTimeout(r, 300));
+	rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}
+process.exit(failed ? 1 : 0);

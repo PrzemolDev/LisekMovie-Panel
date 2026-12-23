@@ -1,0 +1,267 @@
+# LisekMovie Panel: agent for a Windows computer (Windows PowerShell 5.1 and newer).
+# The panel runs it on its own computer directly. On another computer sshd runs it as the only command
+# the panel's key may start, and passes the request in SSH_ORIGINAL_COMMAND:
+#   status            everything about the computer, one line of JSON
+#   live              the changing numbers, one line of JSON every 3 seconds
+#   kill NAME         close every process of a program (not the ones Windows needs)
+# It reads and answers; it never asks for administrator rights. Keep this file in plain ASCII:
+# Windows PowerShell reads a file without a BOM in the old code page of the computer.
+param([string]$Verb = 'status', [string]$Arg1 = '', [string]$Arg2 = '')
+
+$AGENT = 1
+$ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+
+if ($env:SSH_ORIGINAL_COMMAND) {
+	$w = @($env:SSH_ORIGINAL_COMMAND.Trim() -split '\s+')
+	$Verb = $w[0]; $Arg1 = [string]$w[1]; $Arg2 = [string]$w[2]
+}
+
+function Out-Line($o) {
+	try { [Console]::Out.WriteLine((ConvertTo-Json -InputObject $o -Compress -Depth 6)); [Console]::Out.Flush() } catch { exit 0 }
+}
+function Fail($m) { Out-Line @{ ok = $false; message = $m }; exit 1 }
+# Without the names of the performance counters: those are translated in every language of Windows, the classes are not.
+function Ask($query, $ns = 'root/cimv2') { @(Get-CimInstance -Namespace $ns -Query $query -OperationTimeoutSec 12) }
+# p + base64url, so that names may have spaces and any letters
+function Decode($a) {
+	if ($a -notmatch '^p[A-Za-z0-9_-]{1,1400}$') { return $null }
+	$b = $a.Substring(1).Replace('-', '+').Replace('_', '/')
+	$b += '=' * ((4 - $b.Length % 4) % 4)
+	try { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) } catch { $null }
+}
+function Unix($d) { [long](($d.ToUniversalTime() - (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc))).TotalSeconds) }
+function Pct($a, $b) { if ($b -gt 0) { [Math]::Round([Math]::Max(0, [Math]::Min(100, 100 * $a / $b)), 1) } else { $null } }
+
+# ---- two readings a moment apart give loads and speeds ----
+function Read-Counters {
+	$s = @{ at = [Diagnostics.Stopwatch]::GetTimestamp(); cpu = @{}; proc = @{}; disk = @{}; gpu = @{}; net = @{} }
+	foreach ($c in Ask 'SELECT Name, PercentProcessorTime, Timestamp_Sys100NS FROM Win32_PerfRawData_PerfOS_Processor') { $s.cpu[$c.Name] = @([double]$c.PercentProcessorTime, [double]$c.Timestamp_Sys100NS) }
+	foreach ($p in Ask 'SELECT Name, IDProcess, PercentProcessorTime, WorkingSetPrivate, Timestamp_Sys100NS FROM Win32_PerfRawData_PerfProc_Process') {
+		if ($p.IDProcess -eq 0) { continue }
+		$s.proc["$($p.IDProcess)"] = @(($p.Name -replace '#\d+$', ''), [double]$p.PercentProcessorTime, [double]$p.WorkingSetPrivate)
+		$s.procAt = [double]$p.Timestamp_Sys100NS
+	}
+	foreach ($d in Ask 'SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfRawData_PerfDisk_PhysicalDisk') { if ($d.Name -ne '_Total') { $s.disk[($d.Name -split ' ')[0]] = @([double]$d.DiskReadBytesPersec, [double]$d.DiskWriteBytesPersec, $d.Name) } }
+	foreach ($g in Ask 'SELECT Name, RunningTime, Timestamp_Sys100NS FROM Win32_PerfRawData_GPUPerformanceCounters_GPUEngine') {
+		if ($g.Name -match '_luid_0x([0-9A-Fa-f]+)_0x([0-9A-Fa-f]+)_phys_\d+_eng_(\d+)_engtype_(.*)$') {
+			$k = "$([Convert]::ToInt64($Matches[1] + $Matches[2], 16))|$($Matches[3])|$($Matches[4])"
+			$s.gpu[$k] = [double]$s.gpu[$k] + [double]$g.RunningTime
+			$s.gpuAt = [double]$g.Timestamp_Sys100NS
+		}
+	}
+	foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+		if ("$($n.NetworkInterfaceType)" -match 'Loopback|Tunnel') { continue }
+		$i = $n.GetIPStatistics()
+		$s.net[$n.Id] = @([double]$i.BytesReceived, [double]$i.BytesSent)
+	}
+	$s
+}
+function Seconds($a, $b) { ($b.at - $a.at) / [Diagnostics.Stopwatch]::Frequency }
+function Rate($now, $before, $sec) { if ($null -eq $now -or $null -eq $before -or $sec -le 0) { 0 } else { [long][Math]::Max(0, ($now - $before) / $sec) } }
+
+function Cpu-Of($a, $b, $name) {
+	$x = $a.cpu[$name]; $y = $b.cpu[$name]
+	if (-not $x -or -not $y -or $y[1] -le $x[1]) { return $null }
+	[Math]::Round([Math]::Max(0, [Math]::Min(100, 100 * (1 - ($y[0] - $x[0]) / ($y[1] - $x[1])))), 1)
+}
+# Programs, not processes: a browser has dozens of processes and people know it as one program.
+function Programs($a, $b, $logical) {
+	$all = @{}
+	$dt = $b.procAt - $a.procAt
+	foreach ($id in $b.proc.Keys) {
+		$p = $b.proc[$id]
+		$old = $a.proc[$id]
+		$cpu = 0
+		if ($old -and $dt -gt 0) { $cpu = [Math]::Max(0, 100 * ($p[1] - $old[1]) / $dt / $logical) }
+		if (-not $all[$p[0]]) { $all[$p[0]] = @{ name = $p[0]; n = 0; cpu = 0; rss = 0; pid = [int]$id } }
+		$e = $all[$p[0]]
+		$e.n++; $e.cpu += $cpu; $e.rss += $p[2]
+	}
+	$out = @{ cpu = @(); mem = @() }
+	$out.cpu = @($all.Values | Where-Object { $_.name -notin 'Memory Compression', 'Registry' } | Sort-Object { -$_.cpu } | Select-Object -First 8 | ForEach-Object { Program $_ })
+	$out.mem = @($all.Values | Sort-Object { -$_.rss } | Select-Object -First 8 | ForEach-Object { Program $_ })
+	$out
+}
+$script:labels = @{}
+function Program($e) {
+	if (-not $script:labels.ContainsKey($e.name)) {
+		$d = $null
+		try { $d = (Get-Process -Id $e.pid).Description } catch {}
+		$script:labels[$e.name] = if ($d) { "$d".Trim() } else { $e.name }
+	}
+	@{ name = $e.name; label = $script:labels[$e.name]; n = $e.n; cpu = [Math]::Round([Math]::Min(100, $e.cpu), 1); rss = [long]$e.rss; safe = -not (Is-System $e.name) }
+}
+# Closing one of these signs the person out or stops Windows; node is this panel.
+$SYSTEM = 'System', 'Idle', 'Registry', 'Memory Compression', 'Secure System', 'smss', 'csrss', 'wininit', 'winlogon', 'services', 'lsass', 'lsaiso', 'svchost', 'fontdrvhost', 'dwm', 'explorer', 'sihost', 'dllhost', 'conhost', 'WmiPrvSE', 'WUDFHost', 'MsMpEng', 'NisSrv', 'spoolsv', 'audiodg', 'taskhostw', 'RuntimeBroker', 'ctfmon', 'sshd', 'wireguard', 'vmmem', 'vmmemWSL', 'node', 'powershell'
+function Is-System($name) { $SYSTEM -contains $name }
+
+function Gpus($a, $b, $full) {
+	# Which adapter a luid belongs to: DirectX keeps that list, also without administrator rights.
+	if (-not $script:adapters) {
+		$script:adapters = @()
+		foreach ($k in Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\DirectX') {
+			$v = Get-ItemProperty $k.PSPath
+			if ($v.Description -and $null -ne $v.AdapterLuid -and $v.Description -notmatch 'Basic Render|Remote Display') { $script:adapters += @{ luid = "$([long]$v.AdapterLuid)"; name = "$($v.Description)"; mem = [long]$v.DedicatedVideoMemory } }
+		}
+	}
+	$dt = $b.gpuAt - $a.gpuAt
+	$use = @{}
+	foreach ($k in $b.gpu.Keys) {
+		if ($dt -le 0 -or -not $a.gpu.ContainsKey($k)) { continue }
+		$l = ($k -split '\|')[0]
+		$v = 100 * ($b.gpu[$k] - $a.gpu[$k]) / $dt
+		if ($v -gt [double]$use[$l]) { $use[$l] = $v }
+	}
+	$list = @()
+	$seen = @{}
+	foreach ($c in Ask "SELECT Name, DriverVersion, PNPDeviceID FROM Win32_VideoController") {
+		if ($c.PNPDeviceID -notlike 'PCI\*') { continue }
+		$ad = $script:adapters | Where-Object { $_.name -eq $c.Name -and $use.ContainsKey($_.luid) } | Select-Object -First 1
+		$g = @{ id = "$($c.PNPDeviceID)" -replace '[^A-Za-z0-9]', ''; name = "$($c.Name)"; driver = "$($c.DriverVersion)"; busy = $null; temp = $null; mhz = $null; watts = $null; vramUsed = $null; vramTotal = $null }
+		if ($g.id.Length -gt 60) { $g.id = $g.id.Substring(0, 60) }
+		if ($ad) {
+			$g.busy = [Math]::Round([Math]::Min(100, [double]$use[$ad.luid]))
+			if ($ad.mem -gt 0) { $g.vramTotal = $ad.mem }
+		}
+		if ($full -and $c.Name -match 'NVIDIA') { $script:nv = $true; $list += $g; $seen[$c.Name] = $g } else { $list += $g }
+	}
+	# nvidia-smi knows more, but it wakes the card up, so it is not asked on battery.
+	if ($seen.Count -and $script:ac -ne $false) {
+		$smi = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
+		if (Test-Path $smi) {
+			foreach ($ln in & $smi '--query-gpu=name,utilization.gpu,temperature.gpu,clocks.gr,power.draw,memory.used,memory.total' '--format=csv,noheader,nounits') {
+				$f = @("$ln" -split ',\s*')
+				$g = $seen[$f[0]]
+				if (-not $g) { $g = $seen["NVIDIA $($f[0])"] }
+				if (-not $g -or $f.Count -lt 7) { continue }
+				$num = { param($x) $n = 0.0; if ([double]::TryParse($x, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $n } else { $null } }
+				$g.busy = & $num $f[1]; $g.temp = & $num $f[2]; $g.mhz = & $num $f[3]; $g.watts = & $num $f[4]
+				$u = & $num $f[5]; $t = & $num $f[6]
+				if ($null -ne $u) { $g.vramUsed = [long]($u * 1MB) }
+				if ($t) { $g.vramTotal = [long]($t * 1MB) }
+			}
+		}
+	}
+	$list
+}
+function Memory {
+	$o = (Ask 'SELECT TotalVisibleMemorySize, FreePhysicalMemory, SizeStoredInPagingFiles, FreeSpaceInPagingFiles FROM Win32_OperatingSystem')[0]
+	@{ total = [long]$o.TotalVisibleMemorySize * 1024; available = [long]$o.FreePhysicalMemory * 1024; swapTotal = [long]$o.SizeStoredInPagingFiles * 1024; swapFree = [long]$o.FreeSpaceInPagingFiles * 1024 }
+}
+# Many computers do not give the processor's temperature to programs without administrator rights.
+# What is left is the case sensor of the mainboard; a value that cannot be true is dropped.
+function Temps {
+	@(Ask 'SELECT Name, Temperature FROM Win32_PerfRawData_Counters_ThermalZoneInformation' | ForEach-Object {
+		$c = [double]$_.Temperature - 273.15
+		if ($c -gt 15 -and $c -lt 120) { @{ chip = 'acpi'; label = ("$($_.Name)" -replace '^.*\\', '' -replace '^_TZ\.', ''); c = [Math]::Round($c, 1) } }
+	})
+}
+function Power {
+	$b = @(Ask 'SELECT EstimatedChargeRemaining, BatteryStatus FROM Win32_Battery')
+	if (-not $b.Count) { $script:ac = $null; return @{ ac = $null; batteries = @() } }
+	# 1 = running on battery, 4 and 5 = low and critical, also without a charger
+	$script:ac = $b[0].BatteryStatus -notin 1, 4, 5
+	$state = if (-not $script:ac) { 'Discharging' } elseif ($b[0].BatteryStatus -eq 3 -or $b[0].EstimatedChargeRemaining -ge 100) { 'Full' } elseif ($b[0].BatteryStatus -in 6, 7, 8, 9) { 'Charging' } else { 'Not charging' }
+	@{ ac = $script:ac; batteries = @(@{ percent = [int][Math]::Min(100, $b[0].EstimatedChargeRemaining); status = $state }) }
+}
+function Main-Net($a, $b) {
+	$rx = 0; $tx = 0; $sumRx = 0; $sumTx = 0
+	$sec = Seconds $a $b
+	$list = @()
+	foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+		$type = "$($n.NetworkInterfaceType)"
+		if ($type -match 'Loopback|Tunnel' -or $n.Description -match 'Microsoft Wi-Fi Direct|Bluetooth|WAN Miniport|Filter|QoS|Npcap') { continue }
+		$up = "$($n.OperationalStatus)" -eq 'Up'
+		$ip = @($n.GetIPProperties().UnicastAddresses | Where-Object { "$($_.Address.AddressFamily)" -eq 'InterNetwork' -and "$($_.Address)" -notlike '169.254.*' } | ForEach-Object { "$($_.Address)" })[0]
+		$gate = @($n.GetIPProperties().GatewayAddresses | Where-Object { "$($_.Address)" -ne '0.0.0.0' }).Count -gt 0
+		$virtual = $n.Description -match 'Virtual|Hyper-V|VMware|VirtualBox|WireGuard|TAP|Wintun|VPN' -or $n.Name -match 'WSL|Hyper-V'
+		$y = $b.net[$n.Id]; $x = $a.net[$n.Id]
+		$r = 0; $t = 0
+		if ($x -and $y) { $r = Rate $y[0] $x[0] $sec; $t = Rate $y[1] $x[1] $sec }
+		if ($up -and -not $virtual) { $rx += $r; $tx += $t; if ($y) { $sumRx += $y[0]; $sumTx += $y[1] } }
+		$list += @{ name = "$($n.Name)"; about = "$($n.Description)"; state = if ($up) { 'up' } else { 'down' }; ip = "$ip"; mbit = if ($up -and $n.Speed -gt 0) { [long]($n.Speed / 1000000) } else { $null }; wifi = $type -match 'Wireless'; virtual = [bool]$virtual; main = [bool]$gate; mac = "$($n.GetPhysicalAddress())"; rxBps = $r; txBps = $t }
+	}
+	@{ list = $list; rx = $rx; tx = $tx; sumRx = $sumRx; sumTx = $sumTx }
+}
+function Cores($a, $b) { @($b.cpu.Keys | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ } | ForEach-Object { [Math]::Round([double](Cpu-Of $a $b $_)) }) }
+
+function Status {
+	$a = Read-Counters
+	$os = (Ask 'SELECT Caption, Version, BuildNumber, LastBootUpTime, NumberOfProcesses FROM Win32_OperatingSystem')[0]
+	$cs = (Ask 'SELECT Manufacturer, Model, NumberOfLogicalProcessors FROM Win32_ComputerSystem')[0]
+	$prod = (Ask 'SELECT Version FROM Win32_ComputerSystemProduct')[0]
+	$cpu = (Ask 'SELECT Name, CurrentClockSpeed, MaxClockSpeed FROM Win32_Processor')[0]
+	$logical = [Math]::Max(1, [int]$cs.NumberOfLogicalProcessors)
+	$power = Power
+	$mem = Memory
+	$health = $null
+	$full = (Ask 'SELECT FullChargedCapacity FROM BatteryFullChargedCapacity' 'root/wmi')[0].FullChargedCapacity
+	$design = (Ask 'SELECT DesignedCapacity FROM BatteryStaticData' 'root/wmi')[0].DesignedCapacity
+	if ($full -and $design) { $health = [int][Math]::Min(100, [Math]::Round(100 * $full / $design)) }
+	$volumes = @(Ask 'SELECT DeviceID, VolumeName, FileSystem, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType = 3' | Where-Object { $_.Size } | ForEach-Object {
+		@{ mount = $_.DeviceID; source = "$($_.VolumeName)"; path = "$($_.DeviceID)\"; size = [long]$_.Size; used = [long]$_.Size - [long]$_.FreeSpace; avail = [long]$_.FreeSpace }
+	})
+	$phys = @(Ask 'SELECT DeviceId, FriendlyName, MediaType, HealthStatus, Size, SerialNumber FROM MSFT_PhysicalDisk' 'root/microsoft/windows/storage')
+	$key = ''
+	$guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid
+	if ($guid) { $key = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("lisek-pc $guid"))) -replace '-', '').ToLower().Substring(0, 20) }
+	$reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+	Start-Sleep -Milliseconds 400
+	$b = Read-Counters
+	$sec = Seconds $a $b
+	$net = Main-Net $a $b
+	$load = Cpu-Of $a $b '_Total'
+	Out-Line ([ordered]@{
+		agent = $AGENT; pc = $true; time = Unix (Get-Date); hostname = $env:COMPUTERNAME; machineKey = $key
+		os = "$($os.Caption)".Trim(); kernel = "$($os.Version)"; uptime = [long]((Get-Date) - $os.LastBootUpTime).TotalSeconds
+		machine = @{ vendor = "$($cs.Manufacturer)"; product = "$($cs.Model)"; version = "$($prod.Version)" }
+		cpuModel = "$($cpu.Name)".Trim(); cores = $logical; cpuMhz = [int]$cpu.CurrentClockSpeed; cpuMaxMhz = [int]$cpu.MaxClockSpeed
+		cpu = $load; coreUse = @(Cores $a $b); mem = $mem; disks = $volumes
+		drives = @($phys | ForEach-Object {
+			$d = "$($_.DeviceId)"
+			@{ name = "#$d"; id = "pc$d"; model = "$($_.FriendlyName)"; ssd = $_.MediaType -eq 4; size = [long]$_.Size; readBps = Rate $b.disk[$d][0] $a.disk[$d][0] $sec; writeBps = Rate $b.disk[$d][1] $a.disk[$d][1] $sec; temp = $null; smart = if ($_.HealthStatus -eq 0) { $true } elseif ($_.HealthStatus -in 1, 2) { $false } else { $null } }
+		})
+		temps = @(Temps); fans = @(); power = $power; batteryHealth = @{ percent = $health; cycles = $null }
+		gpus = @(Gpus $a $b $true); ifaces = @($net.list); net = @{ rx = $net.sumRx; tx = $net.sumTx }; speed = @{ rx = $net.rx; tx = $net.tx }
+		top = Programs $a $b $logical
+		system = @{ procs = [int]$os.NumberOfProcesses; rebootRequired = [bool]$reboot; bootTime = Unix $os.LastBootUpTime }
+	})
+}
+function Live {
+	$logical = [Math]::Max(1, [int](Ask 'SELECT NumberOfLogicalProcessors FROM Win32_ComputerSystem')[0].NumberOfLogicalProcessors)
+	$null = Power
+	$a = Read-Counters
+	Start-Sleep -Milliseconds 700
+	while ($true) {
+		$b = Read-Counters
+		$sec = Seconds $a $b
+		$net = Main-Net $a $b
+		$t = @(Temps | ForEach-Object { $_.c })
+		$g = @(Gpus $a $b $true)
+		$r = 0; $w = 0
+		$drives = @(foreach ($d in $b.disk.Keys) { $x = Rate $b.disk[$d][0] $a.disk[$d][0] $sec; $y = Rate $b.disk[$d][1] $a.disk[$d][1] $sec; $r += $x; $w += $y; @{ name = "#$d"; readBps = $x; writeBps = $y } })
+		Out-Line ([ordered]@{ t = (Unix (Get-Date)) * 1000; cpu = Cpu-Of $a $b '_Total'; cores = @(Cores $a $b); mem = Memory; rx = $net.rx; tx = $net.tx; read = $r; write = $w; gpu = $g[0].busy; gpus = $g; drives = $drives; temp = if ($t.Count) { ($t | Measure-Object -Maximum).Maximum } else { $null }; fan = $null; top = Programs $a $b $logical })
+		$a = $b
+		Start-Sleep -Milliseconds 3000
+	}
+}
+function Kill-Program($name) {
+	if (-not $name) { Fail 'bad name' }
+	if (Is-System $name) { Fail 'protected program' }
+	$p = @(Get-Process -Name ($name -replace '([\[\]\*\?])', '`$1'))
+	if (-not $p.Count) { Fail 'no such program' }
+	$p | Stop-Process -Force
+	Start-Sleep -Milliseconds 600
+	$left = @(Get-Process -Name ($name -replace '([\[\]\*\?])', '`$1')).Count
+	if ($left -ge $p.Count) { Fail 'no rights' }
+	Out-Line @{ ok = $true; closed = $p.Count - $left; left = $left }
+}
+
+switch ($Verb) {
+	'status' { Status }
+	'live' { Live }
+	'kill' { Kill-Program (Decode $Arg1) }
+	default { Fail 'unknown command' }
+}
