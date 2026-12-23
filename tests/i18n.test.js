@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { pickLang, translate } from '../src/lib/i18n.js';
 import { EN } from '../src/lib/i18n/en.js';
@@ -43,4 +44,9 @@ test('dictionary: gaps match between Polish and English', () => {
 test('a specific template wins over a general one', () => {
 	assert.equal(translate('en', 'Usługi z błędem: 1'), 'Services with an error: 1');
 	assert.equal(translate('en', '3 z 12'), '3 of 12');
+});
+
+test('every interface text has English (or is listed as the same in both languages)', () => {
+	const r = spawnSync(process.execPath, ['tools/i18n-check.mjs', '--check'], { encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stdout + r.stderr);
 });

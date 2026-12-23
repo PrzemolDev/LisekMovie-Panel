@@ -3494,4 +3494,13 @@ export const EN = {
 	"pt o {0}": "Fri at {0}",
 	"sob o {0}": "Sat at {0}",
 	"ndz o {0}": "Sun at {0}",
+	"panel nie ma skrzynki do wysyłania (SMTP_URL w pliku .env)": "the panel has no mailbox to send from (SMTP_URL in the .env file)",
+	"Przeglądarka nie potwierdziła klucza:": "The browser did not confirm the key:",
+	"Klucz nie przeszedł sprawdzenia:": "The key did not pass the check:",
+	"Dodać {0} {1}?": "Add {0} {1}?",
+	"plików": "files",
+	"port dostępny": "port reachable",
+	"porty dostępne": "ports reachable",
+	"portów dostępnych": "ports reachable",
+	"Ukryto {0} {1} tylko z tej maszyny. Pokazuje je tryb zaawansowany.": "{0} {1} only from this machine hidden. Advanced mode shows them.",
 };
