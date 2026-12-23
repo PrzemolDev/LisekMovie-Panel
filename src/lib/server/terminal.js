@@ -8,7 +8,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { join } from 'node:path';
 import { sshArgs } from './host.js';
 
-/** @typedef {{ id: string, userId: number, user: string, started: number, ends: number, last: number, child: import('node:child_process').ChildProcess, out: Buffer[], outBytes: number, listeners: Set<(ev: string, data: any) => void>, log: import('node:fs').WriteStream, file: string, line: string, secret: boolean, closed: string|null, cols: number, rows: number }} Session */
+/** @typedef {{ id: string, userId: number, user: string, started: number, ends: number, last: number, child: import('node:child_process').ChildProcess, out: Buffer[], outBytes: number, listeners: Set<(ev: string, data: any) => void>, log: import('node:fs').WriteStream, file: string, line: string, secret: boolean, closed: string|null, cols: number, rows: number, place: string, guess: boolean }} Session */
 
 /** The end of the output looks like a password prompt (sudo, su, ssh): the next line is not recorded. */
 export const PASSWORD_PROMPT = /(password|passphrase|hasło)[^\n]{0,80}:\s*$/i;
@@ -69,17 +69,19 @@ export const plainText = (raw) =>
 		.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
 
 /**
- * @param {{ dataDir: string, config: ReturnType<typeof import('./host.js').hostConfig>, audit: (who: string, action: string, target: string, result: string) => void, spawnImpl?: typeof spawn, env?: NodeJS.ProcessEnv, now?: () => number }} o
+ * On the server machine the shell comes over SSH; `local` opens one on the owner's computer instead.
+ * @param {{ dataDir: string, config: ReturnType<typeof import('./host.js').hostConfig>, audit: (who: string, action: string, target: string, result: string) => void, spawnImpl?: typeof spawn, env?: NodeJS.ProcessEnv, now?: () => number,
+ *   local?: { folder: string, minutes: number, idleMinutes: number, start: (cols: number, rows: number, what: string) => any } }} o
  */
-export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env = process.env, now = Date.now }) {
-	const dir = join(dataDir, 'terminal');
+export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env = process.env, now = Date.now, local }) {
+	const dir = join(dataDir, local?.folder ?? 'terminal');
 	const key = join(dataDir, 'host_term_key');
 	/** @type {Map<string, Session>} */
 	const sessions = new Map();
 	const target = () => config.name || config.target;
 
 	const timer = setInterval(() => {
-		const st = terminalSettings(env);
+		const st = local ?? terminalSettings(env);
 		for (const s of sessions.values()) {
 			if (now() >= s.ends) close(s, 'koniec czasu');
 			else if (now() - s.last >= st.idleMinutes * 60000) close(s, 'bezczynność');
@@ -106,7 +108,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 		}, 3000).unref?.();
 		s.log.write(JSON.stringify({ t: now(), end: why }) + '\n');
 		s.log.end();
-		audit(s.user, 'Terminal: koniec', target(), `${why}, ${Math.round((now() - s.started) / 60000)} min`);
+		audit(s.user, 'Terminal: koniec', s.place, `${why}, ${Math.round((now() - s.started) / 60000)} min`);
 		emit(s, 'end', { why });
 		sessions.delete(s.id);
 	}
@@ -126,27 +128,28 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 			const s = sessions.get(id);
 			return s && s.userId === userId ? s : null;
 		},
-		/** @param {{ id: number, name: string }} user @param {number} cols @param {number} rows */
-		open(user, cols, rows) {
+		/** @param {{ id: number, name: string }} user @param {number} cols @param {number} rows @param {{ name: string, shell: string }} [where] */
+		open(user, cols, rows, where) {
 			const old = this.forUser(user.id);
 			if (old) close(old, 'otwarto nową sesję');
-			const st = terminalSettings(env);
+			const st = local ?? terminalSettings(env);
 			mkdirSync(dir, { recursive: true, mode: 0o700 });
 			const id = randomBytes(16).toString('hex');
 			const started = now();
 			const stamp = new Date(started).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 			const file = `${stamp}-${user.name.replace(/[^A-Za-z0-9._-]/g, '_')}.jsonl`;
 			const c = Math.min(400, Math.max(20, cols | 0)), r = Math.min(200, Math.max(5, rows | 0));
-			const args = sshArgs({ ...config, key }, `term ${c} ${r}`).map((a) => (a === '-T' ? '-tt' : a));
-			const child = spawnImpl('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+			const args = () => sshArgs({ ...config, key }, `term ${c} ${r}`).map((a) => (a === '-T' ? '-tt' : a));
+			const child = /** @type {import('node:child_process').ChildProcess} */ (local ? local.start(c, r, where?.shell ?? '') : spawnImpl('ssh', args(), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }));
 			const log = createWriteStream(join(dir, file), { flags: 'a', mode: 0o600 });
 			/** @type {Session} */
-			const s = { id, userId: user.id, user: user.name, started, ends: started + st.minutes * 60000, last: started, child, out: [], outBytes: 0, listeners: new Set(), log, file, line: '', secret: false, closed: null, cols: c, rows: r };
+			const s = { id, userId: user.id, user: user.name, started, ends: started + st.minutes * 60000, last: started, child, out: [], outBytes: 0, listeners: new Set(), log, file, line: '', secret: false, closed: null, cols: c, rows: r, place: where?.name ?? target(), guess: false };
 			let tail = '';
 			sessions.set(id, s);
-			log.write(JSON.stringify({ t: started, start: user.name, machine: target(), cols: c, rows: r }) + '\n');
-			audit(user.name, 'Terminal: start', target(), `ok (limit ${st.minutes} min)`);
+			log.write(JSON.stringify({ t: started, start: user.name, machine: s.place, cols: c, rows: r }) + '\n');
+			audit(user.name, 'Terminal: start', s.place, `ok (limit ${st.minutes} min)`);
 			const onOut = (/** @type {Buffer} */ b) => {
+				if (s.closed) return; // the last words of a shell that is being closed
 				s.out.push(b);
 				s.outBytes += b.length;
 				while (s.outBytes > TERM_OUT_KEEP && s.out.length > 1) s.outBytes -= /** @type {Buffer} */ (s.out.shift()).length;
@@ -154,6 +157,8 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 				tail = plainText(tail + text).slice(-200);
 				if (PASSWORD_PROMPT.test(tail)) s.secret = true;
 				log.write(JSON.stringify({ t: now(), o: text }) + '\n');
+				// On the owner's computer a long download is work, not an open terminal somebody forgot.
+				if (local) s.last = now();
 				emit(s, 'out', b.toString('base64'));
 			};
 			child.stdout?.on('data', onOut);
@@ -172,22 +177,39 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 				if (/[\r\n\x03]/.test(data)) {
 					s.secret = false;
 					s.line = '';
-					audit(s.user, 'Terminal: wpisano', target(), '(hasło, nie zapisane)');
+					audit(s.user, 'Terminal: wpisano', s.place, '(hasło, nie zapisane)');
 				}
 			} else {
 				s.log.write(JSON.stringify({ t: s.last, i: data }) + '\n');
 				const k = typeKeys(s.line, data);
 				s.line = k.line;
-				for (const l of k.done) audit(s.user, 'Terminal: wpisano', target(), l.slice(0, 500));
+				// Arrow up brings back an older command and Tab completes a name: the shell knows the rest, the panel does not.
+				if (/\x1b(\[|O)[ABCD]|\t/.test(data)) s.guess = true;
+				const more = s.guess ? ' (z historii albo dokończone Tabem; dokładnie w zapisie sesji)' : '';
+				for (const l of k.done) audit(s.user, 'Terminal: wpisano', s.place, l.slice(0, 500) + more);
+				if (/[\r\n]/.test(data)) {
+					if (more && !k.done.length) audit(s.user, 'Terminal: wpisano', s.place, more.trim());
+					s.guess = false;
+				}
 			}
 			s.child.stdin?.write(data);
 			return true;
+		},
+		/** A new window size, where the shell can take one. @param {Session} s @param {number} cols @param {number} rows */
+		resize(s, cols, rows) {
+			s.cols = Math.min(400, Math.max(20, cols | 0));
+			s.rows = Math.min(200, Math.max(5, rows | 0));
+			/** @type {any} */ (s.child).resize?.(s.cols, s.rows);
 		},
 		/** @param {Session} s */
 		history(s) {
 			return Buffer.concat(s.out).toString('base64');
 		},
 		close,
+		/** @param {string} why */
+		closeAll(why) {
+			for (const s of sessions.values()) close(s, why);
+		},
 		/** Recorded sessions, newest first. */
 		recordings() {
 			if (!existsSync(dir)) return [];
@@ -215,7 +237,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 		},
 		stop() {
 			clearInterval(timer);
-			for (const s of sessions.values()) close(s, 'panel zatrzymany');
+			this.closeAll('panel zatrzymany');
 		}
 	};
 }

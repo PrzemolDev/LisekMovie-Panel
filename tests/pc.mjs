@@ -46,6 +46,8 @@ try {
 	await page.fill('#totp', totp.generate());
 	await page.click('form[action="?/confirm"] button');
 	await page.waitForURL(/\/setup\/kody/);
+	/** A code not used yet: the next one is accepted a little early. */
+	const nextCode = () => totp.generate({ timestamp: Date.now() + 30000 });
 
 	const shot = (/** @type {string} */ name) => page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
 	const done = (/** @type {RegExp} */ text) => page.waitForSelector(`.toast >> text=${text}`);
@@ -83,7 +85,76 @@ try {
 	await page.locator('dialog[open] .row button:last-child').click();
 	await card.getByText('online').waitFor();
 
+	// 4. The terminal is off until an administrator turns it on with a second check.
+	await page.goto(base + '/komputer/local/terminal');
+	await page.getByText('Na razie wyłączone').waitFor();
+	assert.equal((await page.request.get(base + '/komputer/local/terminal/io?id=x')).status(), 403, 'closed for scripts too');
+	await page.getByRole('link', { name: 'Przejdź do ustawień' }).click();
+	await page.getByText('Bezpiecznie: panel otworzysz tylko na tym komputerze').waitFor();
+	await shot('bezpieczenstwo-wylaczone');
+	await page.getByRole('button', { name: 'Włącz sterowanie' }).click();
+	await page.fill('dialog[open] input[name=totp]', nextCode());
+	await page.locator('dialog[open] .row button:last-child').click();
+	await done(/Terminal i pliki są gotowe/);
+	await page.getByText('Sterowanie komputerem jest włączone').waitFor();
+	await shot('bezpieczenstwo');
+
+	// 5. A real shell: typing, a task that needs a value, a dangerous command held back, Ctrl+C, the audit log.
+	await page.getByRole('link', { name: 'Terminal' }).last().click();
+	await page.getByRole('button', { name: 'Otwórz' }).click();
+	const screen = page.locator('.xterm-rows');
+	await page.getByText('czeka na komendę').waitFor();
+	await page.locator('.screen').click();
+	await page.keyboard.type('echo dzien-$((40+2))');
+	await page.keyboard.press('Enter');
+	await screen.getByText('dzien-42', { exact: true }).waitFor();
+	await page.keyboard.type('rm -rf ./nie-ma-takiego-folderu');
+	await page.keyboard.press('Enter');
+	await page.getByText('Na pewno uruchomić?').waitFor();
+	await page.getByText('Nie trafiają do Kosza').waitFor();
+	assert.equal(await page.locator('.ask code').innerText(), 'rm -rf ./nie-ma-takiego-folderu');
+	await shot('terminal-pytanie');
+	await page.getByRole('button', { name: 'Nie, anuluj' }).click();
+	await page.getByRole('button', { name: 'Przerwij' }).click();
+	await page.getByText('czeka na komendę').waitFor();
+	await page.keyboard.type('sleep 60');
+	await page.keyboard.press('Enter');
+	await page.getByText('komenda działa').waitFor();
+	await page.getByRole('button', { name: 'Przerwij' }).click();
+	await page.getByText('czeka na komendę').waitFor();
+	const env = page.locator('.screen');
+	await env.click();
+	await page.keyboard.type('echo "[$GITHUB_TOKEN|$PANEL_SETUP_CODE|$DATA_DIR]"');
+	await page.keyboard.press('Enter');
+	await screen.getByText('[||]', { exact: true }).waitFor(); // the panel's secrets do not reach the shell
+	await shot('terminal');
+	await page.reload();
+	await screen.getByText('dzien-42', { exact: true }).waitFor(); // the session survives a reload
+	await page.getByRole('button', { name: 'Zakończ' }).click();
+	await page.getByRole('button', { name: 'Otwórz' }).waitFor();
+	await page.goto(base + '/dziennik');
+	await page.getByText('echo dzien-$((40+2))').first().waitFor();
+
+	// 6. Closed now: the panel asks for the key again.
+	await page.goto(base + '/komputer/local/bezpieczenstwo');
+	await page.getByRole('button', { name: 'Zamknij teraz' }).click();
+	await page.locator('dialog[open] .row button:last-child').click();
+	await done(/Zamknięte/);
+	await page.goto(base + '/komputer/local/terminal');
+	await page.getByText('Potwierdź, że to ty').waitFor();
+	await shot('terminal-zamkniety');
+	assert.equal((await page.request.get(base + '/komputer/local/terminal/io?id=x')).status(), 423);
+
+	// 7. Somebody opens the panel through a public name: everything that controls the computer stops.
+	assert.ok((await page.request.get(base + '/login', { headers: { Host: 'panel.example.com' } })).status() < 500);
+	await page.goto(base + '/komputer/local/bezpieczenstwo');
+	await page.getByText('Niebezpiecznie: panel widać z internetu').waitFor();
+	await shot('bezpieczenstwo-internet');
+	await page.goto(base + '/komputer/local/terminal');
+	await page.getByText('Zablokowane, bo panel widać z internetu').waitFor();
+
 	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(base + '/komputer');
 	await shot('lista-telefon');
 	await page.goto(base + '/komputer/local');
 	await page.getByText('na żywo').first().waitFor();

@@ -1,7 +1,7 @@
 import { redirect, error } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { app, hasUsers } from '#lib/server/app.js';
-import { SESSION_COOKIE, userForSession } from '#lib/server/auth.js';
+import { SESSION_COOKIE, sha256, userForSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
 import { pickLang } from '#lib/i18n.js';
@@ -13,10 +13,12 @@ const OPEN = ['/login', '/setup'];
 export async function handle({ event, resolve }) {
 	if (building) return resolve(event);
 	if (crossSite(event.request, event.url)) return new Response(`Cross-site ${event.request.method} form submissions are forbidden`, { status: 403 });
-	const { db } = app();
+	const { db, pcAccess } = app();
 	const path = event.url.pathname;
 
 	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE));
+	event.locals.sid = event.locals.user ? sha256(event.cookies.get(SESSION_COOKIE) ?? '') : null;
+	pcAccess.saw(event.getClientAddress(), event.request.headers.get('host'));
 	event.locals.mode = event.cookies.get('lmp_mode') === 'advanced' ? 'advanced' : 'simple';
 	const th = event.cookies.get('lmp_theme');
 	event.locals.theme = th === 'light' || th === 'dark' ? th : 'auto';

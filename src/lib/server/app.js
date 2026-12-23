@@ -15,6 +15,8 @@ import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
 import { createPcs } from './pc.js';
+import { createPcAccess } from './pc-access.js';
+import { startShell } from './pc-shell.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 import { track } from './incidents.js';
@@ -65,6 +67,8 @@ function init() {
 				noteState(db, up);
 			}
 		}, 60e3).unref?.();
+	const pcAccess = createPcAccess({ db, actionsEnabled: process.env.PANEL_ACTIONS === '1' });
+	const pcTerminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result), local: { folder: 'terminal-pc', minutes: 120, idleMinutes: 10, start: startShell } });
 	const backups = createBackups({ db, dataDir, hostKey: host.config.key });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') backups.start();
 	const writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
@@ -98,6 +102,8 @@ function init() {
 		lisek,
 		host,
 		pcs,
+		pcAccess,
+		pcTerminals,
 		terminals,
 		hasMailer: !!mailer,
 		dataDir,

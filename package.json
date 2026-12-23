@@ -61,5 +61,8 @@
 	"description": "Status and management panel for the LisekMovie project: CI, versions, releases and health of every app on one page.",
 	"engines": {
 		"node": ">=22.13"
+	},
+	"optionalDependencies": {
+		"node-pty": "1.1.0"
 	}
 }

@@ -11,6 +11,7 @@ import { rollup } from './metrics.js';
 import { recordDevices } from './devices.js';
 import { LIMITS, pathArg } from './host.js';
 import { bytes } from '../format.js';
+import { cleanEnv } from './pc-access.js';
 
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60;
@@ -89,8 +90,7 @@ const RANK = { bad: 0, warn: 1, ok: 2, info: 3 };
 /** Run one command of an agent and read its one-line answer. @param {Agent} a @param {string[]} cmd @returns {Promise<any>} */
 export function askAgent(a, cmd, timeoutMs = 30000, spawnImpl = spawn) {
 	return new Promise((resolve, reject) => {
-		const { SSH_ORIGINAL_COMMAND: _, ...env } = process.env;
-		const p = spawnImpl(a.cmd, [...a.args, ...cmd], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });
+		const p = spawnImpl(a.cmd, [...a.args, ...cmd], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: cleanEnv() });
 		/** @type {Buffer[]} */
 		const out = [];
 		let size = 0;
@@ -126,8 +126,7 @@ function createLive(agent) {
 		const a = agent();
 		if (child || !a || !subs.size) return;
 		let buf = '';
-		const { SSH_ORIGINAL_COMMAND: _, ...env } = process.env;
-		const p = (child = spawn(a.cmd, [...a.args, 'live'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env }));
+		const p = (child = spawn(a.cmd, [...a.args, 'live'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env: cleanEnv() }));
 		p.stdout?.setEncoding('utf8').on('data', (d) => {
 			buf += d;
 			const lines = buf.split('\n');

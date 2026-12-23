@@ -63,7 +63,7 @@ export function checkTotp(secret, name, code, lastStep = 0) {
 
 // ---------- recovery codes ----------
 
-const sha256 = (/** @type {string} */ s) => createHash('sha256').update(s).digest('hex');
+export const sha256 = (/** @type {string} */ s) => createHash('sha256').update(s).digest('hex');
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 /** Ten codes like "k3mf-9qtx-a7pe", 60 bits each. */

@@ -6,7 +6,7 @@
 	let { data, children } = $props();
 	const tr = useTr();
 	const root = $derived(`/komputer/${data.pc.id}`);
-	const TABS = $derived([[root, 'Informacje', 'gauge']]);
+	const TABS = $derived([[root, 'Informacje', 'gauge'], [root + '/terminal', 'Terminal', 'terminal'], [root + '/bezpieczenstwo', 'Bezpieczeństwo', 'shield']]);
 </script>
 
 <nav class="sub" aria-label={data.pc.name}>

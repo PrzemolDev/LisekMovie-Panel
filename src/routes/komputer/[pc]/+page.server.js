@@ -35,7 +35,8 @@ export const actions = {
 		return { ok: 'Sprawdzone.' };
 	},
 	kill: async ({ params, request, locals }) => {
-		const { db, pcs, actionsEnabled } = app();
+		const { db, pcs, actionsEnabled, pcAccess } = app();
+		if (pcAccess.reach().level === 'public') return fail(403, { error: 'Panel widać z internetu, więc sterowanie komputerem jest zablokowane. Zobacz zakładkę Bezpieczeństwo.' });
 		if (!actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
 		const pc = pcs.find(params.pc);
 		if (!pc) return fail(404, { error: 'Nie ma takiego komputera.' });
