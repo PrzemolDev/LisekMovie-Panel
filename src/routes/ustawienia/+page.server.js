@@ -4,7 +4,7 @@ import { explainBlock } from '#lib/server/update.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { BackupError, KIND_TEXT } from '#lib/server/backups.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
-import { oauthConfig } from '#lib/server/oauth.js';
+import { allowLink, oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
 import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
 import { checkReauth } from '#lib/server/reauth.js';
@@ -186,12 +186,15 @@ export const actions = {
 		const { db } = app();
 		const user = locals.user;
 		if (!user) return fail(401, { pkError: 'Zaloguj się ponownie.' });
-		const id = str(await request.formData(), 'id');
+		const f = await request.formData();
+		const id = str(f, 'id');
 		const u = /** @type {any} */ (db.prepare('SELECT pw_hash FROM users WHERE id = ?').get(user.id));
 		const keys = passkeysOf(db, user.id);
 		const key = keys.find((k) => k.id === id);
 		if (!key) return fail(400, { pkError: 'Nie ma takiego klucza.' });
 		if (!u?.pw_hash && keys.length === 1) return fail(400, { pkError: 'To twój jedyny sposób logowania. Najpierw dodaj drugi klucz (np. na telefonie).' });
+		const bad = checkReauth(db, user, f.get('totp'));
+		if (bad) return fail(403, { pkError: bad });
 		db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').run(id, user.id);
 		audit(db, user.name, 'usunięty klucz dostępu', key.name, 'ok');
 		return { pkOk: `Usunięto klucz „${key.name}”.` };
@@ -333,6 +336,15 @@ export const actions = {
 		if (errors.none) return fail(400, { notifyError: errors.none });
 		const bad = Object.entries(errors);
 		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
+	},
+	/** The second check before going to GitHub; the page then opens /login/github?link=1. */
+	ghLink: async ({ request, locals }) => {
+		const user = locals.user;
+		if (!user || !oauthConfig()) return fail(400, { ghError: 'Logowanie przez GitHub nie jest włączone.' });
+		const bad = checkReauth(app().db, user, (await request.formData()).get('totp'));
+		if (bad) return fail(403, { ghError: bad });
+		allowLink(user.id);
+		return { ghOk: 'Potwierdzone. Otwieram GitHuba.' };
 	},
 	ghUnlink: async ({ locals }) => {
 		const { db } = app();

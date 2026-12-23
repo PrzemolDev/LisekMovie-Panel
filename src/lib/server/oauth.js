@@ -29,6 +29,17 @@ export function newState(mode, userId) {
 	return state;
 }
 
+/** People who just confirmed with a second check that they want to link a GitHub account: user -> until when. @type {Map<number, number>} */
+const mayLink = new Map();
+/** @param {number} userId */
+export const allowLink = (userId) => void mayLink.set(userId, Date.now() + 2 * 60 * 1000);
+/** Spend it. @param {number} userId */
+export function takeLink(userId) {
+	const until = mayLink.get(userId) ?? 0;
+	mayLink.delete(userId);
+	return until > Date.now();
+}
+
 /** One-time check of the state that came back from GitHub. @param {string|null} fromUrl @param {string|undefined} fromCookie */
 export function takeState(fromUrl, fromCookie) {
 	if (!fromUrl || !fromCookie || !sameCode(fromUrl, fromCookie)) return null;

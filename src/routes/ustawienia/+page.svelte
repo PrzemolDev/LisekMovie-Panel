@@ -362,7 +362,7 @@
 						<ul class="keys">
 							{#each data.account.passkeys as k (k.id)}
 								<li><span><b>{tr(k.name)}</b><span class="xs mute">{tr('dodany')} {tr(ago(new Date(k.created_at).toISOString()))}{#if k.last_used_at}{tr(', użyty')} {tr(ago(new Date(k.last_used_at).toISOString()))}{/if}</span></span>
-									<form method="POST" action="?/passkeyRemove{at}" use:enhance><input type="hidden" name="id" value={k.id} /><button class="ghost small" aria-label={tr(`Usuń klucz ${k.name}`)}><Icon name="trash" size={14} />{tr("Usuń")}</button></form></li>
+									<Confirm action="?/passkeyRemove{at}" small totp icon="trash" label="Usuń klucz" fields={{ id: k.id }} text="Klucz „{k.name}” przestanie otwierać panel. Zostaje jeszcze na urządzeniu, tam możesz go usunąć osobno." /></li>
 							{/each}
 						</ul>
 					{:else}
@@ -419,7 +419,7 @@
 				{:else}
 					<div class="card">
 						<h3>{tr("Hasło")}</h3>
-						<p class="small mute">{tr("To konto loguje się tylko kluczami dostępu, bez hasła. Zgubisz wszystkie klucze? Administrator usunie konto i wyśle nowe zaproszenie. Dlatego warto mieć dwa klucze, np. komputer i telefon.")}</p>
+						<p class="small mute">{tr("To konto loguje się tylko kluczami dostępu, bez hasła, dlatego warto mieć dwa klucze, np. komputer i telefon. Gdy zgubisz wszystkie, uruchom odzyskaj-dostep.bat na komputerze z panelem albo poproś innego administratora o nowe zaproszenie.")}</p>
 					</div>
 				{/if}
 				<div class="card">
@@ -432,7 +432,7 @@
 						<form method="POST" action="?/ghUnlink{at}" use:enhance><button>{tr("Odłącz")}</button></form>
 					{:else}
 						<p class="small">{tr("Twoje konto panelu nie jest jeszcze połączone z GitHubem.")}</p>
-						<a class="btn" href="/login/github?link=1" data-sveltekit-reload>{tr("Połącz z GitHubem")}</a>
+						<Confirm action="?/ghLink{at}" totp icon="link" label="Połącz z GitHubem" text="Tym kontem GitHub będzie można logować się do panelu bez hasła, więc najpierw potwierdź, że to ty." onDone={(r) => r?.type === 'success' && location.assign('/login/github?link=1')} />
 					{/if}
 				</div>
 			</div>
