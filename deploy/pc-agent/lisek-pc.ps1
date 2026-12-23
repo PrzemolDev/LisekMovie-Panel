@@ -222,7 +222,7 @@ function Status {
 	$load = Cpu-Of $a $b '_Total'
 	Out-Line ([ordered]@{
 		agent = $AGENT; pc = $true; time = Unix (Get-Date); hostname = $env:COMPUTERNAME; machineKey = $key
-		os = "$($os.Caption)".Trim(); kernel = "$($os.Version)"; uptime = [long]((Get-Date) - $os.LastBootUpTime).TotalSeconds
+		os = "$($os.Caption)".Trim(); kernel = "$($os.Version)"; uptime = if ($os.LastBootUpTime) { [long]((Get-Date) - $os.LastBootUpTime).TotalSeconds } else { 0 }
 		machine = @{ vendor = "$($cs.Manufacturer)"; product = "$($cs.Model)"; version = "$($prod.Version)" }
 		cpuModel = "$($cpu.Name)".Trim(); cores = $logical; cpuMhz = [int]$cpu.CurrentClockSpeed; cpuMaxMhz = [int]$cpu.MaxClockSpeed
 		cpu = $load; coreUse = @(Cores $a $b); mem = $mem; disks = $volumes
