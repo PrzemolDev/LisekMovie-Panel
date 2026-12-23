@@ -41,6 +41,10 @@ jobs:
         if: runner.os == 'Windows' && matrix.node == 24
         timeout-minutes: 15
         run: npm run test:pc-windows -- --connect
+      - name: The built panel controlling this very computer (terminal, files, log)
+        if: matrix.node == 24
+        timeout-minutes: 5
+        run: npm run test:pc-real
 
   docker:
     runs-on: ubuntu-latest

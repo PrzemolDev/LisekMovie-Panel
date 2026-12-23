@@ -90,7 +90,8 @@ for (const [shell, line, want] of [['powershell', 'Write-Output ("li" + "sek " +
 		let sent = false;
 		c.stdout.on('data', (/** @type {Buffer} */ d) => {
 			text += d.toString('utf8');
-			if (!sent && />\s*(\x1b\[[0-9;?]*[a-zA-Z])*\s*$/.test(text)) {
+			// The prompt, without the window title that may come after it.
+			if (!sent && />\s*$/.test(text.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[a-zA-Z]/g, ''))) {
 				sent = true;
 				c.stdin.write(line + '\r');
 			}

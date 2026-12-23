@@ -13,9 +13,9 @@ $USER = 'lisek-panel'
 $ABOUT = 'LisekMovie Panel: stan komputera'
 $DIR = Join-Path $env:ProgramFiles 'LisekPanel'
 $SSH = Join-Path $env:ProgramData 'ssh'
-$CONF = Join-Path $SSH 'sshd_config'
+$SshdConfig = Join-Path $SSH 'sshd_config'
 $KEYS = Join-Path $SSH 'lisek_panel_keys'
-$STATE = Join-Path $DIR 'stan.json'
+$MemoFile = Join-Path $DIR 'stan.json'
 $BEGIN = '# >>> LisekMovie Panel'
 $END = '# <<< LisekMovie Panel'
 $HIDE = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
@@ -37,17 +37,17 @@ function Find-Sshd {
 function Clean-Conf {
 	$out = New-Object Collections.Generic.List[string]
 	$mine = $false
-	foreach ($l in [IO.File]::ReadAllLines($CONF)) {
+	foreach ($l in [IO.File]::ReadAllLines($SshdConfig)) {
 		if ($l -eq $BEGIN) { $mine = $true } elseif ($l -eq $END) { $mine = $false } elseif (-not $mine) { $out.Add($l) }
 	}
 	return , $out
 }
 function Save-Conf($lines) {
-	$old = [IO.File]::ReadAllBytes($CONF)
-	[IO.File]::WriteAllLines($CONF, $lines, (New-Object Text.UTF8Encoding $false))
+	$old = [IO.File]::ReadAllBytes($SshdConfig)
+	[IO.File]::WriteAllLines($SshdConfig, $lines, (New-Object Text.UTF8Encoding $false))
 	& (Find-Sshd) -t
 	if ($LASTEXITCODE -ne 0) {
-		[IO.File]::WriteAllBytes($CONF, $old)
+		[IO.File]::WriteAllBytes($SshdConfig, $old)
 		Stop-Here 'Windows nie przyjął ustawień SSH, więc przywrócono poprzednie. Nic się nie zmieniło.'
 	}
 	Restart-Service sshd -Force
@@ -56,8 +56,8 @@ function Save-Conf($lines) {
 if ($Remove) {
 	Write-Host ''
 	Write-Host '  Odłączam komputer od LisekMovie Panel' -ForegroundColor Cyan
-	$state = if (Test-Path $STATE) { Get-Content $STATE -Raw | ConvertFrom-Json }
-	if (Test-Path $CONF) { Save-Conf (Clean-Conf) }
+	$state = if (Test-Path $MemoFile) { Get-Content $MemoFile -Raw | ConvertFrom-Json }
+	if (Test-Path $SshdConfig) { Save-Conf (Clean-Conf) }
 	if (Test-Path $KEYS) { Remove-Item -LiteralPath $KEYS -Force }
 	$u = Get-LocalUser -Name $USER -ErrorAction SilentlyContinue
 	if ($u -and $u.Description -eq $ABOUT) {
@@ -83,7 +83,7 @@ if ($Key -notmatch '^ssh-ed25519 [A-Za-z0-9+/]{60,80}={0,2}$') { Stop-Here 'Brak
 Write-Host ''
 Write-Host '  Podłączam komputer do LisekMovie Panel' -ForegroundColor Cyan
 
-$state = if (Test-Path $STATE) { Get-Content $STATE -Raw | ConvertFrom-Json }
+$state = if (Test-Path $MemoFile) { Get-Content $MemoFile -Raw | ConvertFrom-Json }
 $installed = [bool]$state.installedSshd
 if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
 	Say '1/4 Dodaję serwer SSH z Windows. Trwa to parę minut.'
@@ -97,7 +97,7 @@ Say '2/4 Kopiuję program, który czyta stan komputera.'
 $null = New-Item -ItemType Directory -Path $DIR -Force
 $file = Join-Path $DIR 'lisek-pc.ps1'
 if ($Agent) { Copy-Item -LiteralPath $Agent -Destination $file -Force } else { [IO.File]::WriteAllText($file, (Invoke-RestMethod -UseBasicParsing "$From/deploy/pc-agent/lisek-pc.ps1"), $ascii) }
-[IO.File]::WriteAllText($STATE, (@{ installedSshd = $installed } | ConvertTo-Json), $ascii)
+[IO.File]::WriteAllText($MemoFile, (@{ installedSshd = $installed } | ConvertTo-Json), $ascii)
 
 Say '3/4 Zakładam konto bez praw administratora, tylko dla panelu.'
 $b = New-Object byte[] 36
