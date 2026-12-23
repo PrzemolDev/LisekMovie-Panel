@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { RUN, app } from '#lib/server/app.js';
 import { explainBlock } from '#lib/server/update.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { BackupError, KIND_TEXT } from '#lib/server/backups.js';
@@ -44,6 +44,7 @@ export function load({ locals, url }) {
 	const sid = locals.sid;
 	const h = host.get();
 	return {
+		run: RUN,
 		home: locals.user ? settingsHome(app(), locals.user, { mode: locals.mode, theme: locals.theme, lang: locals.lang }) : null,
 		machine: { configured: h.configured, ok: h.ok, error: h.error, name: host.config.name || host.config.target || '', terminal: app().terminals.ready().enabled, off: process.env.PANEL_ACTIONS !== '1' },
 		repos: db.prepare('SELECT * FROM repos ORDER BY pinned DESC, sort, label').all(),

@@ -6,7 +6,7 @@
 // again; applyPending() puts the new database in place before the next start opens it.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
@@ -45,6 +45,33 @@ export function onlyMine(file) {
 		if (process.platform === 'win32') execFileSync('icacls', [file, '/inheritance:r', '/grant:r', `${userInfo().username}:F`], { stdio: 'ignore', windowsHide: true });
 		else chmodSync(file, 0o600);
 	} catch {}
+}
+
+/**
+ * On Windows a folder takes over the rights of the one it stands in, and on a second disk that often means every
+ * account of the computer. Leave the panel's data to this user, the system and administrators. The new rights are
+ * given before the inherited ones go, and those come back if the panel could not get in: it must never lock itself out.
+ * @param {string} path a file, or a folder with everything in it
+ * @returns {boolean} whether the rights are set
+ */
+export function keepOthersOut(path) {
+	if (process.platform !== 'win32' || !existsSync(path)) return false;
+	const icacls = (/** @type {string[]} */ ...a) => execFileSync('icacls', [path, ...a], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
+	const all = statSync(path).isDirectory() ? '(OI)(CI)F' : 'F';
+	const u = userInfo().username;
+	try {
+		icacls('/grant:r', `${process.env.USERDOMAIN ? process.env.USERDOMAIN + '\\' : ''}${u}:${all}`, `*S-1-5-18:${all}`, `*S-1-5-32-544:${all}`);
+		icacls('/inheritance:r');
+		accessSync(path, constants.R_OK | constants.W_OK);
+		if (statSync(path).isDirectory()) readdirSync(path);
+		else readFileSync(path);
+		return true;
+	} catch {
+		try {
+			icacls('/inheritance:e');
+		} catch {}
+		return false;
+	}
 }
 
 /** @param {string} dataDir */

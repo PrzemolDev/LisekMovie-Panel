@@ -1220,7 +1220,7 @@ export const EN = {
 	"dopisz": "add",
 	"Dopisz w pliku .env linię LISEK_SERVER_URL=http://adres-serwera:8096 i uruchom panel ponownie.": "Add the line LISEK_SERVER_URL=http://server-address:8096 to the .env file and restart the panel.",
 	"Dopóki nie działa, aplikacje nic nie odtworzą.": "Until it runs, the apps play nothing.",
-	"Dostałeś go od administratora. Działa raz i tylko przez 48 godzin.": "You got it from the administrator. It works once and only for 48 hours.",
+	"Działa tylko raz. Kod od administratora jest ważny 48 godzin, a kod z odzyskiwania dostępu godzinę.": "It works only once. A code from the administrator is valid for 48 hours, a code from access recovery for one hour.",
 	"Dostępna w trybie Zaawansowanym. W trybie Prostym zawsze wygodna.": "Available in Advanced mode. Always comfortable in Simple mode.",
 	"Dostępne aktualizacje: {0}": "Available updates: {0}",
 	"Dostępny do": "Available until",

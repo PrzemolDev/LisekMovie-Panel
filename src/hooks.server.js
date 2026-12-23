@@ -1,6 +1,6 @@
 import { redirect, error } from '@sveltejs/kit';
 import { building } from '$app/env';
-import { app, hasUsers } from '#lib/server/app.js';
+import { RUN, app, hasUsers } from '#lib/server/app.js';
 import { SESSION_COOKIE, sha256, userForSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
@@ -65,6 +65,7 @@ export async function handle({ event, resolve }) {
 	const res = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${event.locals.lang}" data-theme="${event.locals.theme}" data-density="${density}">`)
 	});
+	if (path === '/login') res.headers.set('X-Panel-Run', RUN);
 	res.headers.set('X-Content-Type-Options', 'nosniff');
 	res.headers.set('Referrer-Policy', 'same-origin');
 	res.headers.set('X-Frame-Options', 'DENY');

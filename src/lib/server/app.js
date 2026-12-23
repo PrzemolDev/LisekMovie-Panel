@@ -1,14 +1,14 @@
 // One shared instance of the database, GitHub client and collector for the whole server.
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { getSetting, openDb, setSetting } from './db.js';
 import { createDelayed } from './delayed.js';
 import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
 import { createLimiter } from './auth.js';
 import { DEFAULT_REPOS } from './defaults.js';
-import { applyPending, createBackups } from './backups.js';
+import { applyPending, createBackups, keepOthersOut } from './backups.js';
 import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
 import { createMailer, createNotifier } from './notify.js';
@@ -27,10 +27,17 @@ import { track } from './incidents.js';
 /** Why the panel only shows and changes nothing on the machine, GitHub and the computers, or null. @param {import('node:sqlite').DatabaseSync} db */
 const offText = (db) => (process.env.PANEL_ACTIONS !== '1' ? 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' : getSetting(db, 'actions_locked', false) === true ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : null);
 
+/** Another one after every start: the page that waits for a restart sees by it that the panel is back. */
+export const RUN = randomBytes(8).toString('hex');
+
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
 	if (applyPending(dataDir)) console.log('Panel działa teraz na przywróconych danych.');
 	const db = openDb(join(dataDir, 'panel.db'));
+	// Not when the data stands in a folder that also holds the program: those rights are not the panel's to change.
+	const way = relative(dataDir, process.cwd());
+	if (way.startsWith('..') || isAbsolute(way)) keepOthersOut(dataDir);
+	keepOthersOut('.env');
 
 	const count = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM repos').get()).n;
 	if (!count) {

@@ -46,18 +46,16 @@
 		const t = settingsTab(page.url.hash.slice(1));
 		if (!classic && t && t !== tab) goto(`/ustawienia?zakladka=${t}${page.url.hash}`, { replaceState: true });
 	});
-	// After "update and restart" the panel is down for a while: wait until it answers again, then reload.
+	// After "update and restart" the panel is down for a while, sometimes for less than a second: wait until
+	// another run of it answers, then reload.
 	function waitForRestart() {
-		let wentDown = false;
+		const before = data.run;
 		const started = Date.now();
 		const tick = async () => {
 			try {
-				const r = await fetch('/login', { cache: 'no-store', redirect: 'manual' });
-				if (wentDown || Date.now() - started > 20000) return location.reload();
-				void r;
-			} catch {
-				wentDown = true;
-			}
+				const now = (await fetch('/login', { cache: 'no-store' })).headers.get('x-panel-run');
+				if ((now && now !== before) || Date.now() - started > 20000) return location.reload();
+			} catch {}
 			if (Date.now() - started < 10 * 60 * 1000) setTimeout(tick, 2000);
 		};
 		setTimeout(tick, 1500);
