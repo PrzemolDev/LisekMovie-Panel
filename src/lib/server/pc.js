@@ -244,7 +244,11 @@ export function createPcs({ db, remotes, notify = () => {}, log = console.log, e
 			const a = how();
 			if (!a || off()) return st;
 			try {
-				const s = await ask(a, ['status']);
+				const s = await ask(a, ['status']).catch((/** @type {Error} */ e) => {
+					// The very first sign-in to a Windows computer sets the account up and may end without a word.
+					if (far && e.message === explainPc('')) return ask(a, ['status']);
+					throw e;
+				});
 				if (s?.ok === false) throw new Error(explainPc(s.message));
 				if (!s || s.agent == null) throw new Error('Komputer odpowiedział czymś nieznanym.');
 				Object.assign(st, { ok: true, away: false, error: null, status: s, failures: 0, okAt: new Date().toISOString() });

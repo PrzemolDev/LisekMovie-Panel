@@ -2,12 +2,12 @@
 // (administrator, throwaway computer such as the CI runner) also podlacz.ps1 against this very computer.
 // It never restarts, puts to sleep or empties anything. Run: npm run test:pc-windows [-- --connect]
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDb } from '../src/lib/server/db.js';
-import { createPcs } from '../src/lib/server/pc.js';
+import { askAgent, createPcs } from '../src/lib/server/pc.js';
 import { createRemotes, panelKey, readCode } from '../src/lib/server/pc-remote.js';
 import { consoles, startShell } from '../src/lib/server/pc-shell.js';
 
@@ -19,7 +19,16 @@ const connect = process.argv.includes('--connect');
 const dir = mkdtempSync(join(tmpdir(), 'lmp-win-'));
 const db = openDb(join(dir, 'panel.db'));
 const remotes = createRemotes(db, dir);
-const pcs = createPcs({ db, remotes, log: () => {} });
+/** What came back when an answer could not be read, for whoever reads this log. @param {string} cmd @param {string[]} args @param {any} o */
+const watched = (cmd, args, o) => {
+	const p = spawn(cmd, args, o), t = Date.now();
+	let out = '', err = '';
+	p.stdout?.on('data', (d) => (out += d));
+	p.stderr?.on('data', (d) => (err += d));
+	p.on('close', (code) => { if (!/^\{.*\}\s*$/s.test(out)) console.log(`  ${args.at(-1)}: ${Date.now() - t} ms, exit ${code}, out: ${JSON.stringify(out.slice(0, 600))}, err: ${JSON.stringify(err.slice(0, 600))}`); });
+	return p;
+};
+const pcs = createPcs({ db, remotes, log: () => {}, ask: (a, cmd, ms, input) => askAgent(a, cmd, ms, input, /** @type {any} */ (watched)) });
 const pc = pcs.find('local');
 assert.ok(pc);
 /** @type {string[]} */
@@ -109,10 +118,10 @@ if (connect) {
 	};
 	const conf = join(process.env.ProgramData ?? '', 'ssh', 'sshd_config');
 	const before = existsSync(conf) ? readFileSync(conf, 'utf8') : null;
-	// Who may read the computer's state in Windows (WMI), as one line of numbers.
+	// Who may read the computer's state in Windows (WMI), one line each.
 	const readers = () => {
-		const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "foreach ($n in 'root/cimv2', 'root/wmi', 'root/microsoft/windows/storage') { (Invoke-CimMethod -Namespace $n -ClassName __SystemSecurity -MethodName GetSD).SD -join ',' }"], { encoding: 'utf8', timeout: 60000 });
-		assert.ok(r.stdout.length > 300, r.stderr);
+		const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "foreach ($n in 'root/cimv2', 'root/wmi', 'root/microsoft/windows/storage') { (New-Object Security.AccessControl.RawSecurityDescriptor ([byte[]](Invoke-CimMethod -Namespace $n -ClassName __SystemSecurity -MethodName GetSD).SD), 0).GetSddlForm('Access') }"], { encoding: 'utf8', timeout: 60000 });
+		assert.ok(r.stdout.split('D:').length === 4, r.stderr);
 		return r.stdout;
 	};
 	const readersBefore = readers();
