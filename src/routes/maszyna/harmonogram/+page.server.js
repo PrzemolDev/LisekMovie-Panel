@@ -9,7 +9,7 @@ export function load({ depends }) {
 	const { host, actionsEnabled } = app();
 	if (!host.config.configured) return { configured: false };
 	const h = host.get();
-	return { configured: true, actionsEnabled, root: !!h.status?.rootHelper, service: h.status?.service ?? null, sched: h.status?.rootHelper ? machineRead('sched-list', { ttlMs: 30000 }) : null };
+	return { configured: true, actionsEnabled, root: h.status ? !!h.status.rootHelper : null, service: h.status?.service ?? null, sched: h.status?.rootHelper ? machineRead('sched-list', { ttlMs: 30000 }) : null };
 }
 
 const task = (/** @type {string} */ n) => TASKS.find((t) => t.name === n);

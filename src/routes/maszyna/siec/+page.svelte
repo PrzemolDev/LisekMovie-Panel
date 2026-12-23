@@ -27,7 +27,7 @@
 	const root = $derived(/** @type {any} */ (R.value));
 	/** @type {any} */
 	const sec = $derived(/** @type {any} */ (S.value));
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 
 	// Interfaces that carry an address, without the loopback and the container bridges.
 	const ifaces = $derived(
@@ -95,7 +95,7 @@
 			['down','Pobieranie',t?.mbps != null ? t.mbps.toFixed(1)+' Mb/s' : null]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Bez pomocnika administratora część informacji (porty, zapora, logowania) jest niedostępna. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Bez pomocnika administratora część informacji (porty, zapora, logowania) jest niedostępna. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Do poprawy")}</h2><Help text="Lista rzeczy, które warto poprawić, od najważniejszej. Nic się samo nie zmienia." /></div>

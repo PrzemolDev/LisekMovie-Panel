@@ -53,7 +53,7 @@
 		if (ps?.lid) lid = ps.lid;
 		if (ps?.profile) prof = ps.profile;
 	});
-	const noRoot = $derived(data.root ? null : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
+	const noRoot = $derived(data.root ? null : data.root === null ? 'Panel czeka na pierwszą odpowiedź maszyny.' : 'Wymaga pomocnika administratora: npm run host-setup -- --root');
 	/** @type {any} */
 	const job = $derived(/** @type {any} */ (J.value));
 	const jobRunning = $derived(job?.state === 'running');
@@ -111,7 +111,7 @@
 			['database','Kopie ustawień',mb?.files?.length]
 		]}/>
 	{/if}
-		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
+		{#if data.root === false}<p class="small notice"><Icon name="lock" size={14} /> {tr("Na maszynie nie ma pomocnika administratora, więc przyciski są wyłączone. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}
 
 		<article class="card">
 			<div class="hd"><h2><Icon name="shield" size={18} />{tr("Aktualizacje systemu")}</h2><Help text="Nowe wersje programów systemowych (Ubuntu/Debian). „Bezpieczeństwa” łatają znane luki i warto je instalować szybko. Serwer LisekMovie aktualizuje się osobno, w Przeglądzie." /></div>

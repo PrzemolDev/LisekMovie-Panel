@@ -14,7 +14,7 @@ export function load({ depends }) {
 	const net = machineRead('net-info', { ttlMs: 60000 });
 	const root = machineRead('net-root', { ttlMs: 60000 }).then((r) => (r.error ? r : { ...r, ports: (r.ports ?? []).map((/** @type {string} */ l) => portInfo(l, port)) }));
 	const sec = Promise.all([machineRead('security-info', { ttlMs: 60000 }), root]).then(([s, r]) => (s.error ? s : { ...s, todo: securityTodo(s, r, h.status) }));
-	return { configured: true, actionsEnabled, root: !!h.status?.rootHelper, net, netRoot: root, sec, serverPort: port };
+	return { configured: true, actionsEnabled, root: h.status ? !!h.status.rootHelper : null, net, netRoot: root, sec, serverPort: port };
 }
 
 export const actions = {
