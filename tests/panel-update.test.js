@@ -36,7 +36,7 @@ async function withClone(body) {
 		const up = join(dir, 'upstream');
 		const mine = join(dir, 'mine');
 		for (const d of ['scripts', 'src']) mkdirSync(join(up, d), { recursive: true });
-		for (const f of ['panel.mjs', 'panel-update.mjs']) copyFileSync('scripts/' + f, join(up, 'scripts', f));
+		for (const f of ['check-node.mjs', 'panel.mjs', 'panel-update.mjs']) copyFileSync('scripts/' + f, join(up, 'scripts', f));
 		writeFileSync(join(up, 'build.cjs'), "const fs = require('node:fs'); fs.mkdirSync('build', { recursive: true }); fs.copyFileSync('src/server.cjs', 'build/index.js');");
 		writeFileSync(join(up, 'package.json'), '{"scripts":{"build":"node build.cjs"}}');
 		for (const f of ['.env.example', 'package-lock.json', 'vite.config.js']) writeFileSync(join(up, f), '');
@@ -207,3 +207,10 @@ setInterval(() => { if (fs.existsSync('data/update-state.json')) setTimeout(() =
 		assert.equal(r.status, 3, 'a panel that cannot start says so instead of trying for ever');
 		assert.equal(runs(mine), 'run run broken');
 	}));
+
+test('an old Node.js gets as far as the plain message: nothing it lacks is imported by name first', () => {
+	assert.doesNotMatch(readFileSync('scripts/check-node.mjs', 'utf8'), /^import /m);
+	const panel = readFileSync('scripts/panel.mjs', 'utf8');
+	assert.equal(/^import .*$/m.exec(panel)?.[0], "import './check-node.mjs';");
+	assert.doesNotMatch(panel, /import \{[^}]*parseEnv/);
+});

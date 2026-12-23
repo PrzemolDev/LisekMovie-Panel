@@ -4,12 +4,13 @@
 // the code changed, and starts the panel on http://localhost only. When the panel asks for it (button
 // "Zaktualizuj i uruchom ponownie" in Ustawienia, exit code 75), it updates, rebuilds and starts it again.
 // A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
+import './check-node.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
+import * as util from 'node:util'; // whole: an old Node.js has no parseEnv and must get as far as the check below
 import { answers, createSafeUpdate } from './panel-update.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -18,12 +19,6 @@ process.chdir(root);
 process.umask(0o077);
 const say = (/** @type {string} */ m) => console.log(`\n▶ ${m}`);
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-
-const [maj, min] = process.versions.node.split('.').map(Number);
-if (maj < 22 || (maj === 22 && min < 13)) {
-	console.error(`\nPotrzebny jest Node.js 22.13 albo nowszy (masz ${process.versions.node}).\nPobierz wersję LTS z https://nodejs.org i uruchom panel jeszcze raz.\n`);
-	process.exit(1);
-}
 
 if (!existsSync('.env')) {
 	copyFileSync('.env.example', '.env');
@@ -253,7 +248,7 @@ setInterval(() => {
 	if (reloading || stopping || !existsSync(request) || child.exitCode !== null || child.signalCode !== null) return;
 	rmSync(request, { force: true });
 	try {
-		for (const [k, v] of Object.entries(parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
+		for (const [k, v] of Object.entries(util.parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
 	} catch {}
 	reloading = true;
 	child.kill();
