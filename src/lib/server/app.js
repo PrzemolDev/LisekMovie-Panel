@@ -37,6 +37,18 @@ function init() {
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev), onCheck: (m) => track(db, m) });
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
+	// The server or its whole machine went up or down: ask the API again now, not at the next look in a few minutes, so the pages agree.
+	/** @type {boolean|null} */
+	let running = null;
+	/** @type {boolean|null} */
+	let reachable = null;
+	host.subscribe((h) => {
+		if (h.ok !== reachable && reachable != null) lisek.check().catch(() => {});
+		reachable = h.ok;
+		const now = h.ok ? !!h.status?.service?.running : null;
+		if (now != null && running != null && now !== running) setTimeout(() => lisek.check().then(() => host.check()).catch(() => {}), now ? 5000 : 0).unref?.();
+		running = now ?? running;
+	});
 	if (process.env.PANEL_NO_COLLECTOR !== '1') host.start();
 	// One "is the server up?" sample a minute for the public status page.
 	if (process.env.PANEL_NO_COLLECTOR !== '1')

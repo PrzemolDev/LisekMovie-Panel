@@ -259,6 +259,16 @@ try {
 	await page.locator('.done').filter({ hasText: /It did not help/ }).waitFor({ timeout: 70000 });
 	await shot('8-did-not-help', true);
 
+	// Diagnostyka opened from another tab shows its list and then stays quiet: its own check of the machine
+	// used to tell the page to reload, which checked again, without end.
+	await page.goto(base + '/maszyna');
+	let reloads = 0;
+	page.on('request', (r) => void (r.url().includes('/maszyna/diagnostyka/__data.json') && reloads++));
+	await page.locator('a[href="/maszyna/diagnostyka"]').first().click();
+	await page.locator('.rp button').first().waitFor();
+	await page.waitForTimeout(4000);
+	assert.ok(reloads <= 4, `Diagnostyka asked for its data ${reloads} times in a few seconds`);
+
 	assert.deepEqual(errors, [], 'no errors in the browser');
 	await browser.close();
 	console.log(`repair: OK, screenshots in ${outDir}/`);

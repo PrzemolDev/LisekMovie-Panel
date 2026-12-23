@@ -9,15 +9,16 @@
 export function later(get) {
 	/** @type {{ value: T|null, ready: boolean }} */
 	let s = $state({ value: null, ready: false });
+	let asked = 0, shown = 0;
 	$effect(() => {
-		const p = get();
-		let live = true;
+		const p = get(), nr = ++asked;
+		// The page may ask again before this answer arrives (the live refresh). An answer counts unless a
+		// newer one is already shown: dropping every overtaken answer would leave the page waiting forever.
 		Promise.resolve(p).then((v) => {
-			if (live) s = { value: v, ready: true };
+			if (nr < shown) return;
+			shown = nr;
+			s = { value: v, ready: true };
 		});
-		return () => {
-			live = false;
-		};
 	});
 	return {
 		get value() {
