@@ -25,7 +25,7 @@ export const KIND_TEXT = /** @type {Record<string, string>} */ ({
 const NAME = /^panel-(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)(?:-(auto|manual|safety)|-[0-9a-f]{7})\.db$/;
 
 /** Files next to the database that belong to the panel: its keys to the server machine. */
-const KEY_FILES = ['host_key', 'host_key.pub', 'host_known_hosts', 'host_term_key', 'host_term_key.pub'];
+const KEY_FILES = ['host_key', 'host_key.pub', 'host_known_hosts', 'host_term_key', 'host_term_key.pub', 'pc_key', 'pc_key.pub', 'pc_known_hosts'];
 /**
  * Settings from .env that move to another computer. Only these are ever written from a file: a name like
  * NODE_OPTIONS could run a program. What belongs to one computer (port, address, folders) stays out.

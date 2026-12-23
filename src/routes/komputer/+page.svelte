@@ -28,7 +28,8 @@
 			<h1>{tr("Moje maszyny")}</h1>
 			<p class="lede">{tr("Serwer i twoje komputery w jednym miejscu.")}<Help text="Komputer, na którym działa panel, widać od razu, bez instalowania czegokolwiek. Gdy go wyłączysz albo uśpisz, panel też się zatrzyma i zacznie znowu zbierać dane po włączeniu." /></p>
 		</div>
-		<form method="POST" action="?/check" use:enhance={() => { checking = true; return async ({ update }) => { await update(); checking = false; }; }}><button disabled={checking}><Icon name={checking ? 'spinner' : 'refresh'} size={16} class={checking ? 'spin' : ''} />{tr(checking ? 'Sprawdzam…' : 'Sprawdź teraz')}</button></form>
+		<div class="ha"><a class="btn" href="/komputer/dodaj"><Icon name="plus" size={16} />{tr('Podłącz komputer')}</a>
+		<form method="POST" action="?/check" use:enhance={() => { checking = true; return async ({ update }) => { await update(); checking = false; }; }}><button disabled={checking}><Icon name={checking ? 'spinner' : 'refresh'} size={16} class={checking ? 'spin' : ''} />{tr(checking ? 'Sprawdzam…' : 'Sprawdź teraz')}</button></form></div>
 	</header>
 	{#if data.machines.length}<Verdict hero v={sum} />{/if}
 </section>
@@ -57,6 +58,7 @@
 			</dl>
 			<footer>
 				<a class="btn primary" href={m.href}>{tr("Otwórz")}<Icon name="chevron" size={16} /></a>
+				{#if m.wake}<Confirm action="?/wake" icon="zap" label="Obudź" fields={{ id: m.id }} text="Panel wyśle w sieci domowej sygnał, który włącza ten komputer. Działa, gdy komputer jest podłączony kablem i ma w BIOS-ie włączone „Wake on LAN”. Przez VPN sygnał zwykle nie dociera." />{/if}
 				{#if m.off}
 					<Confirm action="?/connect" icon="link" label="Połącz" fields={{ id: m.id, on: '1' }} text="Panel zacznie znowu sprawdzać tę maszynę co minutę i ostrzegać o problemach." />
 				{:else}
@@ -86,6 +88,7 @@
 	.first { margin-top: var(--s4); }
 	.ph { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 	.lede { margin-bottom: 0; }
+	.ha { display: flex; flex-wrap: wrap; gap: 8px; }
 	.machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; margin-top: 16px; }
 	article { display: flex; flex-direction: column; gap: 14px; padding: 20px; min-width: 0; }
 	article header { display: flex; align-items: center; gap: 12px; }

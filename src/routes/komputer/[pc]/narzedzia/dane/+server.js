@@ -14,7 +14,7 @@ export async function GET({ url, locals, params }) {
 	const what = url.searchParams.get('co') ?? '';
 	if (!Object.hasOwn(JOBS, what)) error(400, 'Nieznane zadanie.');
 	const [verb, log, ms] = JOBS[what];
-	const { a, user, pc } = openPc(locals, params.pc);
+	const { a, user, pc } = openPc(locals, params.pc, true, what === 'bledy');
 	try {
 		const r = await pc.job(verb, undefined, ms);
 		audit(a.db, user.name, log, pc.name(), 'ok');

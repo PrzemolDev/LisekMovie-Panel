@@ -40,6 +40,9 @@ export function localAgent(env = process.env, platform = process.platform, root 
 	return null;
 }
 
+/** ssh could not reach the computer at all. */
+const AWAY = /timed out|No route to host|Network is unreachable|Host is down|Could not resolve|Connection refused|Connection closed|Connection reset|not responding/i;
+
 /** The agent's refusal in plain words. @param {string} m */
 export function explainPc(m) {
 	const t = String(m || '');
@@ -50,7 +53,10 @@ export function explainPc(m) {
 	if (t === 'already planned') return 'Wyłączenie albo restart jest już zaplanowany.';
 	if (t === 'nothing planned') return 'Nic nie było zaplanowane, więc nie ma czego odwoływać.';
 	if (t === 'no screen') return 'Nie da się teraz zrobić zrzutu. Ekran jest pewnie zablokowany albo nikt nie jest zalogowany w Windows.';
-	if (/ENOENT/.test(t)) return 'Na tym komputerze nie ma programu PowerShell, więc panel nie odczyta jego stanu.';
+	if (AWAY.test(t)) return 'Komputer nie odpowiada: jest wyłączony, uśpiony albo nie ma go w tej sieci.';
+	if (/HOST IDENTIFICATION HAS CHANGED|Host key verification failed|host key is known/i.test(t)) return 'Pod tym adresem jest inny komputer niż ten, który podłączono. Jeśli to ten sam komputer po ponownej instalacji Windows, podłącz go jeszcze raz.';
+	if (/Permission denied/i.test(t)) return 'Komputer nie wpuścił panelu. Uruchom na nim jeszcze raz komendę podłączania.';
+	if (/ENOENT/.test(t)) return 'Na tym komputerze brakuje programu, którego panel do tego potrzebuje (PowerShell albo Klient OpenSSH).';
 	return t.slice(0, 300) || 'Komputer nie odpowiedział.';
 }
 
@@ -65,13 +71,14 @@ export function diskState(d) {
 
 /**
  * Plain-language verdict about a computer.
- * @param {any} s @param {{ ok: boolean, error: string|null, off?: boolean }} conn @param {string} name
+ * @param {any} s @param {{ ok: boolean, error: string|null, off?: boolean, away?: boolean }} conn away: a computer that is simply switched off @param {string} name
  */
 export function pcReport(s, conn, name) {
 	/** @type {{level: 'ok'|'warn'|'bad'|'info', title: string, text: string, href?: string}[]} */
 	const items = [];
 	const none = { mem: null, disks: /** @type {any[]} */ ([]), temp: null };
 	if (conn.off) return { level: /** @type {const} */ ('info'), items: [{ level: /** @type {const} */ ('info'), title: `${name}: rozłączony`, text: 'Panel nie pyta teraz tego komputera o nic. Kliknij „Połącz”, żeby znowu widzieć jego stan.' }], ...none };
+	if (conn.away) return { level: /** @type {const} */ ('info'), items: [{ level: /** @type {const} */ ('info'), title: `${name} jest offline`, text: conn.error ?? '' }], ...none };
 	if (!conn.ok || !s) return { level: /** @type {const} */ ('bad'), items: [{ level: conn.error ? /** @type {const} */ ('bad') : /** @type {const} */ ('info'), title: conn.error ? `${name}: brak połączenia` : `${name}: jeszcze sprawdzam`, text: conn.error || 'Pierwszy odczyt trwa kilka sekund.' }], ...none };
 	const mem = s.mem?.total ? Math.round(((s.mem.total - s.mem.available) / s.mem.total) * 100) : null;
 	const disks = (s.disks ?? []).map(diskState);
@@ -180,20 +187,21 @@ function createLive(agent) {
 
 /**
  * Watches the computers once a minute, keeps their history and says when something needs attention.
- * @param {{ db: import('node:sqlite').DatabaseSync, notify?: (ev: any[]) => void, log?: (m: string) => void, env?: NodeJS.ProcessEnv, ask?: typeof askAgent }} o
+ * @param {{ db: import('node:sqlite').DatabaseSync, notify?: (ev: any[]) => void, log?: (m: string) => void, env?: NodeJS.ProcessEnv, ask?: typeof askAgent, remotes?: ReturnType<typeof import('./pc-remote.js').createRemotes> }} o
  */
-export function createPcs({ db, notify = () => {}, log = console.log, env = process.env, ask = askAgent }) {
+export function createPcs({ db, remotes, notify = () => {}, log = console.log, env = process.env, ask = askAgent }) {
 	const agent = localAgent(env);
 	/** @type {Set<() => void>} */
 	const subs = new Set();
 	/** @type {NodeJS.Timeout|undefined} */
 	let timer;
 
-	/** @param {string} id @param {string} fallback @param {() => Agent|null} how */
-	function makePc(id, fallback, how) {
-		const st = { ok: false, error: /** @type {string|null} */ (null), okAt: /** @type {string|null} */ (null), checkedAt: /** @type {string|null} */ (null), status: /** @type {any} */ (null), failures: 0 };
+	/** @param {string} id @param {string} fallback @param {() => Agent|null} how @param {boolean} [far] another computer, not the one the panel runs on */
+	function makePc(id, fallback, how, far = false) {
+		const st = { ok: false, error: /** @type {string|null} */ (null), okAt: /** @type {string|null} */ (null), checkedAt: /** @type {string|null} */ (null), status: /** @type {any} */ (null), failures: 0, away: false };
 		/** @type {any[]} */
 		let history = getSetting(db, `pc_history:${id}`, []);
+		if (history.length) st.okAt = new Date(history[history.length - 1].t).toISOString();
 		/** @type {Record<string, boolean>} */
 		const said = getSetting(db, `pc_said:${id}`, {});
 		let saves = 0;
@@ -201,7 +209,7 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 		let running = null;
 		const off = () => getSetting(db, `pc_off:${id}`, false) === true;
 		const name = () => getSetting(db, `pc_name:${id}`, '') || st.status?.hostname || fallback;
-		const conn = () => ({ ok: st.ok, error: st.error, off: off() });
+		const conn = () => ({ ok: st.ok, error: st.error, off: off(), away: st.away });
 
 		function events() {
 			const out = [];
@@ -214,6 +222,15 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 				['temp', r.temp != null && r.temp >= LIMITS.tempBad, () => ev('warn', `🔥 ${n}: ${Math.round(r.temp ?? 0)}°C`, 'Komputer się przegrzewa.')],
 				['smart', (st.status.drives ?? []).some((/** @type {any} */ d) => d.smart === false), () => ev('bad', `💽 ${n}: dysk zgłasza problem`, 'Zrób kopię ważnych plików.')]
 			] : [];
+			// A computer that went away and came back: said once each way, after a few minutes, not at every blink of the Wi-Fi.
+			const gone = (/** @type {string} */ level, /** @type {string} */ title, /** @type {string} */ text) => ({ ...ev(level, title, text), kind: 'pc_gone' });
+			if (far && !st.ok && st.failures === 3 && st.okAt && !said.gone) {
+				said.gone = true;
+				out.push(gone('warn', `💻 ${n} zniknął z sieci`, st.error ?? ''));
+			} else if (st.ok && said.gone) {
+				delete said.gone;
+				out.push(gone('ok', `💻 ${n} jest znowu online`, ''));
+			}
 			for (const [key, on, make] of checks) {
 				if (on && !said[key]) out.push(make());
 				if (on) said[key] = true;
@@ -230,7 +247,7 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 				const s = await ask(a, ['status']);
 				if (s?.ok === false) throw new Error(explainPc(s.message));
 				if (!s || s.agent == null) throw new Error('Komputer odpowiedział czymś nieznanym.');
-				Object.assign(st, { ok: true, error: null, status: s, failures: 0, okAt: new Date().toISOString() });
+				Object.assign(st, { ok: true, away: false, error: null, status: s, failures: 0, okAt: new Date().toISOString() });
 				const now = Date.now();
 				const r = pcReport(s, conn(), name());
 				const prev = history.at(-1);
@@ -249,6 +266,7 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 			} catch (e) {
 				st.ok = false;
 				st.error = /** @type {Error} */ (e).message;
+				st.away = far && (st.error === explainPc('timed out') || st.error === 'Komputer nie odpowiedział na czas.');
 				if (++st.failures === 1) log(`${name()}: ${st.error}`);
 			}
 			st.checkedAt = new Date().toISOString();
@@ -261,6 +279,7 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 
 		return {
 			id,
+			far,
 			live: createLive(how),
 			name,
 			/** Two pages asking at once share one reading. */
@@ -273,6 +292,7 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 				setSetting(db, `pc_off:${id}`, !on);
 				if (!on) {
 					st.ok = false;
+					st.away = false;
 					st.error = null;
 				}
 			},
@@ -295,11 +315,29 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 
 	/** @type {ReturnType<typeof makePc>[]} */
 	const list = agent ? [makePc('local', hostname() || 'Ten komputer', () => agent)] : [];
+	const remote = (/** @type {{ id: string, name: string }} */ r) => makePc(r.id, r.name, () => remotes?.agent(r.id) ?? null, true);
+	for (const r of remotes?.list() ?? []) list.push(remote(r));
 	const checkAll = () => list.forEach((p) => p.check().catch(() => {}));
 	return {
 		list: () => list,
 		/** @param {string} id */
 		find: (id) => list.find((p) => p.id === id) ?? null,
+		/** Another computer from now on (or the same one at a new address). @param {{ id: string, name: string }} r */
+		add(r) {
+			const old = list.findIndex((p) => p.id === r.id);
+			if (old >= 0) list.splice(old, 1)[0].live.stop();
+			const p = remote(r);
+			list.push(p);
+			return p;
+		},
+		/** @param {string} id */
+		remove(id) {
+			const at = list.findIndex((p) => p.id === id && p.far);
+			if (at < 0) return;
+			list.splice(at, 1)[0].live.stop();
+			for (const k of ['history', 'said', 'off', 'name']) db.prepare('DELETE FROM settings WHERE key = ?').run(`pc_${k}:${id}`);
+			db.prepare('DELETE FROM pc_metrics WHERE pc = ?').run(id);
+		},
 		/** The system of the computer the panel runs on, for what only Windows can do. */
 		windows: env.PANEL_PC_AGENT ? true : process.platform === 'win32',
 		start() {

@@ -64,11 +64,12 @@
 				<p>{tr('Wyłączenie i restart zaczynają się po minucie, więc zdążysz je odwołać. Uśpienie działa od razu.')}</p>
 				{#if here}<p class="small mute">{tr('Tego komputera nie włączysz ani nie obudzisz z panelu, bo panel działa właśnie na nim.')}</p>{/if}
 				<div class="row">
-					<Confirm danger action="?/power" icon="restart" label="Uruchom ponownie" fields={{ what: 'restart' }} text={`Wszystkie programy się zamkną, a niezapisana praca przepadnie.${note} Po restarcie panel wróci, jeśli włącza się razem z Windows.`} />
-					<Confirm action="?/power" icon="moon" label="Uśpij" fields={{ what: 'sleep' }} text={`Programy zostaną otwarte, a komputer przestanie pracować do czasu obudzenia.${note} Obudzisz go klawiaturą albo przyciskiem.`} />
-					<Confirm danger action="?/power" icon="power" label="Wyłącz" fields={{ what: 'off' }} text={`Wszystkie programy się zamkną, a niezapisana praca przepadnie.${note} Komputer włączysz tylko przyciskiem.`} />
+					<Confirm danger action="?/power" icon="restart" label="Uruchom ponownie" fields={{ what: 'restart' }} text={`Wszystkie programy się zamkną, a niezapisana praca przepadnie.${here ? `${note} Po restarcie panel wróci, jeśli włącza się razem z Windows.` : ''}`} />
+					<Confirm action="?/power" icon="moon" label="Uśpij" fields={{ what: 'sleep' }} text={`Programy zostaną otwarte, a komputer przestanie pracować do czasu obudzenia.${note} Obudzisz go klawiaturą${here ? '' : ', z panelu'} albo przyciskiem.`} />
+					<Confirm danger action="?/power" icon="power" label="Wyłącz" fields={{ what: 'off' }} text={`Wszystkie programy się zamkną, a niezapisana praca przepadnie.${note} Komputer włączysz przyciskiem${here ? '' : ' albo z panelu, jeśli obsługuje budzenie przez sieć'}.`} />
 				</div>
 			</article>
+			{#if here}
 			<article class="card">
 				{@render head('trash', 'Sprzątanie', 'sprzatanie', 'Sprawdź, ile można zwolnić')}
 				{#if clean}
@@ -93,6 +94,7 @@
 					{:else}<ul class="lines">{#each upd.apps as u}<li><span><b>{u.name}</b><small class="mono">{u.id}</small></span><span class="num small">{u.have} → {u.next}</span></li>{/each}</ul><p class="small mute">{tr('Zaktualizujesz je w terminalu: zakładka Terminal → Naprawa → „Zaktualizuj jeden program”.')}</p>{/if}
 				{:else}<p>{tr('Panel zapyta Windows i spis programów (winget). Trwa to do paru minut. Niczego nie zainstaluje.')}</p>{/if}
 			</article>
+			{/if}
 			<article class="card">
 				{@render head('log', 'Błędy z ostatnich 7 dni', 'bledy', 'Pokaż błędy')}
 				{#if got.bledy?.r}
@@ -102,12 +104,14 @@
 				{:else}<p>{tr('Lista błędów zapisanych przez Windows. Przydaje się, gdy komputer sam się wyłącza albo program się zawiesza.')}</p>{/if}
 			</article>
 		</div>
+		{#if here}
 		<article class="card shot">
 			{@render head('image', 'Zrzut ekranu', 'ekran', 'Zrób zrzut')}
 			{#if shot}<img src={`data:image/jpeg;base64,${shot.jpeg}`} alt={tr('Ekran komputera')} />
 				<p class="small mute">{tr(ago(got.ekran.at))} · <a href={`data:image/jpeg;base64,${shot.jpeg}`} download="ekran.jpg">{tr('Zapisz obrazek')}</a></p>
 			{:else}<p>{tr('Zobaczysz to, co jest teraz na ekranie. Panel nigdzie nie zapisuje obrazka. Zadziała, gdy ktoś jest zalogowany w Windows i ekran nie jest zablokowany.')}</p>{/if}
 		</article>
+		{/if}
 	{/if}
 </section>
 

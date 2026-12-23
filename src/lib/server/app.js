@@ -16,6 +16,7 @@ import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
 import { createPcs } from './pc.js';
 import { createPcAccess } from './pc-access.js';
+import { createRemotes } from './pc-remote.js';
 import { startShell } from './pc-shell.js';
 import { createPcFiles, linuxTrash } from './pc-files.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
@@ -43,7 +44,8 @@ function init() {
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev), onCheck: (m) => track(db, m) });
-	const pcs = createPcs({ db, notify: (ev) => notifier.push(ev) });
+	const remotes = createRemotes(db, dataDir);
+	const pcs = createPcs({ db, remotes, notify: (ev) => notifier.push(ev) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') pcs.start();
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	// The server or its whole machine went up or down: ask the API again now, not at the next look in a few minutes, so the pages agree.
@@ -115,6 +117,7 @@ function init() {
 		lisek,
 		host,
 		pcs,
+		remotes,
 		pcAccess,
 		pcTerminals,
 		pcFiles,

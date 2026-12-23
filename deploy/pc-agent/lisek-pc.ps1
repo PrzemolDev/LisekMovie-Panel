@@ -11,7 +11,7 @@
 #   updates, errors   what waits to be updated, what Windows wrote down as errors
 # It reads and answers; it never asks for administrator rights. Keep this file in plain ASCII:
 # Windows PowerShell reads a file without a BOM in the old code page of the computer.
-param([string]$Verb = 'status', [string]$Arg1 = '', [string]$Arg2 = '')
+param([string]$Verb = 'status', [string]$Arg1 = '')
 
 $AGENT = 1
 $ErrorActionPreference = 'SilentlyContinue'
@@ -20,7 +20,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 if ($env:SSH_ORIGINAL_COMMAND) {
 	$w = @($env:SSH_ORIGINAL_COMMAND.Trim() -split '\s+')
-	$Verb = $w[0]; $Arg1 = [string]$w[1]; $Arg2 = [string]$w[2]
+	$Verb = $w[0]; $Arg1 = [string]$w[1]
+	# From another computer: its state, the errors and the power switch. Nothing else, whoever asks.
+	if ($Verb -notin 'status', 'live', 'errors', 'power') { $Verb = 'no' }
 }
 
 function Out-Line($o) {

@@ -1,7 +1,7 @@
 // The Komputer pages end to end in a real browser, with a stand-in for a Windows laptop (tests/fake-pc.mjs).
 // Run after `npm run build`: npm run test:pc      Screenshots go to test-results/pc/.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -21,11 +21,21 @@ writeFileSync(join(docs, 'notatki.txt'), 'Zażółć gęślą jaźń\n');
 writeFileSync(join(docs, 'program.exe'), Buffer.alloc(3000));
 writeFileSync(join(docs, 'Rachunki', 'prad-listopad.txt'), 'prąd');
 writeFileSync(join(docs, 'pendrive.txt'), 'x');
+// Another computer: a stand-in for ssh that only answers at one address.
+const bin = join(dir, 'bin');
+mkdirSync(bin);
+writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+case "$*" in *lisek-panel@192.168.1.30*) ;; *) echo "ssh: connect to host x port 22: No route to host" >&2; exit 255;; esac
+while [ "$1" != lisek-panel@192.168.1.30 ]; do shift; done
+shift
+exec "${process.execPath}" "${resolve('tests/fake-pc.mjs')}" $*
+`);
+chmodSync(join(bin, 'ssh'), 0o755);
 const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['ignore', 'ignore', 'inherit'],
-		env: { ...process.env, HOME: home, OneDrive: '', BODY_SIZE_LIMIT: '40M', DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'PCTEST1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs'), FAKE_PC_LOG: pcLog }
+		env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, OneDrive: '', BODY_SIZE_LIMIT: '40M', DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'PCTEST1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs'), FAKE_PC_LOG: pcLog }
 	})
 ];
 const asked = () => readFileSync(pcLog, 'utf8').split('\n');
@@ -239,7 +249,50 @@ try {
 	await done(/Odwołane/);
 	assert.deepEqual(asked().filter((l) => l.startsWith('power')), ['power restart', 'power cancel']);
 
-	// 8. Closed now: the panel asks for the key again.
+	// 8. Another computer: the command, the code, its pages, a new address, and gone again.
+	await page.goto(base + '/komputer');
+	await page.getByRole('link', { name: 'Podłącz komputer' }).click();
+	await page.getByText('Wklej tu kod, który się pojawi').waitFor();
+	await page.fill('textarea[name=code]', 'LISEK-abc');
+	await page.getByRole('button', { name: 'Podłącz', exact: true }).click();
+	await page.getByText('To nie jest cały kod').waitFor();
+	await shot('dodaj');
+	const far = (/** @type {string[]} */ ips) => 'LISEK-' + Buffer.from(JSON.stringify({ v: 1, name: 'STACJONARNY', ips, port: 22, mac: 'aa:bb:cc:dd:ee:ff', key: 'ssh-ed25519 ' + 'A'.repeat(68) })).toString('base64url');
+	await page.fill('textarea[name=code]', far(['192.168.1.99']));
+	await page.getByRole('button', { name: 'Podłącz', exact: true }).click();
+	await page.getByText('Kod jest dobry, ale komputer nie odpowiada').waitFor();
+	await page.fill('textarea[name=code]', far(['10.0.0.9', '192.168.1.30']));
+	await page.getByRole('button', { name: 'Podłącz', exact: true }).click();
+	await page.waitForURL(/\/komputer\/pc[a-z0-9]+$/);
+	const farPage = page.url();
+	await page.getByText('na żywo').first().waitFor();
+	assert.equal(await page.getByRole('link', { name: 'Terminal', exact: true }).count(), 0);
+	for (const p of ['/terminal', '/pliki', '/pliki/lista?p=x']) assert.equal((await page.request.get(farPage + p)).status(), 404, p);
+	assert.equal((await page.request.get(farPage + '/narzedzia/dane?co=ekran')).status(), 404);
+	await page.goto(farPage + '/narzedzia');
+	await page.getByRole('button', { name: 'Pokaż błędy' }).click();
+	await page.getByText('Microsoft-Windows-Kernel-Power').waitFor();
+	assert.equal(await page.getByRole('button', { name: 'Zrób zrzut' }).count(), 0);
+	await shot('drugi-narzedzia');
+	await page.goto(farPage + '/bezpieczenstwo');
+	await page.getByText('Jak odłączyć na stałe').waitFor();
+	await shot('drugi-bezpieczenstwo');
+	await page.fill('input[name=host]', '8.8.8.8');
+	await page.getByRole('button', { name: 'Zmień adres' }).click();
+	await done(/Wpisz adres z sieci domowej/);
+	await page.fill('input[name=host]', '192.168.1.40');
+	await page.getByRole('button', { name: 'Zmień adres' }).click();
+	await done(/jeszcze nie odpowiada/);
+	await page.goto(base + '/komputer');
+	await page.getByRole('button', { name: 'Obudź' }).waitFor();
+	await shot('lista-offline');
+	await page.goto(farPage + '/bezpieczenstwo');
+	await page.getByRole('button', { name: 'Usuń z panelu' }).click();
+	await page.locator('dialog[open] .row button:last-child').click();
+	await page.waitForURL(base + '/komputer');
+	assert.equal((await page.request.get(farPage)).status(), 404);
+
+	// 9. Closed now: the panel asks for the key again.
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByRole('button', { name: 'Zamknij teraz' }).click();
 	await page.locator('dialog[open] .row button:last-child').click();
@@ -250,7 +303,7 @@ try {
 	assert.equal((await page.request.get(base + '/komputer/local/terminal/io?id=x')).status(), 423);
 	assert.equal((await page.request.get(url(join(docs, 'pendrive.txt')))).status(), 423);
 
-	// 9. Somebody opens the panel through a public name: everything that controls the computer stops.
+	// 10. Somebody opens the panel through a public name: everything that controls the computer stops.
 	assert.ok((await page.request.get(base + '/login', { headers: { Host: 'panel.example.com' } })).status() < 500);
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByText('Niebezpiecznie: panel widać z internetu').waitFor();

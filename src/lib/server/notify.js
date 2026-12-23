@@ -17,6 +17,7 @@ export const EVENT_KINDS = {
 	host_service: { label: 'Serwer LisekMovie na maszynie przestał działać (i gdy wraca)', default: true },
 	host_warn: { label: 'Maszyna: pełny dysk, awaria dysku, przegrzanie, praca na baterii, nieudana aktualizacja', default: true },
 	pc_warn: { label: 'Mój komputer: mało miejsca, awaria dysku, przegrzanie', default: true },
+	pc_gone: { label: 'Mój drugi komputer zniknął z sieci (i gdy wraca)', default: true },
 	token: { label: 'Token GitHuba niedługo wygaśnie', default: true }
 };
 

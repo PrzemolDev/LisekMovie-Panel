@@ -3,6 +3,7 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { hostReport } from '#lib/server/host.js';
+import { wake } from '#lib/server/pc-remote.js';
 
 /** Address in the home network: the card with a way out first, never a virtual one. @param {any} s */
 const address = (s) => {
@@ -15,7 +16,7 @@ const numbers = (s, r) => ({ cpu: s?.cpu ?? null, mem: r.mem, temp: r.temp, os: 
 export function load({ depends }) {
 	depends('app:host');
 	depends('app:pc');
-	const { host, pcs } = app();
+	const { host, pcs, remotes } = app();
 	const h = host.get();
 	/** @type {any[]} */
 	const machines = [];
@@ -26,7 +27,7 @@ export function load({ depends }) {
 	for (const p of pcs.list()) {
 		const g = p.get();
 		const r = p.report();
-		machines.push({ id: p.id, kind: 'pc', here: p.id === 'local', name: g.name, href: `/komputer/${p.id}`, ok: g.ok, off: g.off, okAt: g.okAt, checkedAt: g.checkedAt, verdict: r.items[0], ...numbers(g.status, r) });
+		machines.push({ id: p.id, kind: 'pc', here: p.id === 'local', name: g.name, href: `/komputer/${p.id}`, wake: p.far && !g.ok && !g.off && !!remotes.list().find((x) => x.id === p.id)?.mac, ok: g.ok, off: g.off, okAt: g.okAt, checkedAt: g.checkedAt, verdict: r.items[0], ...numbers(g.status, r) });
 	}
 	return { machines, serverMissing: !h.configured, localMissing: !pcs.find('local') };
 }
@@ -42,6 +43,22 @@ export const actions = {
 		const { host, pcs } = app();
 		await Promise.all([host.check(), ...pcs.list().map((p) => p.check())]);
 		return { ok: 'Sprawdzone.' };
+	},
+	wake: async ({ request, locals }) => {
+		const { pcs, remotes, db, actionsEnabled } = app();
+		if (!actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		const id = String((await request.formData()).get('id') ?? '');
+		const r = remotes.list().find((x) => x.id === id), pc = pcs.find(id);
+		if (!r || !pc) return fail(404, { error: 'Nie ma takiej maszyny.' });
+		try {
+			await wake(r.mac);
+			audit(db, locals.user?.name ?? '?', 'Komputer: obudź', pc.name(), 'wysłano sygnał');
+			for (const s of [20, 45, 90]) setTimeout(() => pc.check().catch(() => {}), s * 1000).unref();
+			return { ok: 'Wysłano sygnał budzenia. Komputer powinien pojawić się tu w ciągu dwóch minut.' };
+		} catch (e) {
+			audit(db, locals.user?.name ?? '?', 'Komputer: obudź', pc.name(), 'błąd: ' + /** @type {Error} */ (e).message);
+			return fail(502, { error: /** @type {Error} */ (e).message });
+		}
 	},
 	connect: async ({ request, locals }) => {
 		const f = await request.formData();

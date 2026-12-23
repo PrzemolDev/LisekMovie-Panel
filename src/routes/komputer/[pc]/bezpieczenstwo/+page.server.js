@@ -1,15 +1,18 @@
 // The switch for the terminal, the files and the power of the owner's computers, and who can reach the panel.
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
+import { isIPv4 } from 'node:net';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { gateState } from '#lib/server/pc-gate.js';
-import { OPEN_MINUTES } from '#lib/server/pc-access.js';
+import { OPEN_MINUTES, isHome } from '#lib/server/pc-access.js';
+import { removeCommand } from '#lib/server/pc-remote.js';
 import { canDo } from '#lib/roles.js';
 
-export function load({ locals, depends }) {
+export function load({ locals, depends, params }) {
 	depends('app:pc');
-	return { gate: gateState(locals), minutes: OPEN_MINUTES, actionsEnabled: app().actionsEnabled };
+	const r = app().remotes.list().find((x) => x.id === params.pc);
+	return { gate: gateState(locals), minutes: OPEN_MINUTES, actionsEnabled: app().actionsEnabled, remote: r ? { host: r.host, mac: r.mac, removeCommand } : null };
 }
 
 /** @param {any} event @param {string} what */
@@ -63,6 +66,28 @@ export const actions = {
 		if (s) a.pcTerminals.close(s, 'zamknięte w panelu');
 		audit(a.db, locals.user?.name ?? '?', 'Sterowanie komputerem: zamknij', a.pcs.find(params.pc)?.name() ?? '?', 'ok');
 		return { ok: 'Zamknięte. Następnym razem panel znowu poprosi o potwierdzenie.' };
+	},
+	// Another computer: forget it here. The program there is removed with a command on that computer.
+	forget: async ({ locals, params }) => {
+		const a = app();
+		const pc = a.pcs.find(params.pc);
+		if (!pc?.far) return fail(404, { error: 'Nie ma takiego komputera.' });
+		const name = pc.name();
+		a.pcs.remove(params.pc);
+		a.remotes.remove(params.pc);
+		audit(a.db, locals.user?.name ?? '?', 'Komputer: usuń z panelu', name, 'ok');
+		redirect(303, '/komputer');
+	},
+	address: async ({ request, locals, params }) => {
+		const a = app();
+		const pc = a.pcs.find(params.pc);
+		const host = String((await request.formData()).get('host') ?? '').trim();
+		if (!pc?.far) return fail(404, { error: 'Nie ma takiego komputera.' });
+		if (!isIPv4(host) || !isHome(host)) return fail(400, { error: 'Wpisz adres z sieci domowej albo VPN, na przykład 192.168.1.30.' });
+		a.remotes.move(params.pc, host);
+		audit(a.db, locals.user?.name ?? '?', 'Komputer: zmień adres', `${pc.name()}: ${host}`, 'ok');
+		await pc.check();
+		return pc.get().ok ? { ok: 'Zmieniono. Komputer odpowiada.' } : { ok: 'Zmieniono adres, ale komputer jeszcze nie odpowiada.' };
 	},
 	// The owner closed the way in from the internet: check again from now on.
 	fixed: async (e) => {

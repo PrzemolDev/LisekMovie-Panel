@@ -10,16 +10,22 @@ export function gateState(locals) {
 	return { admin, blocked: pcAccess.blocked(), reach: pcAccess.reach(), on: pcAccess.on(), open: admin && pcAccess.opened(locals.sid, false) };
 }
 
+/** The terminal and the files are only for the computer the panel runs on. @param {string|undefined} id */
+export function onlyHere(id) {
+	const pc = app().pcs.find(String(id));
+	if (!pc || pc.far) error(404, 'Nie ma takiego komputera.');
+}
+
 /**
  * The computer, for a signed-in administrator who confirmed it is them a short time ago. Anything else is refused.
- * @param {App.Locals} locals @param {string|undefined} id @param {boolean} [touch] counts as "still using it"
+ * @param {App.Locals} locals @param {string|undefined} id @param {boolean} [touch] counts as "still using it" @param {boolean} [far] also another computer: only for its power and errors
  */
-export function openPc(locals, id, touch = true) {
+export function openPc(locals, id, touch = true, far = false) {
 	const a = app();
 	const user = locals.user;
 	if (!user || !canDo(user.role, 'admin')) error(403, 'Tylko administrator.');
 	const pc = a.pcs.find(String(id));
-	if (!pc) error(404, 'Nie ma takiego komputera.');
+	if (!pc || (pc.far && !far)) error(404, 'Nie ma takiego komputera.');
 	const why = a.pcAccess.blocked();
 	if (why) error(403, why);
 	if (!a.pcAccess.opened(locals.sid, touch)) error(423, 'Potwierdź jeszcze raz, że to ty.');

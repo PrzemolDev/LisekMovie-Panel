@@ -2,12 +2,13 @@
 import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
-import { gateState, openPc } from '#lib/server/pc-gate.js';
+import { gateState, onlyHere, openPc } from '#lib/server/pc-gate.js';
 import { explainFs } from '#lib/server/pc-files.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { plural } from '#lib/format.js';
 
 export async function load({ locals, url, depends, params }) {
+	onlyHere(params.pc);
 	depends('app:pc');
 	const gate = gateState(locals);
 	if (!gate.open) return { gate, places: [], list: null, dir: '', error: null };

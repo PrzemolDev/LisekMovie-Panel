@@ -25,7 +25,7 @@ export function load({ params, url, depends }) {
 		ranges: Object.entries(RANGES).map(([key, r]) => ({ key, label: r.label, has: key === '24h' || (first != null && first <= Date.now() - r.ms / 3) })),
 		limits: PC_LIMITS,
 		actionsEnabled,
-		canKill: pcs.windows
+		canKill: pcs.windows && !pc.far
 	};
 }
 
@@ -39,7 +39,7 @@ export const actions = {
 		if (pcAccess.reach().level === 'public') return fail(403, { error: 'Panel widać z internetu, więc sterowanie komputerem jest zablokowane. Zobacz zakładkę Bezpieczeństwo.' });
 		if (!actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
 		const pc = pcs.find(params.pc);
-		if (!pc) return fail(404, { error: 'Nie ma takiego komputera.' });
+		if (!pc || pc.far) return fail(404, { error: 'Nie ma takiego komputera.' });
 		const name = String((await request.formData()).get('name') ?? '').slice(0, 200);
 		if (!name) return fail(400, { error: 'Nie wiadomo, który program zamknąć.' });
 		const note = (/** @type {string} */ r) => audit(db, locals.user?.name ?? '?', 'Zakończ program', `${pc.name()}: ${name}`, r);

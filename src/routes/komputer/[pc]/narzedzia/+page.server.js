@@ -18,12 +18,12 @@ export function load({ locals, params, depends }) {
 	depends('app:pc');
 	const p = planned.get(params.pc);
 	if (p && p.at < Date.now() - 5000) planned.delete(params.pc);
-	return { gate: gateState(locals), windows: app().pcs.windows, planned: planned.get(params.pc) ?? null };
+	return { gate: gateState(locals), windows: app().pcs.windows || !!app().pcs.find(params.pc)?.far, planned: planned.get(params.pc) ?? null };
 }
 
 export const actions = {
 	power: async ({ request, locals, params }) => {
-		const { a, user, pc } = openPc(locals, params.pc);
+		const { a, user, pc } = openPc(locals, params.pc, true, true);
 		const what = String((await request.formData()).get('what'));
 		const p = Object.hasOwn(POWER, what) ? POWER[what] : null;
 		if (!p) return fail(400, { error: 'Nieznana akcja.' });

@@ -1,6 +1,9 @@
 <!-- One switch for the terminal, the files and the power, and an honest answer to "who can reach this panel?". -->
 <script>
 	import { useTr } from '#lib/i18n.js';
+	import { enhance } from '$app/forms';
+	import CopyText from '#lib/components/CopyText.svelte';
+	import { toast } from '#lib/toast.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -54,6 +57,18 @@
 			<p class="small mute">{tr('Panel sam pilnuje adresów, z których ktoś go otwiera. Gdy zauważy wejście z internetu, od razu blokuje terminal, pliki i wyłączanie komputera.')}</p>
 		</article>
 	</div>
+	{#if data.remote && g.admin}
+		<article class="card far">
+			<h2><Icon name="link" size={18} />{tr('Połączenie z tym komputerem')}</h2>
+			<p>{tr('Połączenie jest szyfrowane. Panel ma tam osobne konto bez praw administratora i może uruchomić tylko jeden program: ten, który czyta stan, pokazuje błędy oraz wyłącza i usypia komputer.')}</p>
+			<form class="addr" method="POST" action="?/address" use:enhance={() => async ({ result, update }) => { const d = /** @type {any} */ (result).data ?? {}; toast(d.ok ? 'ok' : 'bad', d.ok ?? d.error ?? 'Nie udało się.'); await update({ reset: false }); }}>
+				<label>{tr('Adres w sieci')}<input name="host" value={data.remote.host} required inputmode="decimal" autocomplete="off" /></label><button>{tr('Zmień adres')}</button>
+			</form>
+			<h3>{tr('Jak odłączyć na stałe')}</h3>
+			<ol><li>{tr('Na tamtym komputerze otwórz PowerShell jako administrator i wklej komendę. Usunie konto, program i ustawienia.')}<CopyText text={data.remote.removeCommand} /></li><li>{tr('Potem usuń komputer z panelu.')}</li></ol>
+			<div class="row"><Confirm danger action="?/forget" icon="trash" label="Usuń z panelu" text="Komputer zniknie z listy razem z historią wykresów. Program na tamtym komputerze usuniesz komendą wyżej." /></div>
+		</article>
+	{/if}
 </section>
 
 <style>
@@ -63,6 +78,11 @@
 	h2 :global(.ico) { color: var(--gold-ink); }
 	p { margin: 0; }
 	ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--ink-2); }
+	.far { margin-top: 14px; }
+	h3 { margin: 6px 0 0; font-size: var(--t-md); }
+	ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+	.addr { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+	.addr label { display: grid; gap: 6px; font-size: var(--t-sm); font-weight: 600; }
 	.row { margin-top: auto; padding-top: 6px; }
 	@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
 </style>
