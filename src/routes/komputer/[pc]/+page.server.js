@@ -1,6 +1,6 @@
 // One of the owner's computers: verdict, live numbers, history and the programs that use the most.
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { deviceHistory } from '#lib/server/devices.js';
 import { RANGES, oldest, series } from '#lib/server/metrics.js';
@@ -37,7 +37,7 @@ export const actions = {
 	kill: async ({ params, request, locals }) => {
 		const { db, pcs, actionsEnabled, pcAccess } = app();
 		if (pcAccess.reach().level === 'public') return fail(403, { error: 'Panel widać z internetu, więc sterowanie komputerem jest zablokowane. Zobacz zakładkę Bezpieczeństwo.' });
-		if (!actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { error: actionsOff() });
 		const pc = pcs.find(params.pc);
 		if (!pc || pc.far) return fail(404, { error: 'Nie ma takiego komputera.' });
 		const name = String((await request.formData()).get('name') ?? '').slice(0, 200);

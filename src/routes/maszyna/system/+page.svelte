@@ -165,11 +165,11 @@
 			{/if}
 			{#if data.actionsEnabled}
 				<div class="acts">
-					<Confirm action="?/power" icon="restart" label="Uruchom maszynę ponownie" danger totp fields={{ what: 'reboot' }} blocked={noRoot ?? (updating ? busyWhy : null)}
-						text={`Maszyna ${data.hostName} uruchomi się ponownie za 5 sekund. Wraca zwykle po 1–3 minutach; serwer LisekMovie włączy się sam.`}
+					<Confirm action="?/power" icon="restart" label="Uruchom maszynę ponownie" danger totp wait fields={{ what: 'reboot' }} blocked={noRoot ?? (updating ? busyWhy : null)}
+						effects={[['restart', `Maszyna ${data.hostName} wyłączy się i włączy od nowa. Wraca zwykle po 1–3 minutach.`], ['server', 'Serwer LisekMovie i baza zatrzymają się na ten czas, a potem włączą się same.'], ['ok', 'Dane zostają.', 'ok']]}
 						interrupts="Oglądanie zatrzyma się u wszystkich na 1–3 minuty." />
-					<Confirm action="?/power" icon="power" label="Wyłącz maszynę" danger totp fields={{ what: 'poweroff' }} blocked={noRoot ?? (updating ? busyWhy : null)}
-						text={`Maszyna ${data.hostName} wyłączy się za 5 sekund. Z panelu nie da się jej potem włączyć: trzeba nacisnąć przycisk zasilania na maszynie.`}
+					<Confirm action="?/power" icon="power" label="Wyłącz maszynę" danger totp wait fields={{ what: 'poweroff' }} blocked={noRoot ?? (updating ? busyWhy : null)}
+						effects={[['power', `Maszyna ${data.hostName} się wyłączy, a serwer LisekMovie i baza się zatrzymają.`], ['warn', 'Z panelu nie da się jej potem włączyć. Ktoś musi nacisnąć przycisk zasilania na maszynie.', 'warn'], ['ok', 'Dane zostają.', 'ok']]}
 						interrupts="Serwer LisekMovie przestanie działać, dopóki ktoś nie włączy maszyny." />
 					<Confirm action="?/power" icon="calendar" label="Zaplanuj o godzinie…" totp fields={{ what, at }} blocked={noRoot}
 						text="Maszyna uruchomi się ponownie albo wyłączy o podanej godzinie (najbliższej takiej). Dobra pora to noc, gdy nikt nie ogląda. Do tego czasu możesz to anulować.">

@@ -2,7 +2,8 @@
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { openDb } from './db.js';
+import { getSetting, openDb, setSetting } from './db.js';
+import { createDelayed } from './delayed.js';
 import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
 import { createLimiter } from './auth.js';
@@ -22,6 +23,9 @@ import { createPcFiles, linuxTrash } from './pc-files.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 import { track } from './incidents.js';
+
+/** Why the panel only shows and changes nothing on the machine, GitHub and the computers, or null. @param {import('node:sqlite').DatabaseSync} db */
+const offText = (db) => (process.env.PANEL_ACTIONS !== '1' ? 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' : getSetting(db, 'actions_locked', false) === true ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : null);
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
@@ -72,7 +76,7 @@ function init() {
 		}, 60e3).unref?.();
 	const pcAccess = createPcAccess({
 		db,
-		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		off: () => offText(db),
 		onPublic: (why) => {
 			// Who came is not known here: the page and the message say only that the door is open.
 			notifier.push([{ kind: 'pc_warn', repo: '', label: 'Panel', title: '🌐 Panel widać z internetu', text: `${why} Terminal, pliki i wyłączanie komputera są zablokowane, dopóki tego nie zamkniesz.`, url: '', level: 'bad' }]);
@@ -89,6 +93,7 @@ function init() {
 	const writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
 	const tokens = watchTokens({ db, gh, writeToken, collector, notify: (ev) => notifier.push(ev) });
 	const updater = createUpdater({ dataDir });
+	const delayed = createDelayed({ audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
 	// First run: no account yet. A one-time code printed in the console protects the
@@ -125,8 +130,18 @@ function init() {
 		hasMailer: !!mailer,
 		dataDir,
 		limiter: createLimiter(),
-		/** True when actions (re-run, cancel) are switched on. Stage 3. */
-		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		/** True when the panel may change things: switched on in .env and not locked in Settings. */
+		get actionsEnabled() { return !offText(db); },
+		delayed,
+		/** Read-only from now on, or changes allowed again. @param {boolean} on */
+		lockActions(on) {
+			setSetting(db, 'actions_locked', on);
+			if (!on) return;
+			delayed.cancelAll('zablokowano akcje');
+			terminals.closeAll('zablokowano akcje');
+			pcTerminals.closeAll('zablokowano akcje');
+			pcAccess.stop();
+		},
 		/** Optional separate token with write access (Actions: Read and write). Falls back to GITHUB_TOKEN. */
 		writeToken,
 		getSetupCode: () => setupCode,
@@ -143,6 +158,9 @@ function init() {
 export function hasUsers(db) {
 	return /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get()).n > 0;
 }
+
+/** What to say when an action is refused because actions are off. */
+export const actionsOff = () => offText(app().db) ?? '';
 
 const KEY = Symbol.for('lisekmovie-panel');
 /** @returns {ReturnType<typeof init>} */

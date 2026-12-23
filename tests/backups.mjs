@@ -76,7 +76,7 @@ try {
 	await page.goto(a.base + '/ustawienia?zakladka=kopie');
 	await page.click('text=Zrób kopię teraz');
 	await page.waitForSelector('text=zrobiona ręcznie');
-	await page.goto(a.base + '/ustawienia?zakladka=repozytoria');
+	await page.goto(a.base + '/ustawienia?zakladka=zaawansowane');
 	await page.fill('#pollSeconds', '777');
 	await page.click('text=Zapisz ustawienia');
 	await page.waitForSelector('text=Zapisano ustawienia.');
@@ -100,7 +100,7 @@ try {
 	};
 	step = atCopy; // the copy does not know about the codes used after it
 	await signIn(a.base);
-	await page.goto(a.base + '/ustawienia?zakladka=repozytoria');
+	await page.goto(a.base + '/ustawienia?zakladka=zaawansowane');
 	assert.notEqual(await page.inputValue('#pollSeconds'), '777', 'the change is gone after going back');
 	await page.goto(a.base + '/ustawienia?zakladka=kopie');
 	await page.waitForSelector('text=przed przywróceniem');
@@ -127,7 +127,7 @@ try {
 	const env = readFileSync(join(b.dir, '.env'), 'utf8');
 	assert.match(env, /^PORT=5492$/m, "this computer's own port stays");
 	assert.match(env, /^GITHUB_TOKEN=old-token$/m);
-	await page.goto(b.base + '/ustawienia?zakladka=aktualizacja');
+	await page.goto(b.base + '/ustawienia?zakladka=repozytoria');
 	await page.waitForSelector('text=wartość nigdy nie jest pokazywana');
 	assert.ok(!existsSync(join(b.dir, 'data/KOD-PIERWSZEGO-URUCHOMIENIA.txt')));
 	await browser.close();

@@ -77,15 +77,17 @@ URLs are Polish because they are part of the interface.
 | `/komputer`, `/komputer/[pc]/…`, `/komputer/dodaj` | The owner's computers: list, state, terminal, files, tools, security, connecting another one |
 | `/zdrowie` | Repository health |
 | `/pomoc` | Help and glossary |
-| `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |
+| `/ustawienia` | Settings: front page with the security checklist, account, people, repositories, machine, notifications, look, copies and update, log and thresholds |
 | `/setup`, `/login`, `/logout` | First-run wizard and sign-in |
-| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching |
+| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching`, `/api/active`, `/api/waiting` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching, "somebody is here", the action that waits its 30 seconds |
 
 ## Conventions
 
 - Code, comments, commits and docs are in English. Text shown in the interface is written in Polish, for non-programmers: every status says what happened and what to do next.
 - Two looks: every page outside Maszyna has a modern look (default) and the classic one, chosen with the button at the top right. The cookie `lmp_look` (`modern` / `classic`, set through `/api/mode`) is read on the server, so the page never flashes the other look. A page keeps both in one file: shared parts are snippets, `data.look` picks the layout. The classic layout stays as it was; add new things to both, or say why not. Maszyna has its own switch, kept in the browser.
-- Settings in the modern look show one sub-tab at a time (`/ustawienia?zakladka=…`, list in `SETTINGS_TABS`, `src/lib/prefs.js`). Old links with a `#` still open the right one.
+- Settings in the modern look have a front page (`src/lib/server/settings-home.js`: the security checklist and the state of each section) and one section at a time (`/ustawienia?zakladka=…`). `src/lib/settings-map.js` holds the sections, what the search finds and the old addresses, which still work. Account and people (`src/lib/components/settings/`) are the same in both looks.
+- Every way of signing in ends in `signIn` (`src/lib/server/sessions.js`): it notes the device and tells the owner about a new one. `/api/active` says that somebody is using the page, for signing out after a while without use.
+- `app().actionsEnabled` is false when `PANEL_ACTIONS` is off or an administrator locked all actions; answer with `actionsOff()`, which says which of the two it is. The most dangerous actions pass `wait` to `machineAct`: they run after 30 seconds (`src/lib/server/delayed.js`, in memory, one at a time) unless somebody calls them off (`/api/waiting`).
 - Interface languages: Polish and English. `src/lib/i18n.js` picks the language (cookie `lmp_lang` set in Settings, otherwise the browser's `Accept-Language`, which follows the system, otherwise English) and translates. English lives in `src/lib/i18n/en.js`, keyed by the Polish text; text built at run time uses templates with numbered gaps (`{0} min temu` → `{0} min ago`). Components call `const tr = useTr()` and wrap shown text and `{expressions}` in `tr(...)`; a text without an entry is shown in Polish. After adding or changing interface text, run `npm run i18n` to list texts with no English and add them to the dictionary (`--unused` lists entries no longer used). Another language = one more dictionary file plus its code in `pickLang`.
 - Logic that can be pure goes into `analyze.js` and gets a unit test.
 - Nothing about the LisekMovie repositories is hard-coded beyond the editable defaults.

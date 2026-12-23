@@ -1,6 +1,6 @@
 // Connect another computer: a command to paste there, and the code it gives back.
 import { fail, redirect } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { connectCommand, panelKey, readCode } from '#lib/server/pc-remote.js';
 import { canDo } from '#lib/roles.js';
@@ -18,7 +18,7 @@ export function load({ locals }) {
 export const actions = {
 	default: async ({ request, locals }) => {
 		const a = app();
-		if (!a.actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!a.actionsEnabled) return fail(403, { error: actionsOff() });
 		const c = readCode((await request.formData()).get('code'));
 		if (!c) return fail(400, { error: 'To nie jest cały kod. Skopiuj go jeszcze raz: zaczyna się od LISEK-.' });
 		const user = locals.user?.name ?? '?';

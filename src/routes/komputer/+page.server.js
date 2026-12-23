@@ -1,6 +1,6 @@
 // Komputer: every machine the panel looks after, the server's and the owner's own, as cards of one kind.
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { hostReport } from '#lib/server/host.js';
 import { wake } from '#lib/server/pc-remote.js';
@@ -46,7 +46,7 @@ export const actions = {
 	},
 	wake: async ({ request, locals }) => {
 		const { pcs, remotes, db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { error: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { error: actionsOff() });
 		const id = String((await request.formData()).get('id') ?? '');
 		const r = remotes.list().find((x) => x.id === id), pc = pcs.find(id);
 		if (!r || !pc) return fail(404, { error: 'Nie ma takiej maszyny.' });

@@ -1,6 +1,6 @@
 // System services that failed: what they are, why they stopped (from their log), and buttons to fix them.
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { explainAgent, unitInfo } from '#lib/server/host.js';
 import { checkReauth } from '#lib/server/reauth.js';
@@ -80,7 +80,7 @@ const ACT = /** @type {Record<string, {label: string, reauth: boolean}>} */ ({
 export const actions = {
 	act: async ({ request, locals }) => {
 		const { host, db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { err: 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { err: actionsOff() });
 		const f = await request.formData();
 		const a = String(f.get('a') ?? '');
 		const unit = String(f.get('unit') ?? '');

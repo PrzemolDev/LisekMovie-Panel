@@ -5,7 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Facts from '#lib/components/look/Facts.svelte';
 	import Head from '#lib/components/look/Head.svelte';
-	import SettingsTabs from '#lib/components/look/SettingsTabs.svelte';
+	import Back from '#lib/components/settings/Back.svelte';
 	import { plural } from '#lib/format.js';
 
 	/** @type {{ data: any }} */
@@ -73,7 +73,7 @@
 {:else}
 	<div class="lk">
 		<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." />
-		<SettingsTabs on="dziennik" />
+		<Back />
 		<Facts items={[
 			['user', 'Logowania w 7 dni', data.week.logins],
 			['wrench', 'Akcje w 7 dni', data.week.actions],

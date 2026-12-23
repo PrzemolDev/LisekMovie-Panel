@@ -17,7 +17,7 @@ async function withPanel(body) {
 	const data = join(dir, 'data');
 	const db = openDb(join(data, 'panel.db'));
 	db.prepare("INSERT INTO users (id, name, pw_hash, totp_secret, created_at, role) VALUES (1, 'ola', 'h', 's', 1, 'admin')").run();
-	db.exec("INSERT INTO sessions VALUES ('s', 1, 9e15); INSERT INTO trusted_devices (user_id, hash, label, created_at, expires_at) VALUES (1, 'x', 'pc', 1, 9e15); INSERT INTO cache VALUES ('u', 'e', 'body', 1); INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES ('c', 'admin', 'ola', 1, 9e15);");
+	db.exec("INSERT INTO sessions (id, user_id, expires_at) VALUES ('s', 1, 9e15); INSERT INTO trusted_devices (user_id, hash, label, created_at, expires_at) VALUES (1, 'x', 'pc', 1, 9e15); INSERT INTO cache VALUES ('u', 'e', 'body', 1); INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES ('c', 'admin', 'ola', 1, 9e15);");
 	try {
 		await body({ dir, data, db, make: (o = {}) => createBackups({ db, dataDir: data, env: {}, envFile: join(dir, '.env'), log() {}, ...o }) });
 	} finally {

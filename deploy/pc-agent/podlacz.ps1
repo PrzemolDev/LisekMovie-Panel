@@ -8,6 +8,8 @@
 param([string]$Key = '', [switch]$Remove, [string]$From = 'https://raw.githubusercontent.com/PrzemolDev/LisekMovie-Panel/main', [string]$Agent = '')
 
 $ErrorActionPreference = 'Stop'
+# Started from another PowerShell version, this one would look for its own commands in the wrong folder.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
 $ProgressPreference = 'SilentlyContinue'
 $USER = 'lisek-panel'
 $ABOUT = 'LisekMovie Panel: stan komputera'

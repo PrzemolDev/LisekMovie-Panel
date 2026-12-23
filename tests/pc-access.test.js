@@ -27,7 +27,7 @@ test('off by default, opened for a short time, closed by a visit from the intern
 	const dir = mkdtempSync(join(tmpdir(), 'lmp-acc-'));
 	const db = openDb(join(dir, 'panel.db'));
 	let t = 1e12;
-	const a = createPcAccess({ db, actionsEnabled: true, env: { HOST: '0.0.0.0' }, now: () => t });
+	const a = createPcAccess({ db, env: { HOST: '0.0.0.0' }, now: () => t });
 	a.unlock('s1');
 	assert.equal(a.opened('s1'), false, 'the switch is off');
 	a.set(true);

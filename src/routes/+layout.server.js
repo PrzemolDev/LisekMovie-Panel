@@ -1,5 +1,6 @@
 import { app } from '#lib/server/app.js';
 import { hostReport } from '#lib/server/host.js';
+import { getSetting } from '#lib/server/db.js';
 import { ownAlerts } from '#lib/server/own-alerts.js';
 import { readAlertKeys, alertKey } from '#lib/server/alert-reads.js';
 
@@ -30,7 +31,7 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 	if (reach?.level === 'public') list.push({ level: 'bad', title: 'Panel widać z internetu', text: `${reach.why} Terminal, pliki i wyłączanie komputera są zablokowane, dopóki tego nie zamkniesz.`, href: '/komputer/local/bezpieczenstwo', where: '/komputer' });
 	for (const a of ownAlerts(app())) list.push({ level: a.level, title: a.title, text: a.text, href: a.href, where: '/ustawienia' });
 	const last = app().updater.get().last;
-	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia?zakladka=aktualizacja#aktualizacja', where: '/ustawienia' });
+	if (last && !last.ok) list.push({ level: 'warn', title: last.title, text: last.text, href: '/ustawienia?zakladka=kopie#aktualizacja', where: '/ustawienia' });
 	for (const x of list) {
 		x.key = alertKey(x);
 		x.read = read.has(x.key);
@@ -53,7 +54,7 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 export function load({ locals }) {
 	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref, look: locals.look };
 	if (!locals.user) return { user: null, ...prefs };
-	const { collector, updater, host } = app();
+	const { db, collector, updater, host, delayed } = app();
 	const s = collector.get();
 	const u = updater.get();
 	const al = alerts(s, host.get(), readAlertKeys(app().db, locals.user.id));
@@ -65,6 +66,9 @@ export function load({ locals }) {
 		...prefs,
 		status: { ready: s.ready, updatedAt: s.updatedAt, trouble: s.trouble?.why ?? null, rate: s.rate, hasToken: s.hasToken, level: s.summary?.level ?? 'info' },
 		alerts: al,
+		waiting: delayed.get(),
+		// Read-only for now: switched in Settings, not in the .env file.
+		locked: getSetting(db, 'actions_locked', false) === true,
 		search: (s.repos ?? []).map((/** @type {any} */ r) => ({ label: r.label, hint: r.full_name, href: `/app/${r.full_name}`, icon: r.icon ?? 'box' })),
 		panelUpdate: u.behind > 0 && !u.held ? u.behind : 0
 	};

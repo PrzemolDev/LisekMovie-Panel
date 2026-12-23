@@ -3,8 +3,8 @@
 // Step 2 { op: "verify", response }: check the new passkey, spend the invite, make the account, sign in.
 import { error, json } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
-import { SESSION_COOKIE, cookieOptions, createSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
+import { signIn } from '#lib/server/sessions.js';
 import { checkNewAccount } from '#lib/server/new-account.js';
 import { deviceLabel, finishRegistration, registrationOptions } from '#lib/server/passkeys.js';
 import { ROLES, roleOf } from '#lib/roles.js';
@@ -56,8 +56,7 @@ export async function POST({ request, cookies, url, getClientAddress }) {
 		const firstRun = !res.data.inviteId;
 		audit(a.db, res.data.name, 'konto utworzone', `${res.data.name} (${ROLES[roleOf(res.data.role)].label})`, firstRun ? 'ok, klucz dostępu' : 'ok, z zaproszenia, klucz dostępu');
 		if (firstRun) a.setupDone();
-		const s = createSession(a.db, res.userId);
-		cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
+		signIn(a, { id: res.userId, name: res.data.name }, { cookies, url, request, ip: getClientAddress() });
 		return json({ ok: true, next: '/ustawienia?zakladka=konto#konto' });
 	}
 	error(400);

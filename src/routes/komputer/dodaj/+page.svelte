@@ -1,5 +1,6 @@
 <!-- Three steps to connect another Windows computer. -->
 <script>
+	import { page } from '$app/state';
 	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import CopyText from '#lib/components/CopyText.svelte';
@@ -19,7 +20,7 @@
 	{#if !data.admin}
 		<Verdict v={{ level: 'info', title: 'To jest tylko dla administratora', text: 'Twoja rola pozwala oglądać stan komputera, ale nie sterować nim.' }} />
 	{:else if !data.command}
-		<Verdict v={{ level: 'warn', title: 'Teraz nie da się podłączyć komputera', text: data.error || 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' }} />
+		<Verdict v={{ level: 'warn', title: 'Teraz nie da się podłączyć komputera', text: data.error || (page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).') }} />
 	{:else}
 		<Verdict v={{ level: 'info', title: 'Komputera z panelem nie musisz podłączać', text: 'Widać go od razu. Tutaj dodasz drugi komputer z Windows 10 albo 11 w tej samej sieci lub w VPN.' }} />
 		<ol>

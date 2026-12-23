@@ -107,6 +107,11 @@ export function openDb(file) {
 	if (!cols.includes('github_id')) db.exec('ALTER TABLE users ADD COLUMN github_id INTEGER; ALTER TABLE users ADD COLUMN github_login TEXT;');
 	// Roles came later: accounts made before them were the owner's, so they stay administrators.
 	if (!cols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin';");
+	// An account can be switched off without deleting it.
+	if (!cols.includes('disabled_at')) db.exec('ALTER TABLE users ADD COLUMN disabled_at INTEGER;');
+	// Where and when somebody signed in. Sign-ins made before this have no device and count as used just now.
+	const ses = /** @type {any[]} */ (db.prepare('PRAGMA table_info(sessions)').all()).map((c) => c.name);
+	if (!ses.includes('seen_at')) db.exec('ALTER TABLE sessions ADD COLUMN label TEXT; ALTER TABLE sessions ADD COLUMN ip TEXT; ALTER TABLE sessions ADD COLUMN created_at INTEGER; ALTER TABLE sessions ADD COLUMN seen_at INTEGER;');
 	return db;
 }
 

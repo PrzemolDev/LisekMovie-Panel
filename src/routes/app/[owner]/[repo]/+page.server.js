@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { repoProblem } from '#lib/server/analyze.js';
 import { explainWriteError } from '#lib/server/github.js';
@@ -25,7 +25,7 @@ export async function load({ params }) {
 export const actions = {
 	dispatch: async ({ params, request, locals }) => {
 		const { gh, db, collector, actionsEnabled, writeToken } = app();
-		if (!actionsEnabled) return fail(403, { dispatchError: 'Akcje są wyłączone.' });
+		if (!actionsEnabled) return fail(403, { dispatchError: actionsOff() });
 		const { r } = findRepo(params);
 		if (!r || r.error) return fail(404, { dispatchError: 'Nie ma takiej aplikacji.' });
 		const f = await request.formData();

@@ -1,4 +1,5 @@
 <script>
+	import { page } from '$app/state';
 	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
 	import { getContext } from 'svelte';
@@ -132,7 +133,7 @@
 						</div>
 					{/if}
 				{:else}
-					<p class="small mute">{tr("Sprzątanie jest wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.")}</p>
+					<p class="small mute">{tr(page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Sprzątanie jest wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.')}</p>
 				{/if}
 			</form>
 		{/if}

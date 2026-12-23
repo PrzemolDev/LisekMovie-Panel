@@ -1,5 +1,6 @@
 <!-- One switch for the terminal, the files and the power, and an honest answer to "who can reach this panel?". -->
 <script>
+	import { page } from '$app/state';
 	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
 	import CopyText from '#lib/components/CopyText.svelte';
@@ -17,7 +18,7 @@
 		public: { level: 'bad', title: 'Niebezpiecznie: panel widać z internetu', text: '' }
 	});
 	const v = $derived(REACH[g.reach.level]);
-	const block = $derived(!data.actionsEnabled ? 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' : g.reach.level === 'public' ? 'Najpierw zamknij dostęp z internetu.' : null);
+	const block = $derived(!data.actionsEnabled ? (page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).') : g.reach.level === 'public' ? 'Najpierw zamknij dostęp z internetu.' : null);
 </script>
 
 <svelte:head><title>{tr(`Bezpieczeństwo · ${data.pc.name} · LisekMovie Panel`)}</title></svelte:head>

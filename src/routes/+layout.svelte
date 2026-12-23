@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Waiting from '#lib/components/Waiting.svelte';
 	import UploadDock from '#lib/components/UploadDock.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
@@ -49,7 +50,7 @@
 		['/maszyna/dysk', 'Maszyna: dysk i sprzątanie', 'disk'],
 		['/ustawienia?zakladka=wyglad#wyglad', 'Ustawienia: wygląd, nowy albo klasyczny widok', 'eye'],
 		['/ustawienia?zakladka=powiadomienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
-		['/ustawienia?zakladka=aktualizacja#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
+		['/ustawienia?zakladka=kopie#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
 		['/ustawienia?zakladka=kopie#kopie', 'Ustawienia: kopie panelu i przenoszenie', 'database'],
 		['/ustawienia?zakladka=konto#konto', 'Ustawienia: konto i hasło', 'user'],
 		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help'],
@@ -108,10 +109,21 @@
 			}
 		};
 		window.addEventListener('keydown', k);
+		// Tells the panel that somebody is here, for signing out after a while without use.
+		let said = Date.now();
+		const here = () => {
+			if (Date.now() - said < 60000) return;
+			said = Date.now();
+			fetch('/api/active', { method: 'POST' }).catch(() => {});
+		};
+		window.addEventListener('pointerdown', here);
+		window.addEventListener('keydown', here);
 		return () => {
 			es?.close();
 			clearInterval(t);
 			window.removeEventListener('keydown', k);
+			window.removeEventListener('pointerdown', here);
+			window.removeEventListener('keydown', here);
 		};
 	});
 
@@ -244,13 +256,15 @@
 					{/if}
 				</div>
 			</header>
-			{#if data.panelUpdate || (data.status && !data.status.hasToken)}
+			{#if data.panelUpdate || data.locked || (data.status && !data.status.hasToken)}
 				<div class="strip">
-					{#if data.panelUpdate}<a href="/ustawienia?zakladka=aktualizacja#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
+					{#if data.panelUpdate}<a href="/ustawienia?zakladka=kopie#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
+					{#if data.locked}<a class="w" href="/ustawienia#blokada"><Icon name="lock" size={15} />{tr("Wszystkie akcje są zablokowane")}</a>{/if}
 					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />{tr("Brak tokena GitHuba: tylko 60 zapytań na godzinę")}</span>{/if}
 				</div>
 			{/if}
 			<main id="tresc" data-mode={data.mode}>
+				{#if data.waiting}{#key data.waiting.id}<Waiting waiting={data.waiting} />{/key}{/if}
 				{@render children()}
 			</main>
 		</div>

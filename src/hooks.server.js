@@ -16,7 +16,9 @@ export async function handle({ event, resolve }) {
 	const { db, pcAccess } = app();
 	const path = event.url.pathname;
 
-	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE));
+	// Opening a page or changing something is being there; a page that refreshes itself is not (see /api/active).
+	const active = event.request.method !== 'GET' || /text\/html/.test(event.request.headers.get('accept') ?? '');
+	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE), { active, ip: event.getClientAddress() });
 	event.locals.sid = event.locals.user ? sha256(event.cookies.get(SESSION_COOKIE) ?? '') : null;
 	pcAccess.saw(event.getClientAddress(), event.request.headers.get('host'));
 	event.locals.mode = event.cookies.get('lmp_mode') === 'advanced' ? 'advanced' : 'simple';

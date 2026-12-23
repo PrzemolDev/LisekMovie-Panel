@@ -137,9 +137,9 @@
 										{#if adv}<td data-l="Wersja serwera" class="mono small">{tr(b.version)}</td>{/if}
 										<td class="r">
 											{#if data.actionsEnabled}
-												<Confirm action="?/restore" small icon="undo" danger totp label="Przywróć" fields={{ name: b.name }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
+												<Confirm action="?/restore" small icon="undo" danger totp wait label="Przywróć" title="Przywróć bazę z kopii" fields={{ name: b.name }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
 													interrupts="Serwer będzie wyłączony na czas przywracania (zwykle minuta lub dwie)."
-													text={`Baza wróci do stanu z ${fmt(b.at)}. Wszystko, co zmieniło się później (nowe konta, obejrzane odcinki, postęp), zniknie. Najpierw panel zrobi kopię obecnej bazy, więc to da się cofnąć. Jeśli przywracanie się nie uda, baza zostanie taka jak teraz.`} />
+													effects={[['database', `Baza wróci do stanu z ${fmt(b.at)}.`], ['warn', 'Wszystko, co zmieniło się później (nowe konta, obejrzane odcinki, postęp), zniknie.', 'warn'], ['ok', 'Najpierw panel zrobi kopię obecnej bazy, więc to da się cofnąć. Jeśli przywracanie się nie uda, baza zostanie taka jak teraz.', 'ok']]} />
 											{/if}
 										</td>
 									</tr>

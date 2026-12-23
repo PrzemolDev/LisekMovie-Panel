@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createSession, hashPassword, hashRecovery } from '../src/lib/server/auth.js';
 import { audit, openDb } from '../src/lib/server/db.js';
 import { requiredRole } from '../src/lib/roles.js';
+import { TOTP, Secret } from 'otpauth';
 
 const dir = mkdtempSync(join(tmpdir(), 'lmp-sec-'));
 const ON = 5791, OFF = 5792;
@@ -27,8 +28,8 @@ for (const port of [ON, OFF]) {
 	const d = join(dir, String(port));
 	const db = openDb(join(d, 'panel.db'));
 	const hash = await hashPassword(PASSWORD);
-	for (const role of ['admin', 'operator', 'viewer', 'late']) {
-		const id = Number(db.prepare('INSERT INTO users (name, pw_hash, totp_secret, created_at, role) VALUES (?, ?, ?, ?, ?)').run(role, hash, 'JBSWY3DPEHPK3PXP', Date.now(), role === 'late' ? 'admin' : role).lastInsertRowid);
+	for (const role of ['admin', 'operator', 'viewer', 'late', 'boss']) {
+		const id = Number(db.prepare('INSERT INTO users (name, pw_hash, totp_secret, created_at, role) VALUES (?, ?, ?, ?, ?)').run(role, hash, 'JBSWY3DPEHPK3PXP', Date.now(), role === 'late' || role === 'boss' ? 'admin' : role).lastInsertRowid);
 		cookies[port + role] = 'lmp_session=' + createSession(db, id).token;
 		if (role === 'late') db.prepare('UPDATE sessions SET expires_at = ? WHERE user_id = ?').run(Date.now() - 1000, id);
 		if (role === 'admin') {
@@ -118,7 +119,8 @@ try {
 		['/maszyna/siec?/sshPassword', { on: 'off' }], ['/maszyna/uslugi?/act', { a: 'unit-disable', unit: 'cups.service' }],
 		['/maszyna/pliki?/purge', { root: '/srv/film', id: '20261220-120000-1', confirm: 'tak' }],
 		['/ustawienia?/invite', { role: 'admin' }], ['/ustawienia?/setRole', { id: '3', role: 'admin' }], ['/ustawienia?/removeUser', { id: '3' }],
-		['/ustawienia?/backupRestore', { name: 'x' }], ['/ustawienia?/importFile', {}], ['/ustawienia?/passkeyRemove', { id: 'key-1' }], ['/ustawienia?/ghLink', {}]
+		['/ustawienia?/backupRestore', { name: 'x' }], ['/ustawienia?/importFile', {}], ['/ustawienia?/passkeyRemove', { id: 'key-1' }], ['/ustawienia?/ghLink', {}],
+		['/ustawienia?/setDisabled', { id: '3', on: '0' }], ['/ustawienia?/lock', { on: '0' }], ['/ustawienia?/totpStart', {}], ['/maszyna?/act', { action: 'server-stop' }], ['/wydania?/release', { repo: 'o/r' }]
 	]);
 	writeFileSync(calls, '');
 	for (const [p, body] of GUARDED) {
@@ -126,17 +128,44 @@ try {
 		assert.equal(x.status, 403, `${p} without a second check`);
 		assert.match(x.text, /2FA/, `${p} says what is missing`);
 	}
-	assert.doesNotMatch(readFileSync(calls, 'utf8'), /power|restore|upgrade|ssh-password|unit-disable|purge/, 'the machine was not asked to do anything');
+	assert.doesNotMatch(readFileSync(calls, 'utf8'), /power|restore|upgrade|ssh-password|unit-disable|purge|server-stop/, 'the machine was not asked to do anything');
 	assert.equal((await answer(await form(ON, '/ustawienia?/backupRestore', { name: 'x', totp: 'pk:made-up' }, 'admin'))).status, 403, 'a made-up passkey confirmation');
 	let r = await fetch(url(ON) + '/login/github?link=1', { redirect: 'manual', headers: { Cookie: cookies[ON + 'admin'] } });
 	assert.match(r.headers.get('location') ?? '', /^\/ustawienia/, 'linking a GitHub account starts only after a second check');
 	r = await fetch(url(ON) + '/api/passkey', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url(ON), Cookie: cookies[ON + 'admin'] }, body: '{"op":"add-options"}' });
 	assert.equal(r.status, 400, 'no new passkey without a second check');
 
+	// 3b. With the right code the machine still waits 30 seconds, and an administrator can call it off.
+	let shift = -1;
+	/** Each code works once: the previous, the present and the next one are accepted. */
+	const freshCode = () => new TOTP({ secret: Secret.fromBase32('JBSWY3DPEHPK3PXP') }).generate({ timestamp: Date.now() + 30000 * shift++ });
+	let x = await answer(await form(ON, '/maszyna/system?/power', { what: 'poweroff', totp: freshCode() }, 'boss'));
+	assert.ok(x.type === 'success' && /30 sekund/.test(x.text), `power: ${x.text}`);
+	const waiting = (/** @type {string} */ who, /** @type {any} */ body) => fetch(url(ON) + '/api/waiting', { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { 'Content-Type': 'application/json', Origin: url(ON), Cookie: cookies[ON + who] } });
+	const { waiting: one } = await (await waiting('viewer')).json();
+	assert.ok(one.left > 25000 && one.left <= 30000, `waits ${one.left} ms`);
+	assert.equal((await waiting('operator', { cancel: one.id })).status, 403);
+	assert.equal((await (await waiting('admin', { cancel: one.id })).json()).ok, true);
+	assert.equal((await (await waiting('admin')).json()).waiting, null);
+
+	// 3c. "Lock all actions": at once, for everybody, and only a second check takes it back.
+	x = await answer(await form(ON, '/ustawienia?/lock', { on: '1' }, 'boss'));
+	assert.equal(x.type, 'success');
+	x = await answer(await form(ON, '/maszyna?/act', { action: 'restart' }, 'boss'));
+	assert.ok(x.status === 403 && /zablokowane/.test(x.text), `locked: ${x.text}`);
+	x = await answer(await form(ON, '/ustawienia?/lock', { on: '0', totp: freshCode() }, 'boss'));
+	assert.equal(x.type, 'success', x.text);
+	assert.doesNotMatch(readFileSync(calls, 'utf8'), /power|restart/, 'the machine was not asked');
+
+	// 3d. A switched-off account is out at once; the last administrator cannot be switched off by mistake.
+	x = await answer(await form(ON, '/ustawienia?/setDisabled', { id: '3', on: '0', totp: freshCode() }, 'boss'));
+	assert.equal(x.type, 'success', x.text);
+	assert.equal((await fetch(url(ON) + '/', { redirect: 'manual', headers: { Cookie: cookies[ON + 'viewer'] } })).status, 303);
+
 	// 4. Actions switched off: nothing on the machine changes, whoever asks.
 	writeFileSync(calls, '');
 	for (const [p, body] of [...GUARDED.filter(([p]) => p.startsWith('/maszyna')), ['/maszyna?/act', { action: 'restart' }], ['/maszyna/serwer?/backup', {}], ['/maszyna/terminal?/unlock', { password: PASSWORD, totp: '000000' }]]) {
-		const x = await answer(await form(OFF, /** @type {string} */ (p), /** @type {any} */ (body), 'admin'));
+		x = await answer(await form(OFF, /** @type {string} */ (p), /** @type {any} */ (body), 'admin'));
 		assert.ok(x.type === 'failure' && x.status >= 400, `${p} with actions off`);
 	}
 	assert.doesNotMatch(readFileSync(calls, 'utf8'), /power|restart|backup |restore|upgrade|ssh-password|unit-disable|purge|term /, 'actions off: the machine was not asked');
@@ -168,7 +197,7 @@ try {
 	const inv = /** @type {any} */ (db.prepare('SELECT role, expires_at FROM invites WHERE used_at IS NULL').get());
 	assert.equal(inv.role, 'admin');
 	assert.ok(inv.expires_at < Date.now() + 3601e3, 'for an hour');
-	assert.equal(/** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get()).n, 4, 'nobody was removed');
+	assert.equal(/** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get()).n, 5, 'nobody was removed');
 	db.close();
 	console.log(`security: OK (${ACTIONS.length} form actions)`);
 } finally {

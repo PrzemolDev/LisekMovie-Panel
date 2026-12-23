@@ -5,6 +5,7 @@
 import { error, json } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
+import { securityEvent } from '#lib/server/sessions.js';
 import { authenticationOptions, deviceLabel, finishAuthentication, finishRegistration, issueReauthToken, passkeysOf, registrationOptions } from '#lib/server/passkeys.js';
 import { checkReauth } from '#lib/server/reauth.js';
 
@@ -35,6 +36,7 @@ export async function POST({ request, cookies, url, locals }) {
 		if (!res.ok) return json({ error: res.error }, { status: 400 });
 		if (res.userId !== user.id) error(403);
 		audit(db, user.name, 'dodany klucz dostępu', name, 'ok');
+		app().notifier.push([securityEvent(`🔑 Konto ${user.name}: nowy klucz dostępu`, `Klucz: ${name}. Jeśli to nie ty, usuń go w Ustawieniach → Konto i zmień hasło.`)]);
 		return json({ ok: true });
 	}
 	error(400);

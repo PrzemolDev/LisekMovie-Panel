@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
+import { checkReauth } from '#lib/server/reauth.js';
 import { explainWriteError } from '#lib/server/github.js';
 import { releaseReadiness } from '#lib/server/analyze.js';
 
@@ -22,12 +23,17 @@ export const actions = {
 	// then builds and publishes the files, the same as a tag pushed from a computer.
 	release: async ({ request, locals }) => {
 		const { gh, db, collector, actionsEnabled, writeToken } = app();
-		if (!actionsEnabled) return fail(403, { relError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { relError: actionsOff() });
 		const f = await request.formData();
 		const repo = String(f.get('repo') ?? '');
+		const who = locals.user?.name ?? '?';
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) {
+			audit(db, who, 'wydanie wersji', repo, 'odrzucone: złe potwierdzenie');
+			return fail(403, { relError: bad });
+		}
 		const r = collector.get().repos.find((/** @type {any} */ x) => x.full_name === repo && !x.error);
 		if (!r) return fail(404, { relError: 'Nie ma takiej aplikacji na liście.' });
-		const who = locals.user?.name ?? '?';
 		const rd = releaseReadiness(r);
 		const target = `${r.full_name} ${rd.tag ?? '?'}`;
 		if (!rd.ready || !rd.tag || !rd.sha || rd.tag !== String(f.get('tag') ?? '') || rd.sha !== String(f.get('sha') ?? '')) {

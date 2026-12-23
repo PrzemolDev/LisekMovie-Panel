@@ -15,6 +15,7 @@ export const roleOf = (r) => (r === 'viewer' || r === 'operator' ? r : r === 'ad
 /** Changes anyone signed in may make: their own account, view settings, reading things again. */
 const ANYONE = new Set([
 	'/logout?/default', '/ustawienia?/password', '/ustawienia?/passkeyRemove', '/ustawienia?/forgetDevice', '/api/passkey', '/ustawienia?/recovery', '/ustawienia?/ghLink', '/ustawienia?/ghUnlink',
+	'/ustawienia?/endSession', '/ustawienia?/idle', '/ustawienia?/totpStart', '/ustawienia?/totpFinish', '/api/active',
 	'/api/mode', '/api/refresh', '/api/alerts', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/diagnostyka?/check', '/maszyna/system?/mbVerify', '/maszyna/serwer?/preview', '/komputer?/check', '/komputer/[pc]?/check'
 ]);
 
@@ -46,6 +47,30 @@ export function requiredRole(routeId, action, field = () => []) {
 	if (key === '/maszyna/dysk?/clean' && field('id').length && field('id').every((id) => id.startsWith('cargo-dev:'))) return 'operator';
 	return 'admin';
 }
+
+/**
+ * The table "Co wolno w każdej roli". Who may comes from requiredRole, so the table cannot say something else than the
+ * panel does; `code`: a passkey or a 2FA code is asked for (checked in tests/security.mjs).
+ * @type {[string, string, string, Record<string, string>, boolean][]}
+ */
+const TABLE = [
+	['Ponowne uruchomienie serwera', '/maszyna', 'act', { action: 'restart' }, false],
+	['Aktualizacja serwera', '/maszyna', 'act', { action: 'update' }, false],
+	['Kopia bazy', '/maszyna/serwer', 'backup', {}, false],
+	['Wgrywanie i zmiana nazw plików', '/maszyna/pliki', 'rename', {}, false],
+	['Ponowienie testów na GitHubie', '/run/[owner]/[repo]/[id]', 'act', {}, false],
+	['Usuwanie z biblioteki na zawsze', '/maszyna/pliki', 'purge', {}, true],
+	['Przywracanie bazy', '/maszyna/serwer', 'restore', {}, true],
+	['Wyłączenie maszyny', '/maszyna/system', 'power', {}, true],
+	['Terminal', '/maszyna/terminal', 'unlock', {}, true],
+	['Wydanie nowej wersji', '/wydania', 'release', {}, true],
+	['Osoby i role', '/ustawienia', 'setRole', {}, true],
+	['Ustawienia panelu', '/ustawienia', 'settings', {}, false]
+];
+export const CAN = [
+	{ label: 'Oglądanie stron i wykresów', need: /** @type {Role} */ ('viewer'), code: false },
+	...TABLE.map(([label, route, action, f, code]) => ({ label, need: requiredRole(route, action, (n) => (n in f ? [f[n]] : [])), code }))
+];
 
 /** @param {string|null|undefined} have @param {Role} need */
 export const canDo = (have, need) => ROLES[roleOf(have)].rank >= ROLES[need].rank;

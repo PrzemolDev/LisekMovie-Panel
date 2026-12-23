@@ -2,11 +2,11 @@
 
 /** Rough groups of actions, by words in the action name. */
 export const KINDS = /** @type {const} */ ({
-	login: { label: 'Logowanie', like: ['logowanie%', 'konto%', 'wylogowanie%'] },
+	login: { label: 'Logowanie i konto', like: ['logowanie%', 'konto%', 'wylogowanie%', '%klucz dostępu%', '%2FA%', '%hasł%', 'nowe kody odzyskiwania', 'zapomniane komputery'] },
 	terminal: { label: 'Terminal', like: ['Terminal:%'] },
 	files: { label: 'Pliki', like: ['%plik%', '%kosz%', '%folder%', '%uprawnienia%'] },
 	machine: { label: 'Maszyna i serwer', like: ['%maszyn%', '%serwer%', '%usług%', '%kopi%', '%aktualiz%', '%harmonogram%', '%strażnik%', '%kontener%', '%restart%', '%przywró%'] },
-	people: { label: 'Osoby i ustawienia', like: ['%zaprosz%', '%rol%', '%osob%', '%ustawie%', '%repo%', '%hasł%'] },
+	people: { label: 'Osoby i ustawienia', like: ['%zaprosz%', '%rol%', '%osob%', '%ustawie%', '%repo%', '%hasł%', '%konta', '%akcji%'] },
 	github: { label: 'GitHub', like: ['%test%', '%uruchom%', '%anuluj%', '%wydaj%', '%workflow%', '%tag%'] }
 });
 

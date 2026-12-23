@@ -62,8 +62,8 @@ export function cleanEnv(env = process.env) {
 	return Object.fromEntries(Object.entries(env).filter(([k]) => !mine.has(k) && !/^(PANEL|LISEK|GITHUB|SMTP|DISCORD)_|^(ORIGIN|HOST|PORT|DATA_DIR|BODY_SIZE_LIMIT|SHUTDOWN_TIMEOUT|SSH_ORIGINAL_COMMAND|NODE_OPTIONS|NODE_CHANNEL_FD)$/.test(k)));
 }
 
-/** @param {{ db: import('node:sqlite').DatabaseSync, actionsEnabled: boolean, env?: NodeJS.ProcessEnv, now?: () => number, onPublic?: (why: string) => void }} o onPublic: said once, when the way in from the internet is first seen */
-export function createPcAccess({ db, actionsEnabled, env = process.env, now = Date.now, onPublic = () => {} }) {
+/** @param {{ db: import('node:sqlite').DatabaseSync, off?: () => string|null, env?: NodeJS.ProcessEnv, now?: () => number, onPublic?: (why: string) => void }} o onPublic: said once, when the way in from the internet is first seen */
+export function createPcAccess({ db, off = () => null, env = process.env, now = Date.now, onPublic = () => {} }) {
 	/** Sign-in (hash of its cookie) -> until when it is open. @type {Map<string, number>} */
 	const open = new Map();
 	/** Stops what is still being copied when control is turned off. */
@@ -72,7 +72,7 @@ export function createPcAccess({ db, actionsEnabled, env = process.env, now = Da
 	const on = () => getSetting(db, 'pc_control', false) === true;
 
 	/** Why the terminal, the files and the power do not work now, or null. */
-	const blocked = () => (!actionsEnabled ? 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' : reach().level === 'public' ? `${reach().why} Dlatego terminal, pliki i wyłączanie komputera są zablokowane.` : on() ? null : 'Terminal, pliki i wyłączanie komputera są wyłączone. Włączysz je w zakładce Bezpieczeństwo tego komputera.');
+	const blocked = () => off() ?? (reach().level === 'public' ? `${reach().why} Dlatego terminal, pliki i wyłączanie komputera są zablokowane.` : on() ? null : 'Terminal, pliki i wyłączanie komputera są wyłączone. Włączysz je w zakładce Bezpieczeństwo tego komputera.');
 	return {
 		reach,
 		on,
@@ -81,7 +81,10 @@ export function createPcAccess({ db, actionsEnabled, env = process.env, now = Da
 		/** @param {boolean} value */
 		set(value) {
 			setSetting(db, 'pc_control', value);
-			if (value) return;
+			if (!value) this.stop();
+		},
+		/** Everybody confirms again, and what is still being copied stops. */
+		stop() {
 			open.clear();
 			stop.abort();
 			stop = new AbortController();

@@ -205,6 +205,7 @@ try {
 	const next = setupAt + 60000; // the codes before this one are used up
 	if (Date.now() < next - 29000) await p.waitForTimeout(next - 29000 - Date.now());
 	await p.goto(base + '/ustawienia?zakladka=konto');
+	await p.click('button:has-text("Dodaj klucz")');
 	await p.fill('.addkey input[name=totp]', totp.generate({ timestamp: Math.max(next, Date.now()) }));
 	await p.click('.addkey button.primary');
 	await p.waitForSelector('.keys li');

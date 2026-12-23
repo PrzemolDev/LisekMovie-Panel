@@ -47,11 +47,11 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
-- **Two looks**: the new one and the classic one, one switch for every page in Settings → Appearance → Page layout (Ustawienia → Wygląd → Układ stron).
+- **Two looks**: the new one and the classic one, one switch for every page in Settings → Look and language → Page layout (Ustawienia → Wygląd i język → Układ stron).
 - **Polish and English**: the interface follows the system (browser) language; change it in Settings → Wygląd / Appearance or in the phone's "More" menu.
 - **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
 - **Self-update**: a Git install updates itself on start or from Settings.
-- **Security**: login required (passkeys / WebAuthn, or argon2id password + TOTP 2FA with one-time recovery codes and an optional 30-day remembered computer; invites as a link or QR code; first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
+- **Security**: login required (passkeys / WebAuthn, or argon2id password + TOTP 2FA with one-time recovery codes and an optional 30-day remembered computer; invites as a link or QR code; the list of signed-in devices, a message about a new one, sign-out after inactivity, "lock all actions" and 30 seconds to call off the most dangerous ones; first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
 
 The repository list (by default the server, Desktop, Android, iOS and the 10 metadata plugins of `LisekMovieApp`) is edited in Settings; nothing about the repositories is hard-coded.
 

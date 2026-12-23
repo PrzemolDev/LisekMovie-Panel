@@ -1,4 +1,5 @@
 <script>
+	import { page } from '$app/state';
 	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
 	import MachineTiles from '#lib/components/MachineTiles.svelte';
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
@@ -293,12 +294,12 @@
 				{/if}
 				<div class="acts">
 					{#each shownActions as a}
-						<Confirm action="?/act" label={a.label} icon={a.icon} text={a.confirm} interrupts={a.interrupts} fields={{ action: a.key }} danger={!!a.interrupts && !a.key.startsWith('update')} primary={a.key === 'server-start'} blocked={blockedWhy(a.key)} onDone={(res) => res?.type === 'success' && (logTab = a.key.startsWith('update') ? 'update' : 'server')} />
+						<Confirm action="?/act" label={a.label} icon={a.icon} text={a.confirm} interrupts={a.interrupts} fields={{ action: a.key }} danger={!!a.interrupts && !a.key.startsWith('update')} totp={a.key === 'server-stop'} primary={a.key === 'server-start'} blocked={blockedWhy(a.key)} onDone={(res) => res?.type === 'success' && (logTab = a.key.startsWith('update') ? 'update' : 'server')} />
 					{/each}
 				</div>
 				<p class="xs mute legend"><Icon name="pause" size={13} />{tr("oznacza akcję, która przerywa oglądanie. Każda akcja najpierw pyta o potwierdzenie i trafia do dziennika aktywności.")}</p>
 			{:else}
-				<p class="small mute"><Icon name="lock" size={14} />{tr("Restart i aktualizacja są wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.")}</p>
+				<p class="small mute"><Icon name="lock" size={14} />{tr(page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Restart i aktualizacja są wyłączone. Włącza je PANEL_ACTIONS=1 w pliku .env.')}</p>
 			{/if}
 			<div class="seg" role="tablist" aria-label={tr("Dziennik na żywo")}>
 				{#each [['server', 'Dziennik serwera'], ['update', 'Dziennik aktualizacji']] as [k, label]}
