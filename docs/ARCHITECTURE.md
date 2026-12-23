@@ -29,6 +29,7 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/app.js` | Wires the shared services together from environment variables. |
 | `src/lib/server/db.js` | SQLite schema, migrations, settings, audit log. |
 | `src/lib/server/auth.js` | argon2id passwords, TOTP, recovery codes, sessions, login rate limit. |
+| `scripts/rescue.mjs` | Way back in when nobody can sign in: a one-time administrator invitation made at the panel's own computer. |
 | `src/lib/server/oauth.js` | Optional GitHub sign-in for one linked account. |
 | `src/lib/server/github.js` | REST client: ETag cache, rate limit, concurrency, errors in plain words. |
 | `src/lib/server/collector.js` | Background loop that builds the snapshot. |
