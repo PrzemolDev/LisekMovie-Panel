@@ -1,5 +1,7 @@
 # Raport z ostatecznej weryfikacji panelu LisekMovie
 
+> Bezpieczeństwo, konto i Ustawienia opisuje osobno [RAPORT-BEZPIECZENSTWA-I-KONTA.md](RAPORT-BEZPIECZENSTWA-I-KONTA.md).
+
 | | |
 |---|---|
 | Sprawdzony commit | `94ebb78` (najnowszy `main`), potem poprawki z tej weryfikacji na gałęzi `claude/project-thread-g355k1` |

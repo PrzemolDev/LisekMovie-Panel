@@ -22,6 +22,9 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		'INSERT INTO cache (url, etag, body, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET etag = excluded.etag, body = excluded.body, fetched_at = excluded.fetched_at'
 	);
 
+	/** When the token for reading stops working (ms), as GitHub says with every answer; null = never, or not known yet. */
+	const life = { expires: /** @type {number|null} */ (null) };
+
 	/** How many answers were missing because GitHub did not answer or the limit ran out, and why the last one. */
 	const misses = { count: 0, why: /** @type {'down'|'limit'} */ ('down') };
 	const miss = (/** @type {'down'|'limit'} */ why) => { misses.count++; misses.why = why; };
@@ -76,6 +79,7 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 			release();
 		}
 		readRate(res);
+		if (token && res.status < 400) life.expires = tokenExpiry(res.headers);
 		if (res.status === 304 && cached) {
 			rate.saved++;
 			return decode(cached.body, o.raw);
@@ -127,6 +131,13 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		return text ? JSON.parse(text) : null;
 	}
 
+	/** Ask when another token stops working. This question does not count against the limit. @param {string} t @returns {Promise<number|null>} */
+	async function expiryOf(t) {
+		const res = await fetchImpl(base + 'rate_limit', { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'lisekmovie-panel', Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(timeoutMs) });
+		if (!res.ok) throw new GitHubError(describe(res.status), res.status);
+		return tokenExpiry(res.headers);
+	}
+
 	/** @param {Response} res */
 	function readRate(res) {
 		const rem = res.headers.get('x-ratelimit-remaining');
@@ -136,7 +147,13 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		rate.reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
 	}
 
-	return { get, post, rate, misses, hasToken: !!token };
+	return { get, post, rate, misses, life, expiryOf, hasToken: !!token };
+}
+
+/** GitHub writes "2026-03-20 12:00:00 UTC" or "2026-03-20 12:00:00 +0100". @param {Headers} h @returns {number|null} */
+export function tokenExpiry(h) {
+	const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) (?:UTC|([+-]\d\d):?(\d\d))$/.exec(h.get('github-authentication-token-expiration')?.trim() ?? '');
+	return m ? Date.parse(`${m[1]}T${m[2]}${m[3] ? `${m[3]}:${m[4]}` : 'Z'}`) : null;
 }
 
 /** @param {string} body @param {boolean|undefined} raw */

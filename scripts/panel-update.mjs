@@ -35,7 +35,16 @@ export function createSafeUpdate(root, dataDir) {
 		try {
 			mkdirSync(resolve(root, dataDir), { recursive: true });
 			writeFileSync(file + '.tmp', JSON.stringify(s, null, '\t'));
-			renameSync(file + '.tmp', file);
+			// Windows refuses to replace a file while another program (the panel, an antivirus) has it open for a moment.
+			for (let left = 20; ; left--) {
+				try {
+					renameSync(file + '.tmp', file);
+					break;
+				} catch (e) {
+					if (!left) throw e;
+					Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+				}
+			}
 		} catch {
 			// Not being able to write the state must never stop the panel from starting.
 		}

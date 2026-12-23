@@ -17,6 +17,7 @@
 	import { onMount } from 'svelte';
 	import { passkeyAdd, passkeySupport } from '#lib/passkey-client.js';
 	import { toast } from '#lib/toast.svelte.js';
+	import PanelBackups from '#lib/components/PanelBackups.svelte';
 	import SecondCheck from '#lib/components/SecondCheck.svelte';
 
 	/** @type {{ data: any, form: any }} */
@@ -264,6 +265,10 @@
 		</section>
 	{/if}
 
+	{#if classic || tab === 'kopie'}
+		<PanelBackups backups={data.backups} {form} {at} hasPassword={data.account.hasPassword} onrestart={waitForRestart} />
+	{/if}
+
 	{#if classic || tab === 'aktualizacja'}
 		<section class="section" id="aktualizacja">
 			<header><h2>{tr("Aktualizacja panelu")}</h2><Help text="Panel sam sprawdza co kilka godzin, czy na GitHubie jest jego nowsza wersja. Aktualizacja pobiera zmiany, buduje panel od nowa i uruchamia go ponownie. Twoje konto, ustawienia i dziennik zostają." /></header>
@@ -323,11 +328,24 @@
 	{/if}
 
 	{#if classic || tab === 'aktualizacja'}
-		<section class="section">
+		<section class="section" id="github">
 			<header><h2>{tr("GitHub")}</h2></header>
 			<div class="card">
 				<p>{tr("Token GitHuba:")} {#if data.token.present}<Status s="ok" text="ustawiony" /> {tr("(wartość nigdy nie jest pokazywana)")}{:else}<Status s="bad" text="brak" />{tr(": dopisz")} <code>{tr("GITHUB_TOKEN=…")}</code> {tr("w pliku")} <code>{tr(".env")}</code> {tr("i uruchom panel ponownie.")}{/if}
 					<Help text="Token to hasło dla programów. Panel używa go tylko po stronie serwera, przeglądarka nigdy go nie widzi. Wystarczy token tylko do odczytu." /></p>
+				{#each data.token.ends as t (t.which)}
+					<p>{tr(t.which === 'read' ? 'Token do czytania działa do:' : 'Token do akcji działa do:')} <b>{tr(when(new Date(t.expires).toISOString()))}</b></p>
+				{/each}
+				{#if data.token.present}
+					<details><summary class="small">{tr("Jak odnowić token")}</summary>
+						<ol class="small">
+							<li>{tr("Otwórz")} <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">{tr("swoje tokeny na GitHubie")}</a> {tr("i kliknij ten, którego używa panel.")}</li>
+							<li>{tr("Kliknij „Regenerate token”, wybierz nowy termin i skopiuj token.")}</li>
+							<li>{tr("W folderze panelu otwórz plik .env w Notatniku i wklej nowy token po GITHUB_TOKEN= (token do akcji: po GITHUB_WRITE_TOKEN=).")}</li>
+							<li>{tr("Zapisz plik i uruchom panel ponownie.")}</li>
+						</ol>
+					</details>
+				{/if}
 				{#if data.token.rate.remaining != null}<p>{tr("Limit zapytań: zostało")} <b>{tr(data.token.rate.remaining)}</b> {tr("z")} {tr(data.token.rate.limit)}{tr(", odnowi się")} {tr(when(new Date(data.token.rate.reset).toISOString()))}{tr(". Odpowiedzi z pamięci podręcznej oszczędziły")} {tr(data.token.rate.saved)} {tr("zapytań.")}</p>{/if}
 				<p>{tr("Akcje (ponawianie, anulowanie, uruchamianie ręczne):")} <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} {tr("· token do akcji:")} <b>{tr(data.writeToken ? 'osobny' : 'ten sam co do czytania')}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
 			</div>
@@ -344,7 +362,7 @@
 						<ul class="keys">
 							{#each data.account.passkeys as k (k.id)}
 								<li><span><b>{tr(k.name)}</b><span class="xs mute">{tr('dodany')} {tr(ago(new Date(k.created_at).toISOString()))}{#if k.last_used_at}{tr(', użyty')} {tr(ago(new Date(k.last_used_at).toISOString()))}{/if}</span></span>
-									<form method="POST" action="?/passkeyRemove{at}" use:enhance><input type="hidden" name="id" value={k.id} /><button class="ghost small" aria-label={tr(`Usuń klucz ${k.name}`)}><Icon name="trash" size={14} />{tr("Usuń")}</button></form></li>
+									<Confirm action="?/passkeyRemove{at}" small totp icon="trash" label="Usuń klucz" fields={{ id: k.id }} text="Klucz „{k.name}” przestanie otwierać panel. Zostaje jeszcze na urządzeniu, tam możesz go usunąć osobno." /></li>
 							{/each}
 						</ul>
 					{:else}
@@ -401,7 +419,7 @@
 				{:else}
 					<div class="card">
 						<h3>{tr("Hasło")}</h3>
-						<p class="small mute">{tr("To konto loguje się tylko kluczami dostępu, bez hasła. Zgubisz wszystkie klucze? Administrator usunie konto i wyśle nowe zaproszenie. Dlatego warto mieć dwa klucze, np. komputer i telefon.")}</p>
+						<p class="small mute">{tr("To konto loguje się tylko kluczami dostępu, bez hasła, dlatego warto mieć dwa klucze, np. komputer i telefon. Gdy zgubisz wszystkie, uruchom odzyskaj-dostep.bat na komputerze z panelem albo poproś innego administratora o nowe zaproszenie.")}</p>
 					</div>
 				{/if}
 				<div class="card">
@@ -414,7 +432,7 @@
 						<form method="POST" action="?/ghUnlink{at}" use:enhance><button>{tr("Odłącz")}</button></form>
 					{:else}
 						<p class="small">{tr("Twoje konto panelu nie jest jeszcze połączone z GitHubem.")}</p>
-						<a class="btn" href="/login/github?link=1" data-sveltekit-reload>{tr("Połącz z GitHubem")}</a>
+						<Confirm action="?/ghLink{at}" totp icon="link" label="Połącz z GitHubem" text="Tym kontem GitHub będzie można logować się do panelu bez hasła, więc najpierw potwierdź, że to ty." onDone={(r) => r?.type === 'success' && location.assign('/login/github?link=1')} />
 					{/if}
 				</div>
 			</div>

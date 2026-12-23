@@ -23,6 +23,7 @@ export async function POST({ request, cookies, url, getClientAddress }) {
 		const res = await finishAuthentication({ db: a.db, cookies, url, response: body.response, purpose: 'login' });
 		if (!res.ok) {
 			a.limiter.fail(keys);
+			audit(a.db, '(nieznana nazwa)', 'logowanie', ip, 'odrzucone: klucz dostępu');
 			return json({ error: res.error }, { status: 400 });
 		}
 		a.limiter.reset(keys);

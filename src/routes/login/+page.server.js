@@ -33,6 +33,8 @@ export const actions = {
 
 		const wait = a.limiter.blocked(keys);
 		if (wait) return fail(429, { name, error: `Za dużo nieudanych prób. Spróbuj ponownie za ${wait} min.` });
+		// Counted before the slow password check: many guesses sent at the same moment must not all get in under the limit.
+		a.limiter.fail(keys);
 
 		const user = /** @type {any} */ (a.db.prepare('SELECT * FROM users WHERE name = ?').get(name));
 		const pwOk = await verifyPassword(password, user?.pw_hash ?? (await (dummy ??= hashPassword('not-a-user-' + Math.random()))));
@@ -59,7 +61,8 @@ export const actions = {
 			}
 		}
 		if (!ok) {
-			a.limiter.fail(keys);
+			// Never the typed name of an unknown person: people type their password there by mistake.
+			audit(a.db, user?.name ?? '(nieznana nazwa)', 'logowanie', ip, a.limiter.blocked(keys) ? 'odrzucone, kolejne próby zablokowane na 15 min' : 'odrzucone: zła nazwa, hasło albo kod');
 			await new Promise((r) => setTimeout(r, 400));
 			return fail(400, { name, error: 'Nazwa, hasło albo kod się nie zgadzają.' });
 		}

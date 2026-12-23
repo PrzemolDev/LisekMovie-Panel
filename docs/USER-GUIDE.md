@@ -26,6 +26,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
 - [Moving the panel to another computer](#moving-the-panel-to-another-computer)
+- [When the GitHub token is about to expire](#when-the-github-token-is-about-to-expire)
 
 ## 1. Install Node.js (once)
 
@@ -87,7 +88,7 @@ The panel has no default password. A three-step wizard guides you:
 - **Przegląd** (Overview) starts with one sentence: everything works, or how many things need attention, with a plain list under **Do zrobienia** (To do).
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
 - The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
-- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, an administrator removes the account and sends a new invite. Such an account confirms important actions with its passkey instead of a 2FA code.
+- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, another administrator sends a new invite, or use `odzyskaj-dostep.bat` (see [Troubleshooting](#troubleshooting)). Such an account confirms important actions with its passkey instead of a 2FA code.
 - **Remember this computer:** tick **Zapamiętaj ten komputer na 30 dni** when signing in. For 30 days that computer asks only for the password. The list and **Zapomnij** (Forget) are in **Ustawienia → Konto**; changing the password forgets all.
 - **Invite by link or QR code:** **Ustawienia → Osoby i role → Utwórz zaproszenie** shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
 - **The bell** (top right) lists what needs a look. Click ✓ next to an item, or **Oznacz wszystkie jako przeczytane** (Mark all as read), and it stops counting in the bell, the menu badges and the tab title. It comes back by itself if the problem gets worse or changes into another one; **Przeczytane** (Read) shows the hidden ones with a button to restore them. Each person has their own read list.
@@ -106,8 +107,8 @@ Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (over
 | The black window closes at once | Open PowerShell in the panel folder and type `node scripts\panel.mjs` to see the message. |
 | "Brak tokena GitHuba" (no GitHub token) at the top | Fill in `GITHUB_TOKEN` in `.env` (steps 3–4). |
 | "Panel nie widzi tego repozytorium" (panel can't see this repository) | The token has no access to it or the name is wrong (Ustawienia → Repozytoria). |
-| Forgot the password | Close the panel, delete `data\panel.db` and start again: the wizard creates a new account (repository list and settings go back to defaults). |
 | Lost the phone | Sign in with a recovery code instead of the 6 digits. |
+| Cannot sign in at all (password, phone, passkeys or recovery codes lost) | On the panel's computer double-click `odzyskaj-dostep.bat` (or run `npm run rescue`). It prints a link that works once, for an hour: open it, make a new administrator account under another name and remove the old one in **Ustawienia → Osoby i role**. Settings, history and the connection to the machine stay. |
 | A GitHub "Select an account" window on every start | See [Updating the panel](#updating-the-panel). |
 
 ## Actions: re-run, cancel and release (optional)
@@ -226,11 +227,27 @@ To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`. T
 
 ## Backups
 
-Everything the panel remembers (account, settings, log) is in `data\panel.db`. To make a copy on your computer, run `node scripts\backup.mjs` in PowerShell in the panel folder (copies go to `backups`). To go back to a copy: close the panel, delete `data\panel.db-wal` and `data\panel.db-shm` if they are there, copy the chosen file over `data\panel.db` and start the panel. On a VPS a copy is made every day, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
+**Ustawienia → Kopie** (administrators only). Everything the panel remembers (accounts, settings, history) is copied once a day while the panel runs, to `data\backups` in the panel folder. The newest 14 daily copies are kept, and 10 made by hand with **Zrób kopię teraz**. Saved sign-ins and unused invitations are left out of the copies.
+
+**Przywróć** next to a copy brings it back. The panel first saves its present state as one more copy, so you can change your mind, then starts again by itself; everyone signs in again. If it was started in a way that does not let it restart itself, it asks you to close it and start it again.
+
+If a daily copy fails, for example because the disk is full, the Overview and the bell say so. The copies are on the same disk as the panel, so for a broken disk keep a file from the next section somewhere else.
+
+Without a working panel: close it, delete `data\panel.db-wal` and `data\panel.db-shm` if they are there, copy the chosen file from `data\backups` over `data\panel.db` and start the panel.
 
 ## Moving the panel to another computer
 
-1. On the old computer close the panel (tray: **Zakończ**).
-2. On the new one do steps 1 and 2 of this guide.
-3. Copy the `data` folder and the `.env` file from the old panel folder into the new one. They hold the accounts, settings, history, tokens and the keys to the server machine, so carry them on a USB stick, not over a chat, and delete them from the old computer afterwards.
-4. Start the panel. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too; Windows Hello belongs to one computer, so add it again.
+1. On the old computer open **Ustawienia → Kopie → Przenieś na inny komputer**, choose a password (at least 12 characters), confirm with your second factor and save the `.lmpanel` file. It holds the accounts, settings, history, tokens and the keys to the server machine, encrypted with that password. Nobody can open it without the password, the panel included.
+2. On the new computer do steps 1 and 2 of this guide and start the panel.
+3. On the first page, instead of creating an account, open **Mam plik z panelu na innym komputerze**, type the first-run code, choose the file and type its password.
+4. The panel starts again. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too when the panel has the same address; Windows Hello belongs to one computer, so add it again.
+5. Close the panel on the old computer (tray: **Zakończ**) and delete the file.
+
+A panel that already has accounts can take over such a file too, in **Ustawienia → Kopie → Wczytaj z innego komputera**. Its present state is saved as a copy first and its `.env` as `.env.przed-wczytaniem`. Port, address and folders are not in the file, because they belong to one computer.
+
+## When the GitHub token is about to expire
+
+GitHub tokens have an end date. From 14 days before it, the panel shows a reminder on the Overview and under the bell, and sends a notification 14 days before, 3 days before and when the token stops working, if notifications are on. The date is in **Ustawienia → Aktualizacja → GitHub**, together with the steps:
+
+1. Open https://github.com/settings/personal-access-tokens, click the token the panel uses, then **Regenerate token**, and copy the new one.
+2. Paste it in `.env` after `GITHUB_TOKEN=` (the one for actions: after `GITHUB_WRITE_TOKEN=`), save and start the panel again.

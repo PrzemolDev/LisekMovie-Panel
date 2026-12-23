@@ -5,7 +5,7 @@ import { auditFilter, csvCell } from '#lib/server/auditlog.js';
 
 export function GET({ url, locals }) {
 	const { db } = app();
-	const f = auditFilter(url.searchParams);
+	const f = auditFilter(url.searchParams, locals.user?.role === 'admin');
 	const rows = /** @type {any[]} */ (db.prepare(`SELECT at, user, action, target, result FROM audit ${f.sql} ORDER BY id DESC LIMIT 100000`).all(...f.args));
 	audit(db, locals.user?.name ?? '?', 'Eksport dziennika zdarzeń', `${rows.length} wpisów`, 'ok');
 	const lines = [['Kiedy', 'Kto', 'Co', 'Czego dotyczy', 'Wynik'].join(';')];

@@ -5,6 +5,7 @@
 //
 // Serves saved responses from the fixtures folder, with ETags and rate-limit headers like GitHub.
 // --gh     answer unknown paths with the GitHub CLI (`gh api`), for development only
+// --token-days N  the token stops working in N days (GitHub says so in a header)
 // --record save what --gh returned into the fixtures folder
 // Write requests (POST) are logged and answered with 202, nothing is sent anywhere.
 import { createServer } from 'node:http';
@@ -21,6 +22,7 @@ const port = Number(arg('--port', '5181'));
 const dir = arg('--fixtures', 'tests/fixtures/github');
 const useGh = process.argv.includes('--gh');
 const record = process.argv.includes('--record');
+const tokenDays = Number(arg('--token-days', '0'));
 
 /** Fixture file name for a request path. @param {string} path @param {boolean} raw */
 export const fixtureName = (path, raw) => (raw ? 'raw__' : '') + path.replace(/^\//, '').replace(/[^\w.-]+/g, '_').slice(0, 200) + '.json';
@@ -41,7 +43,8 @@ const server = createServer(async (req, res) => {
 		'x-ratelimit-limit': '5000',
 		'x-ratelimit-remaining': '4999',
 		'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600),
-		'content-type': raw ? 'text/plain' : 'application/json'
+		'content-type': raw ? 'text/plain' : 'application/json',
+		...(tokenDays ? { 'github-authentication-token-expiration': new Date(Date.now() + tokenDays * 864e5).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' } : {})
 	};
 	if (req.method !== 'GET') {
 		let body = '';

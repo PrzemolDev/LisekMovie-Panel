@@ -4,9 +4,9 @@ import { KINDS, auditFilter } from '#lib/server/auditlog.js';
 
 const PAGE = 100;
 
-export function load({ url }) {
+export function load({ url, locals }) {
 	const { db } = app();
-	const f = auditFilter(url.searchParams);
+	const f = auditFilter(url.searchParams, locals.user?.role === 'admin');
 	const before = Number(url.searchParams.get('przed')) || 0;
 	const sql = f.sql ? f.sql + (before ? ' AND id < ?' : '') : before ? 'WHERE id < ?' : '';
 	const args = before ? [...f.args, before] : f.args;

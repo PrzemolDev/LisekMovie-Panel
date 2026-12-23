@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { app, hasUsers } from '#lib/server/app.js';
 import {
-	SESSION_COOKIE, checkTotp, cookieOptions, createSession, hashPassword, hashRecovery,
+	SESSION_COOKIE, checkTotp, sameCode, cookieOptions, createSession, hashPassword, hashRecovery,
 	newRecoveryCodes, newTotpSecret, passwordProblem, totpFor
 } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { showOnce } from '#lib/server/setup-state.js';
 import { ROLES, roleOf } from '#lib/roles.js';
+import { BackupError } from '#lib/server/backups.js';
 import { checkNewAccount } from '#lib/server/new-account.js';
 
 /** Accounts being created: setup cookie -> data. Lives only in memory, 20 minutes. */
@@ -54,6 +55,31 @@ export const actions = {
 		pending.set(id, { name, pwHash: await hashPassword(pw), secret: newTotpSecret(), at: Date.now(), inviteId: invite?.id ?? null, role: invite ? roleOf(invite.role) : 'admin' });
 		cookies.set(PENDING_COOKIE, id, { ...cookieOptions(url.protocol === 'https:'), expires: new Date(Date.now() + 20 * 60 * 1000) });
 		redirect(303, '/setup');
+	},
+	/** A new, empty panel takes over everything from the old computer's file instead of making an account. */
+	importFile: async ({ request, getClientAddress }) => {
+		const a = app();
+		if (hasUsers(a.db)) redirect(303, '/login');
+		const keys = ['ip:' + getClientAddress()];
+		const wait = a.limiter.blocked(keys);
+		if (wait) return fail(429, { importError: `Za dużo nieudanych prób. Spróbuj ponownie za ${wait} min.` });
+		const f = await request.formData();
+		const setupCode = a.getSetupCode();
+		if (!setupCode || !sameCode(String(f.get('code') ?? ''), setupCode)) {
+			a.limiter.fail(keys);
+			return fail(400, { importError: 'Zły kod pierwszego uruchomienia. Znajdziesz go w oknie, w którym działa panel, albo w pliku data/KOD-PIERWSZEGO-URUCHOMIENIA.txt.' });
+		}
+		const file = f.get('file');
+		if (!(file instanceof File) || !file.size) return fail(400, { importError: 'Wybierz plik zapisany na starym komputerze.' });
+		try {
+			const r = a.backups.importFile(Buffer.from(await file.arrayBuffer()), String(f.get('filePassword') ?? ''), 'pierwsze uruchomienie');
+			a.setupDone();
+			return { imported: r.how, byHand: r.byHand };
+		} catch (e) {
+			if (!(e instanceof BackupError)) console.error(e);
+			a.limiter.fail(keys);
+			return fail(400, { importError: e instanceof BackupError ? e.message : 'Nie udało się wczytać pliku. Szczegóły są w oknie, w którym działa panel.' });
+		}
 	},
 	confirm: async ({ request, cookies, url }) => {
 		const a = app();

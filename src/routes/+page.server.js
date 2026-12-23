@@ -1,5 +1,6 @@
 import { app } from '#lib/server/app.js';
 import { hostReport } from '#lib/server/host.js';
+import { ownAlerts } from '#lib/server/own-alerts.js';
 import { summary } from '#lib/server/analyze.js';
 import { collectRuns, dailyRuns, windowStats } from '#lib/server/runs.js';
 import { bytes } from '#lib/format.js';
@@ -66,11 +67,12 @@ export function load({ depends }) {
 	// The machine's problems belong to the same list, so this page and the bell say the same.
 	const h = host.get();
 	const machine = !h.configured || (!h.checkedAt && !h.error) ? [] : hostReport(h.status, h).items.filter((i) => i.level === 'bad' || i.level === 'warn').map((i) => ({ kind: 'machine', repo: '', label: 'Maszyna', next: '', level: i.level, title: i.title, text: i.text, href: i.href ?? '/maszyna' }));
-	const attention = [...(s.attention ?? []), ...machine].sort((a, b) => rank(a) - rank(b));
+	const own = s.ready ? ownAlerts(app()) : [];
+	const attention = [...(s.attention ?? []), ...machine, ...own].sort((a, b) => rank(a) - rank(b));
 	return {
 		cards: s.ready ? cards(s, lisek.get(), host) : [],
 		ready: s.ready,
-		summary: s.summary && machine.length ? summary(attention) : s.summary,
+		summary: s.summary && machine.length + own.length ? summary(attention) : s.summary,
 		attention,
 		repos: s.repos.map((/** @type {any} */ r) => ({
 			full_name: r.full_name, label: r.label, kind: r.kind, kindName: r.kindName, icon: r.icon, what: r.what, pinned: r.pinned,

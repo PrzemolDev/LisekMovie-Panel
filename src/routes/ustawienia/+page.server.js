@@ -2,10 +2,12 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { explainBlock } from '#lib/server/update.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
+import { BackupError, KIND_TEXT } from '#lib/server/backups.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
-import { oauthConfig } from '#lib/server/oauth.js';
+import { allowLink, oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
 import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
+import { auditFilter } from '#lib/server/auditlog.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { ROLES, roleOf } from '#lib/roles.js';
 import { randomInt } from 'node:crypto';
@@ -31,7 +33,8 @@ export function load({ locals, url }) {
 		repos: db.prepare('SELECT * FROM repos ORDER BY pinned DESC, sort, label').all(),
 		kinds: Object.entries(KINDS).map(([k, v]) => ({ k, name: v.name })),
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
-		token: { present: gh.hasToken, rate: { ...gh.rate } },
+		token: { present: gh.hasToken, rate: { ...gh.rate }, ends: app().tokens.list().filter((t) => t.expires) },
+		backups: locals.user?.role === 'admin' ? { list: app().backups.list().map((c) => ({ ...c, text: KIND_TEXT[c.kind] })), error: app().backups.error() } : null,
 		actionsEnabled,
 		writeToken: !!app().writeToken,
 		github: { enabled: !!oauthConfig(), login: /** @type {any} */ (db.prepare('SELECT github_login FROM users WHERE id = ?').get(locals.user?.id ?? -1))?.github_login ?? null },
@@ -51,7 +54,7 @@ export function load({ locals, url }) {
 			};
 		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
-		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all(),
+		audit: db.prepare(`SELECT at, user, action, target, result FROM audit ${auditFilter(new URLSearchParams(), locals.user?.role === 'admin').sql} ORDER BY id DESC LIMIT 50`).all(),
 		people: locals.user?.role === 'admin'
 			? {
 					users: db.prepare('SELECT id, name, role, created_at, github_login FROM users ORDER BY created_at').all(),
@@ -64,6 +67,14 @@ export function load({ locals, url }) {
 
 /** @param {FormData} f @param {string} k */
 const str = (f, k) => String(f.get(k) ?? '').trim();
+
+/** @param {any} db @param {any} user @param {string} what @param {unknown} e */
+function backupFail(db, user, what, e) {
+	const m = e instanceof BackupError ? e.message : 'Coś poszło nie tak, a dane panelu się nie zmieniły. Szczegóły są w oknie, w którym działa panel.';
+	if (!(e instanceof BackupError)) console.error(e);
+	audit(db, user?.name ?? '?', what, '', 'błąd: ' + m);
+	return fail(400, { backupError: m });
+}
 
 export const actions = {
 	invite: async ({ request, locals, url }) => {
@@ -176,12 +187,15 @@ export const actions = {
 		const { db } = app();
 		const user = locals.user;
 		if (!user) return fail(401, { pkError: 'Zaloguj się ponownie.' });
-		const id = str(await request.formData(), 'id');
+		const f = await request.formData();
+		const id = str(f, 'id');
 		const u = /** @type {any} */ (db.prepare('SELECT pw_hash FROM users WHERE id = ?').get(user.id));
 		const keys = passkeysOf(db, user.id);
 		const key = keys.find((k) => k.id === id);
 		if (!key) return fail(400, { pkError: 'Nie ma takiego klucza.' });
 		if (!u?.pw_hash && keys.length === 1) return fail(400, { pkError: 'To twój jedyny sposób logowania. Najpierw dodaj drugi klucz (np. na telefonie).' });
+		const bad = checkReauth(db, user, f.get('totp'));
+		if (bad) return fail(403, { pkError: bad });
 		db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').run(id, user.id);
 		audit(db, user.name, 'usunięty klucz dostępu', key.name, 'ok');
 		return { pkOk: `Usunięto klucz „${key.name}”.` };
@@ -221,6 +235,45 @@ export const actions = {
 		for (const c of codes) ins.run(user.id, hashRecovery(c));
 		audit(db, user.name, 'nowe kody odzyskiwania', '', 'ok');
 		return { codes };
+	},
+	backupNow: async ({ locals }) => {
+		const { db, backups } = app();
+		try {
+			const c = backups.make('manual');
+			audit(db, locals.user?.name ?? '?', 'kopia panelu', c?.name ?? '', 'ok');
+			return { backupOk: 'Kopia panelu zrobiona.' };
+		} catch (e) {
+			return backupFail(db, locals.user, 'kopia panelu', e);
+		}
+	},
+	backupRestore: async ({ request, locals }) => {
+		const { db, backups } = app();
+		const f = await request.formData();
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { backupError: bad });
+		const name = str(f, 'name');
+		try {
+			const how = backups.restore(name, locals.user?.name ?? '?');
+			audit(db, locals.user?.name ?? '?', 'przywrócenie kopii panelu', name, how === 'manual' ? 'czeka na ponowne uruchomienie' : 'restart');
+			return { restoring: how, backupOk: how === 'manual' ? 'Kopia jest gotowa. Zamknij panel i uruchom go jeszcze raz.' : 'Panel wraca do wybranej kopii i uruchamia się ponownie.' };
+		} catch (e) {
+			return backupFail(db, locals.user, 'przywrócenie kopii panelu', e);
+		}
+	},
+	importFile: async ({ request, locals }) => {
+		const { db, backups } = app();
+		const f = await request.formData();
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { backupError: bad });
+		const file = f.get('file');
+		if (!(file instanceof File) || !file.size) return fail(400, { backupError: 'Wybierz plik zapisany na starym komputerze.' });
+		try {
+			const r = backups.importFile(Buffer.from(await file.arrayBuffer()), String(f.get('filePassword') ?? ''), locals.user?.name ?? '?');
+			audit(db, locals.user?.name ?? '?', 'wczytanie panelu z innego komputera', '', r.how === 'manual' ? 'czeka na ponowne uruchomienie' : 'restart');
+			return { restoring: r.how, byHand: r.byHand, backupOk: r.how === 'manual' ? 'Dane są gotowe. Zamknij panel i uruchom go jeszcze raz.' : 'Panel wczytuje dane i uruchamia się ponownie.' };
+		} catch (e) {
+			return backupFail(db, locals.user, 'wczytanie panelu z innego komputera', e);
+		}
 	},
 	checkUpdate: async () => {
 		await app().updater.check();
@@ -284,6 +337,15 @@ export const actions = {
 		if (errors.none) return fail(400, { notifyError: errors.none });
 		const bad = Object.entries(errors);
 		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
+	},
+	/** The second check before going to GitHub; the page then opens /login/github?link=1. */
+	ghLink: async ({ request, locals }) => {
+		const user = locals.user;
+		if (!user || !oauthConfig()) return fail(400, { ghError: 'Logowanie przez GitHub nie jest włączone.' });
+		const bad = checkReauth(app().db, user, (await request.formData()).get('totp'));
+		if (bad) return fail(403, { ghError: bad });
+		allowLink(user.id);
+		return { ghOk: 'Potwierdzone. Otwieram GitHuba.' };
 	},
 	ghUnlink: async ({ locals }) => {
 		const { db } = app();

@@ -10,12 +10,16 @@ export const KINDS = /** @type {const} */ ({
 	github: { label: 'GitHub', like: ['%test%', '%uruchom%', '%anuluj%', '%wydaj%', '%workflow%', '%tag%'] }
 });
 
-/** @param {URLSearchParams} q */
-export function auditFilter(q) {
+/**
+ * @param {URLSearchParams} q
+ * @param {boolean} [admin] what was typed in the terminal is for administrators only, like the recordings of its sessions
+ */
+export function auditFilter(q, admin = false) {
 	/** @type {string[]} */
 	const where = [];
 	/** @type {(string|number)[]} */
 	const args = [];
+	if (!admin) where.push("action NOT LIKE 'Terminal:%'");
 	const text = (q.get('q') ?? '').trim().slice(0, 100);
 	if (text) {
 		where.push("(action LIKE ? ESCAPE '\\' OR target LIKE ? ESCAPE '\\' OR result LIKE ? ESCAPE '\\')");

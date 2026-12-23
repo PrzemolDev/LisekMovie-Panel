@@ -7,7 +7,9 @@ import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
 import { createLimiter } from './auth.js';
 import { DEFAULT_REPOS } from './defaults.js';
+import { applyPending, createBackups } from './backups.js';
 import { createUpdater } from './update.js';
+import { watchTokens } from './own-alerts.js';
 import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
@@ -18,6 +20,7 @@ import { track } from './incidents.js';
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
+	if (applyPending(dataDir)) console.log('Panel działa teraz na przywróconych danych.');
 	const db = openDb(join(dataDir, 'panel.db'));
 
 	const count = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM repos').get()).n;
@@ -59,6 +62,10 @@ function init() {
 				noteState(db, up);
 			}
 		}, 60e3).unref?.();
+	const backups = createBackups({ db, dataDir, hostKey: host.config.key });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') backups.start();
+	const writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
+	const tokens = watchTokens({ db, gh, writeToken, collector, notify: (ev) => notifier.push(ev) });
 	const updater = createUpdater({ dataDir });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
@@ -82,6 +89,8 @@ function init() {
 		gh,
 		collector,
 		updater,
+		backups,
+		tokens,
 		notifier,
 		lisek,
 		host,
@@ -92,7 +101,7 @@ function init() {
 		/** True when actions (re-run, cancel) are switched on. Stage 3. */
 		actionsEnabled: process.env.PANEL_ACTIONS === '1',
 		/** Optional separate token with write access (Actions: Read and write). Falls back to GITHUB_TOKEN. */
-		writeToken: process.env.GITHUB_WRITE_TOKEN?.trim() || undefined,
+		writeToken,
 		getSetupCode: () => setupCode,
 		setupDone() {
 			setupCode = null;
