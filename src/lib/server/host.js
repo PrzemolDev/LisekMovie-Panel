@@ -181,7 +181,7 @@ export function hostReport(s, conn) {
 	if (s.cpu >= LIMITS.cpu) items.push({ level: 'info', title: `Procesor mocno obciążony (${Math.round(s.cpu)}%)`, text: 'Zwykle to transkodowanie filmu albo aktualizacja. Chwilowo to normalne.' });
 	const sy = s.system || {};
 	if (sy.failedUnits > 0) items.push({ level: 'warn', title: `Usługi systemowe z błędem: ${sy.failedUnits}`, text: 'Któraś usługa na maszynie wyłączyła się z błędem. Panel pokaże, która, dlaczego i co z nią zrobić.', href: '/maszyna/uslugi', fixLabel: 'Pokaż i napraw' });
-	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa (sudo apt upgrade).' });
+	if (sy.securityUpdates > 0) items.push({ level: 'warn', title: `Poprawki bezpieczeństwa systemu czekają: ${sy.securityUpdates}`, text: 'System maszyny ma do zainstalowania poprawki bezpieczeństwa. Zainstalujesz je w Maszyna → System.' });
 	if (sy.rebootRequired) items.push({ level: 'info', title: 'System prosi o ponowne uruchomienie', text: 'Po aktualizacji systemu maszyna powinna zostać kiedyś uruchomiona ponownie. Najlepiej, gdy nikt nie ogląda.' });
 	if (s.batteryHealth?.percent != null && s.batteryHealth.percent < 50) items.push({ level: 'info', title: `Bateria zużyta (${s.batteryHealth.percent}% pierwotnej pojemności)`, text: 'Przy zaniku prądu laptop wytrzyma krócej. Dla serwera to zwykle bez znaczenia.' });
 	if ((s.agent ?? 0) < AGENT_VERSION) items.push({ level: 'info', title: 'Agent na maszynie jest starszy niż panel', text: `Na maszynie jest agent w wersji ${s.agent ?? '?'}, panel potrzebuje ${AGENT_VERSION}. Zaktualizuj agenta w folderze panelu przez „npm run host-setup”.` });
@@ -199,8 +199,8 @@ export function hostReport(s, conn) {
  */
 export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}, onCheck = () => {}, log = console.log, env = process.env }) {
 	const cfg = hostConfig(dataDir, env);
-	/** @type {{ok: boolean, error: string|null, checkedAt: string|null, status: any, failures: number}} */
-	const st = { ok: false, error: null, checkedAt: null, status: null, failures: 0 };
+	/** okAt: when `status` was read, checkedAt: the last try. @type {{ok: boolean, error: string|null, checkedAt: string|null, okAt: string|null, status: any, failures: number}} */
+	const st = { ok: false, error: null, checkedAt: null, okAt: null, status: null, failures: 0 };
 	let hostKey = /** @type {string} */ (getSetting(db, 'device_host', ''));
 	let hostName = /** @type {string} */ (getSetting(db, 'device_hostname', ''));
 	let historyStart = Number(getSetting(db, 'device_history_start', 0));
@@ -265,6 +265,7 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 			const s = await run(cfg, 'status');
 			if (!s || typeof s !== 'object' || s.agent == null) throw new Error('Agent na maszynie odpowiedział czymś nieznanym.');
 			st.status = s;
+			st.okAt = new Date().toISOString();
 			st.ok = true;
 			st.error = null;
 			st.failures = 0;
@@ -498,6 +499,27 @@ export function createStream(c, verb, { json = false, keep = 0, spawnImpl = spaw
 	};
 }
 
+/** Short answers of the root helper (deploy/host-agent/lisek-panel-root.sh) in plain words. @type {Record<string, string>} */
+const HELPER_ERRORS = {
+	'less than 1 GB free': 'Na dysku maszyny jest mniej niż 1 GB wolnego miejsca, więc panel nic nie zapisał. Najpierw zwolnij miejsce (Maszyna → Dysk).',
+	'no such backup': 'Nie ma już takiej kopii na maszynie. Odśwież stronę.',
+	'backup is damaged, nothing changed': 'Ta kopia jest uszkodzona, więc panel niczego nie zmienił. Wybierz inną.',
+	'no power profiles': 'Ta maszyna nie ma trybów zasilania do wyboru.',
+	'no library for this folder': 'Żadna biblioteka serwera nie obejmuje tego folderu.',
+	'no such folder': 'Nie ma już takiego folderu. Odśwież stronę.',
+	'not a folder': 'To nie jest folder.',
+	'not found': 'Tego pliku albo folderu już nie ma. Odśwież stronę.',
+	'something already exists at the old place': 'W starym miejscu jest już coś o tej nazwie, więc panel niczego nie przywrócił.',
+	'the old folder is gone': 'Folderu, w którym to było, już nie ma, więc nie da się tego przywrócić.',
+	'cannot move a folder into itself': 'Folderu nie da się przenieść do niego samego.',
+	'move failed': 'Nie udało się przenieść. Dysk może być pełny albo tylko do odczytu.',
+	'rename failed': 'Nie udało się zmienić nazwy. Dysk może być tylko do odczytu.',
+	'delete failed': 'Nie udało się usunąć. Dysk może być tylko do odczytu.',
+	'no such container': 'Nie ma już takiego kontenera. Odśwież stronę.',
+	'no docker': 'Na maszynie nie ma Dockera.',
+	'no apt': 'Ten system nie ma programu apt, więc panel nie zainstaluje aktualizacji.'
+};
+
 /** Agent's refusal in plain words. @param {string} msg */
 export function explainAgent(msg) {
 	const m = String(msg || '');
@@ -509,12 +531,16 @@ export function explainAgent(msg) {
 	if (m === 'unknown command') return 'Agent na maszynie jest za stary na tę funkcję. W folderze panelu: npm run host-setup oraz npm run host-setup -- --root.';
 	if (m === 'nothing to undo') return 'Nie ma czego cofać: panel nie zmieniał jeszcze ustawień serwera.';
 	if (m.startsWith('invalid value')) return 'Ta wartość jest niepoprawna dla tego ustawienia.';
+	if (/^no \/\S*\.env$/.test(m)) return `Na maszynie nie ma pliku ustawień serwera (${m.slice(3)}). Serwer LisekMovie nie jest tam zainstalowany albo został zainstalowany po pomocniku. Gdy serwer już działa, uruchom jeszcze raz podlacz-serwer.`;
+	if (m.startsWith('SERVICE not set')) return 'Pomocnik nie zna usługi serwera. Gdy serwer LisekMovie jest już zainstalowany, uruchom jeszcze raz podlacz-serwer.';
+	if (m === 'no database settings' || m.startsWith('DATABASE_URL is not set')) return 'W ustawieniach serwera na maszynie nie ma adresu bazy danych, więc panel nie zrobi jej kopii.';
 	if (m.startsWith('SRC_DIR not set')) return 'Pomocnik nie zna folderu serwera. W folderze panelu: npm run host-setup -- --root.';
 	if (m === 'no-root-helper' || /sudo: a password is required|sudo: .*not allowed/.test(m)) return 'Na maszynie nie ma jeszcze pomocnika root, więc tego nie da się zrobić z panelu. Raz w folderze panelu: npm run host-setup -- --root (zapyta o hasło sudo).';
 	if (m === 'no ffmpeg') return 'Na maszynie nie ma programu ffmpeg, a bez niego panel nie odtworzy filmu. Na maszynie: sudo apt install ffmpeg.';
 	if (m === 'not a media file') return 'Tego pliku nie da się odtworzyć: jest uszkodzony albo to nie film.';
 	if (m === 'server cannot read') return 'Serwer nie ma prawa czytać tego pliku. Użyj „Sprawdź uprawnienia” w tym folderze.';
 	if (m === 'mkdir failed') return 'Nie udało się utworzyć folderu. Dysk może być pełny albo tylko do odczytu.';
+	if (Object.hasOwn(HELPER_ERRORS, m)) return HELPER_ERRORS[m];
 	if (m === 'already exists') return 'Taka nazwa już tu jest.';
 	if (m === 'protected unit') return 'Tej usługi panel nie wyłącza: bez niej maszyna albo połączenie z nią przestałyby działać.';
 	if (m === 'no such unit') return 'Na maszynie nie ma takiej usługi.';
@@ -536,6 +562,7 @@ export function diagnoseUpdate(log) {
 	if (/signal: 9|SIGKILL|Killed|out of memory|Cannot allocate memory|memory allocation of/i.test(t)) return r('memory', 'Zabrakło pamięci RAM podczas kompilacji', 'Kompilacja na kilku rdzeniach naraz zużyła całą pamięć i system ją przerwał. Spróbuj „Zaktualizuj oszczędnie”: jeden rdzeń, dłużej, ale bez braku pamięci.', 'lowmem');
 	if (/Could not resolve host|Failed to connect|Connection timed out|unable to access|Temporary failure in name resolution|network is unreachable|failed to download|spurious network error/i.test(t)) return r('network', 'Maszyna nie mogła połączyć się z internetem', 'Nie udało się pobrać kodu albo bibliotek. Zwykle to chwilowy problem z internetem na maszynie. Spróbuj ponownie za kilka minut.', 'retry');
 	if (/cargo: command not found|rustc: command not found|requires rustc|is not supported by the following package|feature .* is required|edition2024/i.test(t)) return r('toolchain', 'Za stara wersja Rusta na maszynie', 'Nowa wersja serwera wymaga nowszego kompilatora Rust. Na maszynie trzeba raz zaktualizować Rusta (rustup update). Pokaż to koledze albo Claude’owi.', null);
+	if (/Node(\.js)?\b.*(za stary|too old|nie znaleziono|not found|missing|brak)/i.test(t)) return r('node', 'Brak nowego Node.js na maszynie', 'Skrypt aktualizacji nie znalazł na maszynie wystarczająco nowego Node.js (program potrzebny do zbudowania strony serwera). Serwer działa dalej na starej wersji. Uruchom na maszynie jeszcze raz instalator serwera LisekMovie: sam doinstaluje brakujące programy.', null);
 	if (/sudo: .*password|sudo: a terminal is required/i.test(t)) return r('sudo', 'Skrypt aktualizacji prosi o hasło sudo', 'update.sh woła sudo (git pull i budowanie jako root), a z panelu nikt nie wpisze hasła. Raz w folderze panelu uruchom „npm run host-setup” i „npm run host-setup -- --root”: wtedy panel aktualizuje serwer przez pomocnika root, bez hasła.', null);
 	if (/Kopia bazy danych nie powiodła się|Database backup failed|Nie znaleziono pg_dump|pg_dump was not found/i.test(t)) return r('backup', 'Nie udało się zrobić kopii bazy przed aktualizacją', 'Skrypt najpierw robi kopię bazy danych, a gdy się nie uda, przerywa aktualizację, żeby nic nie zginęło. Serwer działa dalej na starej wersji. Najczęstsza przyczyna to brak miejsca w /var/backups albo brak programu pg_dump. Zobacz linie niżej.', 'cleanup');
 	if (/Poprzednia wersja znowu działa|previous version is running again/i.test(t)) return r('rollback', 'Nowa wersja nie wystartowała, wróciła poprzednia', 'Skrypt zbudował nową wersję, ale nie uruchomiła się, więc sam przywrócił poprzednią. Serwer działa, dane są całe. Jeśli coś w aplikacjach nie działa, przywróć kopię bazy sprzed aktualizacji w Maszyna → Serwer → Kopie bazy. Wyślij fragment logu Claude’owi albo koledze.', null);

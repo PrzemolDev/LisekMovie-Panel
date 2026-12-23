@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=11
+HELPER_VERSION=12
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -111,6 +111,13 @@ install_info() {
 	printf '{"ok":true,"method":%s,"version":%s,"prefix":%s,"updater":%s,"gitDir":%s,"package":%s,"conf":%s,"safe":%s}\n' "$(js "$M")" "$(js "$VER")" "$(js "$PREFIX")" \
 		"$(js "$UPD")" "$(js "$GITDIR")" "$(js "$PKG")" "$( [ -f "$PREFIX/install.conf" ] && echo true || echo false)" "$safe"
 }
+# A hand-installed Node.js sits in /usr/local/bin, which is not on this helper's own PATH. Only the
+# LisekMovie updater gets it, and only when nobody but root can change what is there.
+updater_path() {
+	local d=${LISEK_LOCAL_BIN:-/usr/local/bin}
+	[ "$(id -u)" = 0 ] && d=/usr/local/bin
+	[ -e "$d/node" ] && root_safe "$d" "$(readlink -f "$d/node")" && printf '%s:%s' "$d" "$PATH" || printf '%s' "$PATH"
+}
 server_update() {
 	local jobs=""
 	case "${1:-}" in "") ;; lowmem) jobs=1 ;; *) die "bad option" ;; esac
@@ -133,6 +140,7 @@ server_update() {
 			fi
 			cd "$(dirname "$UPD")" || die "cd failed"
 			echo "== bash update-linux.sh --force --yes${jobs:+ (CARGO_BUILD_JOBS=1)}"
+			PATH=$(updater_path)
 			if [ -n "$jobs" ]; then CARGO_BUILD_JOBS=1 exec bash "$UPD" --force --yes; else exec bash "$UPD" --force --yes; fi ;;
 		*) die "unknown installation: no install.conf, no package and no checkout" ;;
 	esac
@@ -387,7 +395,7 @@ server_check() {
 			out=$(DEBIAN_FRONTEND=noninteractive timeout 240 apt-get update -q 2>&1; apt-get -s install --only-upgrade "$PKG" 2>&1 | grep -E "^Inst $PKG ") && [ -n "$(printf '%s' "$out" | grep "^Inst ")" ] && rc=10 || rc=0 ;;
 		source|docker|release)
 			[ -n "$UPD" ] && root_safe "$UPD" || die "no root-owned update-linux.sh for this installation"
-			out=$(cd "$(dirname "$UPD")" && NO_COLOR=1 timeout 240 bash "$UPD" --check --yes 2>&1); rc=$? ;;
+			out=$(cd "$(dirname "$UPD")" && PATH=$(updater_path) NO_COLOR=1 timeout 240 bash "$UPD" --check --yes 2>&1); rc=$? ;;
 		*) die "unknown installation" ;;
 	esac
 	case $rc in
@@ -783,7 +791,7 @@ sched_del() {
 	reply true "removed $1"
 }
 # Someone is watching: established connections to the server port.
-watching() { local port; port=$(env_value LISEK_PORT); [ "$(ss -Htn state established "( sport = :${port:-8096} )" 2>/dev/null | wc -l)" -gt 0 ]; }
+watching() { local port; port=$(env_value LISEK_HTTP_PORT); [ "$(ss -Htn state established "( sport = :${port:-8096} )" 2>/dev/null | wc -l)" -gt 0 ]; }
 sched_run() {
 	sched_ok "$1"
 	install -d -m 0750 "$(dirname "$SCHED_LOG")"
