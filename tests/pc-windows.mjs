@@ -109,6 +109,13 @@ if (connect) {
 	};
 	const conf = join(process.env.ProgramData ?? '', 'ssh', 'sshd_config');
 	const before = existsSync(conf) ? readFileSync(conf, 'utf8') : null;
+	// Who may read the computer's state in Windows (WMI), as one line of numbers.
+	const readers = () => {
+		const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "foreach ($n in 'root/cimv2', 'root/wmi', 'root/microsoft/windows/storage') { (Invoke-CimMethod -Namespace $n -ClassName __SystemSecurity -MethodName GetSD).SD -join ',' }"], { encoding: 'utf8', timeout: 60000 });
+		assert.ok(r.stdout.length > 300, r.stderr);
+		return r.stdout;
+	};
+	const readersBefore = readers();
 	/** @type {any} */
 	let far = null;
 	await step('podlacz.ps1 connects this computer', async () => {
@@ -128,11 +135,6 @@ if (connect) {
 			// Why Windows did not let the panel in, for whoever reads this log.
 			const why = spawnSync('powershell.exe', ['-NoProfile', '-Command', "Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 15 | ForEach-Object { $_.Message }; Select-String -Path \"$env:ProgramData\\ssh\\sshd_config\" -Pattern '^\\s*[^#\\s]' | ForEach-Object { $_.Line }"], { encoding: 'utf8', env: { ...process.env, PSModulePath: undefined } });
 			console.log((why.stdout + why.stderr).slice(-4000));
-			// TEMPORARY: what this account may read
-			const diag = (/** @type {string} */ m) => { const x = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests/tmp-diag.ps1', m], { encoding: 'utf8', timeout: 60000, env: { ...process.env, PSModulePath: undefined } }); console.log('== ' + m + '\n' + (x.stdout + x.stderr).slice(-3000)); };
-			const raw = () => { const s = Date.now(), g = remotes.agent(far.id); const x = spawnSync('ssh', [...(g?.args ?? []), 'status'], { encoding: 'utf8', timeout: 90000 }); console.log(`-- ${Date.now() - s} ms, exit ${x.status}\n${x.stdout.slice(0, 3500)}\n${x.stderr.slice(0, 3000)}`); };
-			raw(); diag('ask'); raw(); diag('loud'); raw(); diag('group'); diag('ask2'); raw(); diag('wmi'); raw();
-			diag('back'); raw();
 		}
 		await step('errors over the connection', async () => `${(await far.job('errors')).items.length} kinds`);
 		await step('the panel\'s key opens nothing else there', async () => {
@@ -158,6 +160,7 @@ if (connect) {
 		assert.notEqual(u.status, 0, 'the account is still there');
 		assert.equal(existsSync(join(process.env.ProgramFiles ?? '', 'LisekPanel')), false);
 		assert.equal(existsSync(join(process.env.ProgramData ?? '', 'ssh', 'lisek_panel_keys')), false);
+		assert.equal(readers(), readersBefore, 'the right to read the state is still there');
 		if (before && existsSync(conf)) assert.equal(readFileSync(conf, 'utf8').replace(/\r\n/g, '\n').trim(), before.replace(/\r\n/g, '\n').trim());
 	});
 }

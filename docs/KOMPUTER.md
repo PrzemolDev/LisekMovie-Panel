@@ -28,7 +28,7 @@ Zobaczysz stan tego komputera, wykresy i błędy Windows. Możesz go zrestartowa
 ### Co robi ta komenda
 
 - Dodaje serwer SSH z Windows, jeśli go nie było. Połączenie jest szyfrowane.
-- Zakłada konto `lisek-panel` bez praw administratora, z losowym hasłem, którego nikt nie zna.
+- Zakłada konto `lisek-panel` bez praw administratora, z losowym hasłem, którego nikt nie zna. Może ono tylko czytać stan komputera w Windows (WMI) i uruchomić ten jeden program.
 - Pozwala kluczowi panelu uruchomić jeden program (`C:\Program Files\LisekPanel\lisek-pc.ps1`), nic więcej.
 - Otwiera port tylko dla sieci domowej i VPN. Jeśli SSH był już wcześniej, nie zmienia jego ustawień dla innych kont.
 

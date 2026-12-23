@@ -55,6 +55,28 @@ function Save-Conf($lines) {
 	Restart-Service sshd -Force
 }
 
+# Windows shows its state (WMI) to every account that sits at the computer, but not to one that comes over the
+# network. Let this account read the three places the program asks, and take that back when it is disconnected.
+function Set-Reading($sid, $allow) {
+	foreach ($ns in 'root/cimv2', 'root/wmi', 'root/microsoft/windows/storage') {
+		try {
+			$sd = New-Object Security.AccessControl.RawSecurityDescriptor ([byte[]](Invoke-CimMethod -Namespace $ns -ClassName __SystemSecurity -MethodName GetSD).SD), 0
+			$acl = $sd.DiscretionaryAcl
+			for ($i = $acl.Count - 1; $i -ge 0; $i--) { if ($acl[$i].SecurityIdentifier -eq $sid) { $acl.RemoveAce($i) } }
+			if ($allow) {
+				$i = 0
+				while ($i -lt $acl.Count -and -not $acl[$i].IsInherited) { $i++ }
+				# 0x21: use the namespace, also from the network. Nothing that changes it.
+				$acl.InsertAce($i, (New-Object Security.AccessControl.CommonAce 'None', 'AccessAllowed', 0x21, $sid, $false, $null))
+			}
+			$b = New-Object byte[] $sd.BinaryLength
+			$sd.GetBinaryForm($b, 0)
+			$r = Invoke-CimMethod -Namespace $ns -ClassName __SystemSecurity -MethodName SetSD -Arguments @{ SD = $b }
+			if ($r.ReturnValue) { throw "SetSD: $($r.ReturnValue)" }
+		} catch { if ($allow -and $ns -eq 'root/cimv2') { Stop-Here "Windows nie pozwolił pokazać panelowi stanu komputera: $($_.Exception.Message)" } }
+	}
+}
+
 if ($Remove) {
 	Write-Host ''
 	Write-Host '  Odłączam komputer od LisekMovie Panel' -ForegroundColor Cyan
@@ -64,6 +86,7 @@ if ($Remove) {
 	$u = Get-LocalUser -Name $USER -ErrorAction SilentlyContinue
 	if ($u -and $u.Description -eq $ABOUT) {
 		Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $u.SID.Value } | Remove-CimInstance -ErrorAction SilentlyContinue
+		Set-Reading $u.SID $false
 		Remove-LocalUser -SID $u.SID
 	}
 	if (Test-Path $HIDE) { Remove-ItemProperty -Path $HIDE -Name $USER -ErrorAction SilentlyContinue }
@@ -112,6 +135,7 @@ if ($u) { Set-LocalUser -SID $u.SID -Password $pass } else { $u = New-LocalUser 
 foreach ($sid in 'S-1-5-32-545', 'S-1-5-32-558', 'S-1-5-32-573') { try { Add-LocalGroupMember -SID $sid -Member $u } catch { } }
 # Newer Windows lets only administrators and this group in through SSH.
 try { Add-LocalGroupMember -Name 'OpenSSH Users' -Member $u } catch { }
+Set-Reading $u.SID $true
 if (-not (Test-Path $HIDE)) { $null = New-Item -Path $HIDE -Force }
 $null = New-ItemProperty -Path $HIDE -Name $USER -Value 0 -PropertyType DWord -Force
 
