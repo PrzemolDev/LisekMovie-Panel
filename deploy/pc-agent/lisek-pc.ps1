@@ -259,9 +259,53 @@ function Kill-Program($name) {
 	Out-Line @{ ok = $true; closed = $p.Count - $left; left = $left }
 }
 
+# The Recycle Bin, through the same call Explorer uses. Refuses what would not fit there or has no bin, because
+# Windows would then delete it for good without a word. Paths come on stdin: one line, base64 of UTF-8, one path a line.
+function Recycle {
+	$paths = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine())) -split "`n" | Where-Object { $_ })
+	if (-not $paths.Count) { Fail 'bad name' }
+	$volumes = @{}
+	foreach ($v in Ask 'SELECT DriveLetter, DeviceID, Capacity FROM Win32_Volume') { if ($v.DriveLetter) { $volumes["$($v.DriveLetter)".ToUpper()] = $v } }
+	foreach ($p in $paths) {
+		$letter = $p.Substring(0, 2).ToUpper()
+		if ((New-Object IO.DriveInfo $letter).DriveType -ne [IO.DriveType]::Fixed) { Fail 'no bin' }
+		$v = $volumes[$letter]
+		$guid = if ("$($v.DeviceID)" -match '\{[0-9a-fA-F-]+\}') { $Matches[0] }
+		$bin = if ($guid) { Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$guid" }
+		if ($bin.NukeOnDelete -eq 1) { Fail 'no bin' }
+		# Without its own setting Windows gives the bin about a twentieth of the disk.
+		$max = if ($bin.MaxCapacity) { [long]$bin.MaxCapacity * 1MB } else { [long]($v.Capacity / 20) }
+		$item = Get-Item -LiteralPath $p -Force
+		$size = if ($item.PSIsContainer) { [long](Get-ChildItem -LiteralPath $p -Recurse -Force -File | Measure-Object Length -Sum).Sum } else { [long]$item.Length }
+		if ($max -gt 0 -and $size -gt $max) { Fail 'too big' }
+	}
+	Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LisekBin {
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+	struct Op { public IntPtr hwnd; public uint func; public string from; public string to; public ushort flags; [MarshalAs(UnmanagedType.Bool)] public bool aborted; public IntPtr maps; public string title; }
+	[DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+	static extern int SHFileOperationW(ref Op op);
+	public static int Send(string[] paths) {
+		Op op = new Op();
+		op.func = 3; // delete
+		op.from = string.Join("\0", paths) + "\0\0";
+		op.flags = 0x0004 | 0x0010 | 0x0040 | 0x0400 | 0x0200; // silent, no questions, allow undo, no error window, no folder questions
+		int r = SHFileOperationW(ref op);
+		return r != 0 ? r : op.aborted ? -1 : 0;
+	}
+}
+'@
+	$code = [LisekBin]::Send($paths)
+	$left = @($paths | Where-Object { Test-Path -LiteralPath $_ }).Count
+	if ($left -eq 0) { Out-Line @{ ok = $true; count = $paths.Count } } elseif ($left -lt $paths.Count) { Fail 'part' } elseif ($code -in 0x20, 5, 0x78, -1) { Fail 'in use' } else { Fail "Windows $code" }
+}
+
 switch ($Verb) {
 	'status' { Status }
 	'live' { Live }
 	'kill' { Kill-Program (Decode $Arg1) }
+	'recycle' { Recycle }
 	default { Fail 'unknown command' }
 }

@@ -66,6 +66,8 @@ export function cleanEnv(env = process.env) {
 export function createPcAccess({ db, actionsEnabled, env = process.env, now = Date.now }) {
 	/** Sign-in (hash of its cookie) -> until when it is open. @type {Map<string, number>} */
 	const open = new Map();
+	/** Stops what is still being copied when control is turned off. */
+	let stop = new AbortController();
 	const reach = () => exposure(env, getSetting(db, 'seen_public', 0) > now() - 7 * 864e5);
 	const on = () => getSetting(db, 'pc_control', false) === true;
 
@@ -75,10 +77,14 @@ export function createPcAccess({ db, actionsEnabled, env = process.env, now = Da
 		reach,
 		on,
 		blocked,
+		signal: () => stop.signal,
 		/** @param {boolean} value */
 		set(value) {
 			setSetting(db, 'pc_control', value);
-			if (!value) open.clear();
+			if (value) return;
+			open.clear();
+			stop.abort();
+			stop = new AbortController();
 		},
 		/** Called for every request: one from outside, or through a public name (a tunnel), is remembered for a week. @param {string} ip @param {string|null} [host] */
 		saw(ip, host) {

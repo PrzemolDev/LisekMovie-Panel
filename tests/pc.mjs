@@ -1,7 +1,7 @@
 // The Komputer pages end to end in a real browser, with a stand-in for a Windows laptop (tests/fake-pc.mjs).
 // Run after `npm run build`: npm run test:pc      Screenshots go to test-results/pc/.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -14,11 +14,18 @@ const base = `http://localhost:${PANEL}`;
 const outDir = 'test-results/pc';
 mkdirSync(outDir, { recursive: true });
 const pcLog = join(dir, 'pc.log');
+// Somebody's own folders, with things in them, all inside the test's temporary folder.
+const home = join(dir, 'home'), docs = join(home, 'Documents');
+for (const d of [join(home, 'Desktop'), docs, join(home, 'Downloads'), join(docs, 'Rachunki')]) mkdirSync(d, { recursive: true });
+writeFileSync(join(docs, 'notatki.txt'), 'Zażółć gęślą jaźń\n');
+writeFileSync(join(docs, 'program.exe'), Buffer.alloc(3000));
+writeFileSync(join(docs, 'Rachunki', 'prad-listopad.txt'), 'prąd');
+writeFileSync(join(docs, 'pendrive.txt'), 'x');
 const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['ignore', 'ignore', 'inherit'],
-		env: { ...process.env, DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'PCTEST1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs'), FAKE_PC_LOG: pcLog }
+		env: { ...process.env, HOME: home, OneDrive: '', BODY_SIZE_LIMIT: '40M', DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'PCTEST1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs'), FAKE_PC_LOG: pcLog }
 	})
 ];
 const asked = () => readFileSync(pcLog, 'utf8').split('\n');
@@ -135,7 +142,81 @@ try {
 	await page.goto(base + '/dziennik');
 	await page.getByText('echo dzien-$((40+2))').first().waitFor();
 
-	// 6. Closed now: the panel asks for the key again.
+	// 6. Files: look, open, search, make, send, take, rename, move, bin.
+	await page.goto(base + '/komputer/local/pliki');
+	await page.getByRole('navigation', { name: 'Miejsca' }).getByRole('link', { name: 'Dokumenty' }).click();
+	await page.getByRole('button', { name: 'notatki.txt' }).click();
+	await page.getByText('Zażółć gęślą jaźń').waitFor();
+	await page.getByRole('button', { name: 'Zamknij', exact: true }).click();
+	await page.getByRole('button', { name: 'program.exe' }).click();
+	await page.getByText('przeglądarka nie pokaże').waitFor();
+	await page.getByRole('button', { name: 'Zamknij', exact: true }).click();
+	await shot('pliki');
+	await page.getByPlaceholder('Szukaj w tym folderze i głębiej').fill('prad');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: /prad-listopad/ }).waitFor();
+	await page.getByRole('button', { name: 'Wróć do folderu' }).click();
+	await page.getByRole('button', { name: 'Nowy folder' }).click();
+	await page.getByLabel('Nazwa folderu').fill('Nowe rzeczy');
+	await page.getByRole('button', { name: 'Utwórz' }).click();
+	await done(/Utworzono folder „Nowe rzeczy”/);
+	await page.getByRole('link', { name: 'Nowe rzeczy' }).click();
+	await page.waitForURL(/Nowe/);
+	const big = Buffer.alloc(40 * 1024 * 1024, 'lisek'); // more than one piece
+	const send = (/** @type {any[]} */ f) => page.locator('input[type=file]:not([webkitdirectory])').setInputFiles(f);
+	await send([{ name: 'film.mkv', mimeType: '', buffer: big }, { name: 'opis.txt', mimeType: '', buffer: Buffer.from('pierwszy') }]);
+	await done(/Wgrano: 2/);
+	const there = join(docs, 'Nowe rzeczy');
+	assert.ok(readFileSync(join(there, 'film.mkv')).equals(big));
+	await page.getByRole('button', { name: 'opis.txt' }).waitFor();
+	await send([{ name: 'opis.txt', mimeType: '', buffer: Buffer.from('drugi') }]);
+	await page.getByText('Te nazwy już tu są').waitFor();
+	await shot('pliki-nazwy');
+	await page.getByText('Zastąp stare nowymi').click();
+	await page.getByRole('button', { name: 'Wyślij i zastąp' }).click();
+	for (let i = 0; i < 50 && readFileSync(join(there, 'opis.txt'), 'utf8') !== 'drugi'; i++) await page.waitForTimeout(100);
+	assert.equal(readFileSync(join(there, 'opis.txt'), 'utf8'), 'drugi');
+	// Taking: a download that goes on from its middle, a whole file, a folder as .zip.
+	const url = (/** @type {string} */ p) => `${base}/komputer/local/pliki/pobierz?p=${encodeURIComponent(p)}`;
+	const half = await page.request.get(url(join(there, 'film.mkv')), { headers: { Range: 'bytes=41943030-' } });
+	assert.equal(half.status(), 206);
+	assert.ok((await half.body()).equals(big.subarray(41943030)));
+	assert.ok((await (await page.request.get(url(join(there, 'film.mkv')))).body()).equals(big));
+	await page.goto(`${base}/komputer/local/pliki?p=${encodeURIComponent(docs)}`);
+	await page.getByLabel('Zaznacz: Rachunki').check();
+	const bar = page.getByRole('toolbar'), go = page.locator('dialog[open] .row button:last-child');
+	const [dl] = await Promise.all([page.waitForEvent('download'), bar.getByRole('link', { name: 'Pobierz' }).click()]);
+	assert.equal(dl.suggestedFilename(), 'Rachunki.zip');
+	await bar.getByRole('button', { name: 'Zmień nazwę' }).click();
+	await page.getByLabel('Nowa nazwa').fill('Rachunki 2026');
+	await go.click();
+	await done(/Nowa nazwa: „Rachunki 2026”/);
+	await page.getByLabel('Zaznacz: notatki.txt').check();
+	await bar.getByRole('button', { name: 'Przenieś' }).click();
+	await page.locator('.tree').getByRole('button', { name: 'Rachunki 2026' }).click();
+	await page.locator('.where', { hasText: 'Rachunki 2026' }).waitFor();
+	await shot('pliki-przenies');
+	await go.click();
+	await done(/Przeniesiono: 1 rzecz/);
+	assert.ok(existsSync(join(docs, 'Rachunki 2026', 'notatki.txt')));
+	await page.getByLabel('Zaznacz: Rachunki 2026').check();
+	await bar.getByRole('button', { name: 'Do Kosza' }).click();
+	await page.locator('dialog[open]').getByText('przywrócić z Kosza').waitFor();
+	await go.click();
+	await done(/W Koszu: 1 rzecz/);
+	assert.ok(existsSync(join(dir, 'kosz', 'Rachunki 2026', 'notatki.txt')));
+	// A disk without a bin: only then deleting for good is offered, and it wants the key again.
+	await page.getByLabel('Zaznacz: pendrive.txt').check();
+	await bar.getByRole('button', { name: 'Do Kosza' }).click();
+	await go.click();
+	await page.getByText('Usunąć na zawsze?').waitFor();
+	await page.locator('dialog[open] input[name=totp]').waitFor();
+	await page.locator('dialog[open]').getByRole('button', { name: 'Anuluj' }).click();
+	assert.ok(existsSync(join(docs, 'pendrive.txt')));
+	await page.goto(base + '/dziennik');
+	await page.getByText('Pliki: do Kosza').first().waitFor();
+
+	// 7. Closed now: the panel asks for the key again.
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByRole('button', { name: 'Zamknij teraz' }).click();
 	await page.locator('dialog[open] .row button:last-child').click();
@@ -144,8 +225,9 @@ try {
 	await page.getByText('Potwierdź, że to ty').waitFor();
 	await shot('terminal-zamkniety');
 	assert.equal((await page.request.get(base + '/komputer/local/terminal/io?id=x')).status(), 423);
+	assert.equal((await page.request.get(url(join(docs, 'pendrive.txt')))).status(), 423);
 
-	// 7. Somebody opens the panel through a public name: everything that controls the computer stops.
+	// 8. Somebody opens the panel through a public name: everything that controls the computer stops.
 	assert.ok((await page.request.get(base + '/login', { headers: { Host: 'panel.example.com' } })).status() < 500);
 	await page.goto(base + '/komputer/local/bezpieczenstwo');
 	await page.getByText('Niebezpiecznie: panel widać z internetu').waitFor();

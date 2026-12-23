@@ -1,5 +1,6 @@
 // Stands in for a Windows laptop: answers like deploy/pc-agent/lisek-pc.ps1 (PANEL_PC_AGENT=tests/fake-pc.mjs).
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 const GB = 1024 ** 3;
 const [verb = 'status', a1 = ''] = process.argv.slice(2);
@@ -17,6 +18,16 @@ const live = () => ({ t: Date.now(), cpu: wave(18, 9), cores: [22, 8, 31, 12, 5,
 if (verb === 'live') {
 	say(live());
 	setInterval(() => say(live()), 1000);
+} else if (verb === 'recycle') {
+	// The bin is a folder next to the test's log; nothing is deleted.
+	const paths = Buffer.from(readFileSync(0, 'utf8'), 'base64').toString('utf8').split('\n');
+	const bin = join(dirname(process.env.FAKE_PC_LOG ?? ''), 'kosz');
+	if (!process.env.FAKE_PC_LOG || paths.some((p) => /pendrive/.test(p))) say({ ok: false, message: 'no bin' });
+	else {
+		mkdirSync(bin, { recursive: true });
+		for (const p of paths) renameSync(p, join(bin, basename(p)));
+		say({ ok: true, count: paths.length });
+	}
 } else if (verb === 'kill') {
 	const p = all.find((x) => x.name === decode(a1));
 	say(!p ? { ok: false, message: 'no such program' } : p.safe ? { ok: true, closed: p.n, left: 0 } : { ok: false, message: 'protected program' });

@@ -87,10 +87,11 @@ export function pcReport(s, conn, name) {
 }
 const RANK = { bad: 0, warn: 1, ok: 2, info: 3 };
 
-/** Run one command of an agent and read its one-line answer. @param {Agent} a @param {string[]} cmd @returns {Promise<any>} */
-export function askAgent(a, cmd, timeoutMs = 30000, spawnImpl = spawn) {
+/** Run one command of an agent and read its one-line answer. @param {Agent} a @param {string[]} cmd @param {number} [timeoutMs] @param {string} [input] one line for the agent to read @returns {Promise<any>} */
+export function askAgent(a, cmd, timeoutMs = 30000, input, spawnImpl = spawn) {
 	return new Promise((resolve, reject) => {
-		const p = spawnImpl(a.cmd, [...a.args, ...cmd], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: cleanEnv() });
+		const p = spawnImpl(a.cmd, [...a.args, ...cmd], { stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true, env: cleanEnv() });
+		p.stdin?.on('error', () => {}).end(input + '\n');
 		/** @type {Buffer[]} */
 		const out = [];
 		let size = 0;
@@ -272,11 +273,11 @@ export function createPcs({ db, notify = () => {}, log = console.log, env = proc
 					st.error = null;
 				}
 			},
-			/** @param {string[]} cmd @param {number} [timeoutMs] */
-			async run(cmd, timeoutMs) {
+			/** @param {string[]} cmd @param {number} [timeoutMs] @param {string} [input] */
+			async run(cmd, timeoutMs, input) {
 				const a = how();
 				if (!a) throw new Error('Tego komputera panel nie umie obsłużyć.');
-				return ask(a, cmd, timeoutMs);
+				return ask(a, cmd, timeoutMs, input);
 			},
 			/** @param {string} program */
 			kill(program) { return this.run(['kill', pathArg(program)]); }

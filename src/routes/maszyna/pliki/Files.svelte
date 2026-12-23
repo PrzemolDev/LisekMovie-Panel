@@ -19,7 +19,7 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import AddDialog from './AddDialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
-	import Uploads from './Uploads.svelte';
+	import Uploads from '#lib/components/Uploads.svelte';
 	import Viewer from './Viewer.svelte';
 
 	/** @type {{ data: any, form: any }} */

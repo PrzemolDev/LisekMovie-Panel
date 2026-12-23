@@ -17,6 +17,7 @@ import { createTerminals } from './terminal.js';
 import { createPcs } from './pc.js';
 import { createPcAccess } from './pc-access.js';
 import { startShell } from './pc-shell.js';
+import { createPcFiles, linuxTrash } from './pc-files.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 import { track } from './incidents.js';
@@ -68,6 +69,10 @@ function init() {
 			}
 		}, 60e3).unref?.();
 	const pcAccess = createPcAccess({ db, actionsEnabled: process.env.PANEL_ACTIONS === '1' });
+	const pcFiles = createPcFiles({
+		dataDir,
+		recycle: async (paths) => (pcs.windows ? pcs.find('local')?.run(['recycle'], 300000, Buffer.from(paths.join('\n')).toString('base64')) : linuxTrash(paths))
+	});
 	const pcTerminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result), local: { folder: 'terminal-pc', minutes: 120, idleMinutes: 10, start: startShell } });
 	const backups = createBackups({ db, dataDir, hostKey: host.config.key });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') backups.start();
@@ -104,6 +109,7 @@ function init() {
 		pcs,
 		pcAccess,
 		pcTerminals,
+		pcFiles,
 		terminals,
 		hasMailer: !!mailer,
 		dataDir,
