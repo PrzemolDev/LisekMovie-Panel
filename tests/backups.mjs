@@ -62,7 +62,8 @@ try {
 	let step = 0;
 	const code = async () => {
 		const now = Math.floor(Date.now() / 30000);
-		step = Math.max(step + 1, now - 1);
+		// the previous code only when it will not run out before the form is sent
+		step = Math.max(step + 1, Date.now() % 30000 < 20000 ? now - 1 : now);
 		if (step > now + 1) await new Promise((r) => setTimeout(r, (step - 1) * 30000 - Date.now() + 200));
 		return totp.generate({ timestamp: step * 30000 });
 	};
