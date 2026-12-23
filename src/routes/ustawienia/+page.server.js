@@ -7,6 +7,7 @@ import { audit, getSetting, setSetting } from '#lib/server/db.js';
 import { allowLink, oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
 import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
+import { auditFilter } from '#lib/server/auditlog.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { ROLES, roleOf } from '#lib/roles.js';
 import { randomInt } from 'node:crypto';
@@ -53,7 +54,7 @@ export function load({ locals, url }) {
 			};
 		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
-		audit: db.prepare('SELECT at, user, action, target, result FROM audit ORDER BY id DESC LIMIT 50').all(),
+		audit: db.prepare(`SELECT at, user, action, target, result FROM audit ${auditFilter(new URLSearchParams(), locals.user?.role === 'admin').sql} ORDER BY id DESC LIMIT 50`).all(),
 		people: locals.user?.role === 'admin'
 			? {
 					users: db.prepare('SELECT id, name, role, created_at, github_login FROM users ORDER BY created_at').all(),

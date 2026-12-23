@@ -60,7 +60,7 @@ test('audit log: filters combine, LIKE characters are plain text, CSV is spreads
 	audit(db, 'Ania', 'Terminal: wpisano', 'thinkpad', 'df -h');
 	audit(db, 'Przemol', 'Przenieś do kosza (biblioteka)', '/srv/media/a_b%.mkv', 'odmowa: zły kod');
 	const rows = (/** @type {Record<string, string>} */ q) => {
-		const f = auditFilter(new URLSearchParams(q));
+		const f = auditFilter(new URLSearchParams(q), true);
 		return /** @type {any[]} */ (db.prepare(`SELECT action FROM audit ${f.sql}`).all(...f.args)).map((r) => r.action);
 	};
 	assert.equal(rows({}).length, 3);

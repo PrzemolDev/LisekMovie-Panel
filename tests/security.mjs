@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createSession, hashPassword, hashRecovery } from '../src/lib/server/auth.js';
-import { openDb } from '../src/lib/server/db.js';
+import { audit, openDb } from '../src/lib/server/db.js';
 import { requiredRole } from '../src/lib/roles.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'lmp-sec-'));
@@ -32,6 +32,7 @@ for (const port of [ON, OFF]) {
 		cookies[port + role] = 'lmp_session=' + createSession(db, id).token;
 		if (role === 'late') db.prepare('UPDATE sessions SET expires_at = ? WHERE user_id = ?').run(Date.now() - 1000, id);
 		if (role === 'admin') {
+			audit(db, 'admin', 'Terminal: wpisano', 'media-server', 'typed-by-admin');
 			db.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES ('key-1', ?, 'x', 'Laptop', ?)").run(id, Date.now());
 			db.prepare('INSERT INTO recovery_codes (user_id, hash) VALUES (?, ?)').run(id, hashRecovery('aaaa-bbbb-cccc'));
 		}
@@ -88,6 +89,11 @@ try {
 			assert.equal((await fetch(url(ON) + p, { redirect: 'manual', headers: who ? { Cookie: cookies[ON + who] } : {} })).status, 303, `${p} without a session`);
 		assert.equal((await fetch(url(ON) + '/api/events', { headers: who ? { Cookie: cookies[ON + who] } : {} })).status, 401);
 	}
+
+	// What an administrator typed in the terminal is not for the others, neither on the page nor in the export.
+	for (const who of ['viewer', 'operator', 'admin'])
+		for (const p of ['/dziennik', '/dziennik/csv', '/ustawienia'])
+			assert.equal((await (await fetch(url(ON) + p, { headers: { Cookie: cookies[ON + who] } })).text()).includes('typed-by-admin'), who === 'admin', `${p} as ${who}`);
 
 	// 2. Too low a role: every action that needs more is refused, with the reason.
 	for (const who of ['viewer', 'operator']) {

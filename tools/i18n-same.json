@@ -105,6 +105,7 @@
 	"Workflow",
 	"Zaktualizuj serwer%",
 	"action LIKE ?",
+	"action NOT LIKE 'Terminal:%'",
 	"apt list --upgradable",
 	"bash ~/update.sh",
 	"button, a",
