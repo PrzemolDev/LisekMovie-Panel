@@ -10,6 +10,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { later } from '#lib/later.svelte.js';
+	import { plural } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -158,7 +159,7 @@
 						</tbody>
 					</table>
 				</div>
-				{#if hidden > 0}<p class="small mute">{tr("Ukryto")} {tr(hidden)} {tr("portów dostępnych tylko z tej maszyny. Pokazuje je tryb zaawansowany.")}</p>{/if}
+				{#if hidden > 0}<p class="small mute">{tr(hidden === 1 ? 'Ukryto 1 port dostępny tylko z tej maszyny. Pokazuje go tryb zaawansowany.' : `Ukryto ${hidden} ${plural(hidden, 'port dostępny', 'porty dostępne', 'portów dostępnych')} tylko z tej maszyny. Pokazuje je tryb zaawansowany.`)}</p>{/if}
 				{#if wol.length}
 					<h3 class="sub3"><Icon name="power" size={16} />{tr("Wake-on-LAN")}</h3>
 					<p class="small mute">{tr("Włączanie maszyny przez sieć: inne urządzenie w domu wysyła „magiczny pakiet” na adres MAC karty. Działa tylko po kablu i gdy jest włączone w BIOS-ie.")}</p>

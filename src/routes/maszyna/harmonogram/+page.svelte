@@ -66,7 +66,7 @@
 		<MachineFacts items={[
 			['shield','Strażnik serwera',wd ? (gaveUp ? 'nie działa' : wd.on ? 'włączony' : 'wyłączony') : null],
 			['calendar','Włączone zadania',sched?.tasks?.filter((/** @type {any} */ t)=>t.spec).length],
-			['clock','Następny termin',nextTime]
+			['clock','Następny termin',nextTime ? fmt(new Date(nextTime.replace(/ [A-Z]{2,5}$/, ''))) : null]
 		]}/>
 	{/if}
 		{#if !data.root}<p class="small notice"><Icon name="lock" size={14} /> {tr("Harmonogram i strażnik działają przez pomocnika administratora. Zainstaluj go raz: w folderze panelu")} <code>{tr("npm run host-setup -- --root")}</code>.</p>{/if}

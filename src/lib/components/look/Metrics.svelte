@@ -37,5 +37,5 @@
 	.n { font-size: var(--t-xs); color: var(--ink-3); }
 	.good { color: var(--ok-ink); } .bad { color: var(--bad-ink); }
 	@media (max-width: 1100px) { .ms { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-	@media (max-width: 700px) { .ms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+	@media (max-width: 700px) { .ms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ms > :global(:last-child:nth-child(odd):not(:only-child)) { grid-column: span 2; } }
 </style>
