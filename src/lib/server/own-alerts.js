@@ -67,7 +67,7 @@ export function watchTokens({ db, gh, writeToken, collector, notify, now = Date.
 /** For the lists of things to do. @param {{ tokens: { alerts: () => ReturnType<typeof tokenAlerts> }, backups: { error: () => string|null } }} a */
 export function ownAlerts(a) {
 	// When the reading token has ended, GitHub refuses every repository and the list already says why.
-	const out = a.tokens.alerts().filter((t) => t.which === 'write' || t.days > 0).map(({ level, title, text, next }) => ({ kind: 'panel', repo: '', label: 'Panel', level, title, text, next, href: '/ustawienia?zakladka=aktualizacja#github', button: 'Zrób teraz' }));
+	const out = a.tokens.alerts().filter((t) => t.which === 'write' || t.days > 0).map(({ level, title, text, next }) => ({ kind: 'panel', repo: '', label: 'Panel', level, title, text, next, href: '/ustawienia?zakladka=repozytoria#github', button: 'Zrób teraz' }));
 	const e = a.backups.error();
 	if (e) out.push({ kind: 'panel', repo: '', label: 'Panel', level: 'warn', title: 'Nie udała się dzienna kopia panelu', text: e, next: 'Zrób kopię ręcznie w Ustawieniach.', href: '/ustawienia?zakladka=kopie#kopie', button: 'Zobacz kopie' });
 	return out;

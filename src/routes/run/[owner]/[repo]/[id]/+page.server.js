@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { mapJob, mapRun } from '#lib/server/collector.js';
 import { cancelCause, jobDetail, noMachineJobs, runVerdict, settleNoMachine, state } from '#lib/server/analyze.js';
 import { ACTIONS, actionsFor, runAction } from '#lib/server/actions.js';
@@ -50,7 +50,7 @@ export async function load({ params }) {
 export const actions = {
 	act: async ({ params, request, locals }) => {
 		const { gh, db, collector, actionsEnabled, writeToken } = app();
-		if (!actionsEnabled) return fail(403, { actError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { actError: actionsOff() });
 		const r = collector.get().repos.find((/** @type {any} */ x) => x.full_name.toLowerCase() === `${params.owner}/${params.repo}`.toLowerCase());
 		if (!r || !/^\d{1,20}$/.test(params.id)) return fail(404, { actError: 'Nie ma takiego uruchomienia.' });
 		const key = /** @type {keyof typeof ACTIONS} */ (String((await request.formData()).get('action') ?? ''));

@@ -11,7 +11,7 @@ const RETRY = [2, 5, 10, 20, 30, 60];
  * wait: in the queue, send: going, retry: the connection broke and it will try again, bad: stopped by an error,
  * check: on the machine and the server is asked about it, ok: finished.
  * @typedef {{ id: number, title: string, library: string|null, root: string, dir: string, sub: string, name: string, file: File, size: number, sent: number,
- *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number }} Item
+ *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number, base: string, over: boolean }} Item
  */
 
 /** @type {{ items: Item[], paused: boolean, speed: number, finished: number, left: any[] }} */
@@ -66,9 +66,9 @@ export async function dropLeft(r) {
 	findLeft();
 	await fetch(address(r, 'abort=1'), { method: 'POST' }).catch(() => {});
 }
-/** Chosen files that this browser was already sending go on at once; the rest comes back. @param {{ path: string, file: File }[]} files */
-export function resumeKnown(files) {
-	const mem = remembered().filter((r) => r.started);
+/** Chosen files that this browser was already sending go on at once; the rest comes back. @param {{ path: string, file: File }[]} files @param {string} [base] the page asking */
+export function resumeKnown(files, base = MACHINE) {
+	const mem = remembered().filter((r) => r.started && (r.base ?? MACHINE) === base);
 	const rest = [], again = [];
 	for (const f of files) {
 		const r = mem.find((x) => x.key === keyOf(f.file));
@@ -82,16 +82,18 @@ export function resumeKnown(files) {
 	return rest;
 }
 
-/** @param {{ dir: string, name: string }} i @param {string} q */
-const address = (i, q) => `/maszyna/pliki/wyslij?dir=${encodeURIComponent(i.dir)}&name=${encodeURIComponent(i.name)}&${q}`;
+const MACHINE = '/maszyna/pliki';
+/** The page these files belong to: Pliki of the server machine, or of one of the owner's computers. @param {{ base?: string, dir: string, name: string }} i @param {string} q */
+const address = (i, q) => `${i.base ?? MACHINE}/wyslij?dir=${encodeURIComponent(i.dir)}&name=${encodeURIComponent(i.name)}&${q}`;
 
-/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean }[]} list */
+/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean, base?: string, over?: boolean }[]} list */
 export function enqueue(list) {
 	for (const f of list) {
 		const dir = f.sub ? `${f.root}/${f.sub}` : f.root;
-		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0 });
+		const base = f.base ?? MACHINE, over = !!f.over;
+		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0, base, over });
 		const key = keyOf(f.file);
-		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now() }]);
+		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now(), base, over }]);
 	}
 	findLeft();
 	pump();
@@ -171,7 +173,7 @@ function measure() {
 /** @param {Item} i */
 async function send(i) {
 	if (i.sub) {
-		const m = await post(`/maszyna/pliki/wyslij?dir=${encodeURIComponent(i.root)}&mkdir=${encodeURIComponent(i.sub)}`, null);
+		const m = await post(`${i.base}/wyslij?dir=${encodeURIComponent(i.root)}&mkdir=${encodeURIComponent(i.sub)}`, null);
 		if (!m.ok) throw new Stop(m.message);
 	}
 	let off = 0;
@@ -196,7 +198,7 @@ async function send(i) {
 		i.sent = Math.min(off, i.size);
 		measure();
 	}
-	const d = await post(address(i, `done=${i.size}`), null);
+	const d = await post(address(i, `done=${i.size}${i.over ? '&over=1' : ''}`), null);
 	if (!d.ok) throw new Stop(d.message || 'Nie udało się zapisać pliku.');
 	if (d.message && d.message !== i.name) {
 		i.msg = `Zapisany jako „${d.message}”, bo taka nazwa już była.`;

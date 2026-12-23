@@ -1,9 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { app, hasUsers } from '#lib/server/app.js';
-import { SESSION_COOKIE, checkTotp, cookieOptions, createSession, hashPassword, hashRecovery, verifyPassword } from '#lib/server/auth.js';
+import { checkTotp, cookieOptions, hashPassword, hashRecovery, verifyPassword } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { oauthConfig } from '#lib/server/oauth.js';
 import { deviceLabel } from '#lib/server/passkeys.js';
+import { accountBlock, signIn } from '#lib/server/sessions.js';
 import { TRUST_COOKIE, touchTrusted, trustDevice, trustedUser } from '#lib/server/trusted.js';
 
 // Used when the user name doesn't exist, so a wrong name takes as long as a wrong password.
@@ -67,8 +68,12 @@ export const actions = {
 			return fail(400, { name, error: 'Nazwa, hasło albo kod się nie zgadzają.' });
 		}
 		a.limiter.reset(keys);
-		const s = createSession(a.db, user.id);
-		cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
+		const off = accountBlock(a.db, user.id);
+		if (off) {
+			audit(a.db, user.name, 'logowanie', ip, 'odrzucone: konto wyłączone');
+			return fail(403, { name, error: off });
+		}
+		signIn(a, user, { cookies, url, request, ip });
 		if (full && f.get('remember')) {
 			const t = trustDevice(a.db, user.id, deviceLabel(request.headers.get('user-agent') ?? ''));
 			cookies.set(TRUST_COOKIE, t.token, { ...cookieOptions(url.protocol === 'https:', t.expires) });

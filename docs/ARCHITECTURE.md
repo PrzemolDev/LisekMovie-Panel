@@ -38,6 +38,10 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/health.js` | Dependabot alerts and updates, community profile, docs checklist. |
 | `src/lib/server/lisekserver.js` | Probe of the LisekMovie server: version, feature flags, watch statistics. |
 | `src/lib/server/host.js` | Server machine monitor over SSH (key restricted to the agent), 24 h history, restart/update, alerts. Agent: `deploy/host-agent/lisek-host-agent.sh`; setup: `scripts/host-setup.mjs`. See [HOST-MONITOR.md](HOST-MONITOR.md). |
+| `src/lib/server/pc.js`, `deploy/pc-agent/lisek-pc.ps1` | The owner's computers: state, live numbers, history, warnings. The agent is one PowerShell script, started directly on the panel's own computer and over SSH on others. |
+| `src/lib/server/pc-access.js`, `pc-gate.js` | Three locks before terminal, files and power: the switch (off by default), a passkey or 2FA code valid for 15 minutes without use, and a refusal when the panel can be reached from the internet. Every route goes through `openPc`. |
+| `src/lib/server/pc-shell.js`, `pc-files.js`, `zip.js`, `send-file.js` | PowerShell/cmd through `node-pty` (sessions, recording and audit in `terminal.js`), files with the Recycle Bin, folders as a zip, downloads that can be resumed. |
+| `src/lib/server/pc-remote.js`, `deploy/pc-agent/podlacz.ps1` | Other Windows computers: the connect code, the panel's own SSH key (`data/pc_key`), pinned host keys, Wake-on-LAN. The script makes a standard account whose key can start only the agent (`ForceCommand`); there the agent answers only `status`, `live`, `errors` and `power`. |
 | `src/lib/server/diagnose.js`, `repair.js`, `cleanup.js` | Diagnostics checks, the repairs behind their buttons (plan, consent, run, check again), disk cleanup shared with the Dysk page. |
 | `src/lib/server/incidents.js` | History of failures on the machine, fed by every look of the monitor. |
 | `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
@@ -70,17 +74,20 @@ URLs are Polish because they are part of the interface.
 | `/aktywnosc` | Activity: commits, pull requests, issues, quiet repositories |
 | `/zgodnosc` | Server and compatibility (menu label "Serwer") |
 | `/maszyna` | Server machine: CPU, RAM, disk, temperature, service, 24 h charts, restart/update (menu label "Maszyna") |
+| `/komputer`, `/komputer/[pc]/…`, `/komputer/dodaj` | The owner's computers: list, state, terminal, files, tools, security, connecting another one |
 | `/zdrowie` | Repository health |
 | `/pomoc` | Help and glossary |
-| `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |
+| `/ustawienia` | Settings: front page with the security checklist, account, people, repositories, machine, notifications, look, copies and update, log and thresholds |
 | `/setup`, `/login`, `/logout` | First-run wizard and sign-in |
-| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching |
+| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching`, `/api/active`, `/api/waiting` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching, "somebody is here", the action that waits its 30 seconds |
 
 ## Conventions
 
 - Code, comments, commits and docs are in English. Text shown in the interface is written in Polish, for non-programmers: every status says what happened and what to do next.
 - Two looks: every page outside Maszyna has a modern look (default) and the classic one, chosen with the button at the top right. The cookie `lmp_look` (`modern` / `classic`, set through `/api/mode`) is read on the server, so the page never flashes the other look. A page keeps both in one file: shared parts are snippets, `data.look` picks the layout. The classic layout stays as it was; add new things to both, or say why not. Maszyna has its own switch, kept in the browser.
-- Settings in the modern look show one sub-tab at a time (`/ustawienia?zakladka=…`, list in `SETTINGS_TABS`, `src/lib/prefs.js`). Old links with a `#` still open the right one.
+- Settings in the modern look have a front page (`src/lib/server/settings-home.js`: the security checklist and the state of each section) and one section at a time (`/ustawienia?zakladka=…`). `src/lib/settings-map.js` holds the sections, what the search finds and the old addresses, which still work. Account and people (`src/lib/components/settings/`) are the same in both looks.
+- Every way of signing in ends in `signIn` (`src/lib/server/sessions.js`): it notes the device and tells the owner about a new one. `/api/active` says that somebody is using the page, for signing out after a while without use.
+- `app().actionsEnabled` is false when `PANEL_ACTIONS` is off or an administrator locked all actions; answer with `actionsOff()`, which says which of the two it is. The most dangerous actions pass `wait` to `machineAct`: they run after 30 seconds (`src/lib/server/delayed.js`, in memory, one at a time) unless somebody calls them off (`/api/waiting`).
 - Interface languages: Polish and English. `src/lib/i18n.js` picks the language (cookie `lmp_lang` set in Settings, otherwise the browser's `Accept-Language`, which follows the system, otherwise English) and translates. English lives in `src/lib/i18n/en.js`, keyed by the Polish text; text built at run time uses templates with numbered gaps (`{0} min temu` → `{0} min ago`). Components call `const tr = useTr()` and wrap shown text and `{expressions}` in `tr(...)`; a text without an entry is shown in Polish. After adding or changing interface text, run `npm run i18n` to list texts with no English and add them to the dictionary (`--unused` lists entries no longer used). Another language = one more dictionary file plus its code in `pickLang`.
 - Logic that can be pure goes into `analyze.js` and gets a unit test.
 - Nothing about the LisekMovie repositories is hard-coded beyond the editable defaults.

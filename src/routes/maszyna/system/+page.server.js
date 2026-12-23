@@ -54,7 +54,7 @@ export const actions = {
 		if (at && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(at)) return fail(400, { actError: 'Podaj godzinę jako GG:MM, np. 04:30.' });
 		const label = (what === 'reboot' ? 'Uruchom maszynę ponownie' : 'Wyłącz maszynę') + (at ? ` o ${at}` : '');
 		const ok = at ? `Zaplanowane na ${at}.` : what === 'reboot' ? 'Maszyna uruchamia się ponownie. Wróci za 1–3 minuty.' : 'Maszyna się wyłącza.';
-		return machineAct(locals, { cmd: at ? `power ${what} ${at}` : `power ${what}`, label, totp: f.get('totp'), ok });
+		return machineAct(locals, { cmd: at ? `power ${what} ${at}` : `power ${what}`, label, totp: f.get('totp'), ok, wait: at ? undefined : 'Masz 30 sekund, żeby to anulować.' });
 	},
 	powerSet: async ({ request, locals }) => {
 		const f = await request.formData();

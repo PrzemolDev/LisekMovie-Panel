@@ -37,6 +37,14 @@ jobs:
         run: npm run build
       - name: Smoke test (built panel against fake GitHub)
         run: npm run test:smoke
+      - name: Komputer on a real Windows (agent, terminals, connect and remove)
+        if: runner.os == 'Windows' && matrix.node == 24
+        timeout-minutes: 15
+        run: npm run test:pc-windows -- --connect
+      - name: The built panel controlling this very computer (terminal, files, log)
+        if: matrix.node == 24
+        timeout-minutes: 5
+        run: npm run test:pc-real
 
   docker:
     runs-on: ubuntu-latest
@@ -67,6 +75,7 @@ jobs:
       - run: npm run test:terminal
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: npm run test:files
+      - run: npm run test:pc
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4

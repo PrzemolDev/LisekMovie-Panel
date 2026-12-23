@@ -1,4 +1,5 @@
 <script>
+	import { page } from '$app/state';
 	import { useTr } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
@@ -66,7 +67,7 @@
 			{/each}
 		</div>
 	{:else if !data.actionsEnabled}
-		<p class="small mute">{tr("Ponawianie i anulowanie z panelu jest wyłączone.")} <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, dopisz w pliku .env PANEL_ACTIONS=1 i daj tokenowi uprawnienie Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika." /></p>
+		<p class="small mute">{tr(page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Ponawianie i anulowanie z panelu jest wyłączone.')} <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, dopisz w pliku .env PANEL_ACTIONS=1 i daj tokenowi uprawnienie Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika." /></p>
 	{/if}
 	{#if run.state === 'bad'}
 		<CopyText text={forClaude} label="Skopiuj dla Claude'a" help="Gotowy opis błędu: wklej go Claude'owi albo programiście." />

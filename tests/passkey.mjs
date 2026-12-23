@@ -68,8 +68,9 @@ try {
 	assert.ok(await p.isChecked('input[name=how][value=passkey]'), 'passkey is the default where the browser supports it');
 	await p.click('button.primary:has-text("Utwórz konto z kluczem")');
 	await p.waitForURL(/\/ustawienia/, { timeout: 15000 });
-	assert.equal(await p.locator('.keys li').count(), 1, 'the new passkey is listed in Settings');
-	assert.ok(await p.isVisible('text=To konto loguje się tylko kluczami dostępu'), 'passkey-only account: no password card');
+	await p.waitForSelector('#konto .keys > li');
+	assert.equal(await p.locator('#konto .keys > li').count(), 1, 'the new passkey is listed in Settings');
+	assert.ok(await p.isVisible('text=To konto loguje się tylko kluczami dostępu'), 'passkey-only account: no password');
 
 	step('2');
 	// 2. Sign out and in again with the passkey.
@@ -82,6 +83,7 @@ try {
 	step('3');
 	// 3. Invite as a link + QR code.
 	await p.goto(base + '/ustawienia?zakladka=osoby');
+	await p.click('button:has-text("Zaproś osobę")');
 	await p.selectOption('#inv-role', 'viewer');
 	// Making an invite asks for a second check: refused without it, made after the passkey.
 	const plain = await p.request.post(base + '/ustawienia?/invite', { form: { role: 'admin' }, headers: { Origin: base, accept: 'text/html' } });
@@ -127,24 +129,26 @@ try {
 	await g.click('form button.primary');
 	await g.waitForURL((u) => u.pathname === '/');
 	await g.goto(base + '/ustawienia?zakladka=konto');
-	assert.equal(await g.locator('.card:has-text("Zapamiętane komputery") .keys li').count(), 1, 'the device is listed');
+	assert.equal(await g.locator('.card:has-text("Zapamiętane komputery") .keys > li').count(), 1, 'the device is listed');
 
 	step('6');
 	// 6. The guest adds a passkey, confirmed with a 2FA code.
 	await new Promise((r) => setTimeout(r, 31000));
+	await g.click('button:has-text("Dodaj klucz")');
 	await g.fill('.addkey input[name=totp]', totpNow(secret));
 	await g.click('button:has-text("Dodaj klucz dostępu")');
-	await g.waitForSelector('.card:has-text("Klucze dostępu") .keys li', { timeout: 15000 });
+	await g.waitForSelector('.card:has-text("Klucze dostępu") .keys > li', { timeout: 15000 });
 
 	step('7');
 	// 7. The owner (no 2FA) changes the guest's role, confirming with the passkey.
 	await p.goto(base + '/ustawienia?zakladka=osoby');
 	/** Change a role with a passkey and wait until the table shows it. @param {import('playwright').Page} pg @param {string} who @param {string} role */
 	const setRole = async (pg, who, role) => {
-		const row = pg.locator('tr', { has: pg.locator('td:first-child', { hasText: who }) });
-		await row.locator('button', { hasText: 'Zmień na: ' + role }).first().click();
+		const row = pg.locator(`[data-person="${who}"]`);
+		await row.locator('button', { hasText: 'Zmień rolę' }).first().click();
+		await pg.locator('dialog[open] label', { hasText: role }).click();
 		await pg.locator('dialog[open] button', { hasText: /potwierdź kluczem dostępu/i }).click();
-		await row.locator('td:nth-child(2)', { hasText: role }).waitFor({ timeout: 15000 });
+		await row.locator('.t', { hasText: role.toLowerCase() }).waitFor({ timeout: 15000 });
 	};
 	await setRole(p, 'guest', 'Operator');
 	await setRole(p, 'guest', 'Administrator');
@@ -154,14 +158,30 @@ try {
 	await g.goto(base + '/ustawienia?zakladka=osoby');
 	await setRole(g, 'owner', 'Operator');
 
+	step('8b');
+	// 8b. The guest sees both devices, moves the 2FA codes to another phone and is signed out everywhere by the change.
+	await g.goto(base + '/ustawienia?zakladka=konto');
+	await g.click('button:has-text("Przenieś na inny telefon")');
+	await g.locator('#konto .inner button', { hasText: 'potwierdź kluczem dostępu' }).click();
+	const moved = (await g.locator('.qrs code').textContent({ timeout: 15000 }))?.replace(/\s/g, '') ?? '';
+	assert.ok(moved && moved !== secret, 'a new secret');
+	await g.fill('input[name=code]', '000000');
+	await g.click('button:has-text("Gotowe, używaj nowego telefonu")');
+	await g.waitForSelector('#konto .err');
+	await g.fill('input[name=code]', totpNow(moved));
+	await g.click('button:has-text("Gotowe, używaj nowego telefonu")');
+	await g.waitForSelector('.qrs', { state: 'detached' });
+	assert.equal(await g.locator('.card:has-text("Zapamiętane komputery") .keys > li').count(), 0, 'remembered computers are forgotten');
+
 	step('9');
 	// 9. A second passkey for an account that has only passkeys, confirmed with the first one.
 	await owner.cdp.send('WebAuthn.addVirtualAuthenticator', {
 		options: { protocol: 'ctap2', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
 	});
 	await p.goto(base + '/ustawienia?zakladka=konto');
+	await p.click('button:has-text("Dodaj klucz")');
 	await p.click('.addkey button:has-text("Potwierdź kluczem dostępu")');
-	await p.waitForFunction(() => document.querySelectorAll('.card:first-child .keys li').length === 2, null, { timeout: 15000 });
+	await p.waitForFunction(() => document.querySelectorAll('#konto .keys > li').length === 2, null, { timeout: 15000 });
 
 	assert.deepEqual([...owner.errors, ...guest.errors], [], 'no errors in the browser');
 	await browser.close();

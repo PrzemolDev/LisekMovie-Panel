@@ -4,7 +4,7 @@ This guide is for someone who does not write code. The first setup takes about 1
 
 On your own computer the panel is **only for you**: it opens at `http://localhost:3000` and other devices on the network cannot reach it. To run it on a server, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
 
-The panel is in Polish or English: it follows your system language, and you can switch it in **Ustawienia → Wygląd → Język** (Settings → Appearance → Language). Names of buttons and pages below are given in Polish with the English name in brackets where it helps.
+The panel is in Polish or English: it follows your system language, and you can switch it in **Ustawienia → Wygląd i język → Język** (Settings → Look and language → Language). Names of buttons and pages below are given in Polish with the English name in brackets where it helps.
 
 ## Contents
 
@@ -19,6 +19,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Notifications](#notifications-optional)
 - [LisekMovie server](#lisekmovie-server-optional)
 - [Server machine](#server-machine-optional)
+- [Your own computers](#your-own-computers)
 - [People and roles](#people-and-roles)
 - [Opening the panel from a phone](#opening-the-panel-from-a-phone-or-another-computer)
 - [A second panel on someone else's computer](#a-second-panel-on-someone-elses-computer)
@@ -84,17 +85,21 @@ The panel has no default password. A three-step wizard guides you:
 - Start: double-click `start-panel.bat`. Stop: close the black window.
 - **Without a window, in the tray (Windows):** `npm run tray` starts the panel in the background with a fox icon next to the clock. Left click opens the panel; right click: **Otwórz panel**, **Uruchom ponownie**, **Pokaż dziennik (log)** (`data\panel.log`), **Uruchamiaj razem z Windows**, **Zakończ**. The icon turns grey and shows a notice when the panel stops.
 - **Start with Windows:** `npm run autostart -- on` (or the menu item above) puts a shortcut in the Startup folder: after you sign in, the panel starts quietly as the tray icon, without opening the browser. `npm run autostart -- off` undoes it.
-- Sign in: name, password and the 6 digits from your phone. A session lasts 7 days.
+- Sign in: name, password and the 6 digits from your phone. A session lasts 7 days, or shorter when you choose so under **Wyloguj, gdy nic nie robię przez** in your account.
 - **Przegląd** (Overview) starts with one sentence: everything works, or how many things need attention, with a plain list under **Do zrobienia** (To do).
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
 - The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
-- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, another administrator sends a new invite, or use `odzyskaj-dostep.bat` (see [Troubleshooting](#troubleshooting)). Such an account confirms important actions with its passkey instead of a 2FA code.
-- **Remember this computer:** tick **Zapamiętaj ten komputer na 30 dni** when signing in. For 30 days that computer asks only for the password. The list and **Zapomnij** (Forget) are in **Ustawienia → Konto**; changing the password forgets all.
-- **Invite by link or QR code:** **Ustawienia → Osoby i role → Utwórz zaproszenie** shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
+- **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto i bezpieczeństwo → Klucze dostępu** (Settings → Account and security → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, another administrator sends a new invite, or use `odzyskaj-dostep.bat` (see [Troubleshooting](#troubleshooting)). Such an account confirms important actions with its passkey instead of a 2FA code.
+- **Settings** (Ustawienia) start with a front page: a search box, the checklist **Bezpieczeństwo panelu** (is the panel safe, with a button that leads to the fix), eight sections with their state and **Zablokuj wszystkie akcje**.
+- **Your account** (Ustawienia → Konto i bezpieczeństwo) shows where you are signed in (**Wyloguj** for one place, **Wyloguj wszystkie inne** for all but this one), remembered computers and the last events. **Przenieś na inny telefon** moves the 2FA codes: confirm, scan the new QR code, type a code from the new phone. The old phone works until then.
+- **Something looks wrong?** A sign-in from a new device, a changed password, key or 2FA phone sends a notification (kind **Bezpieczeństwo**). If it was not you: change the password, then **Wyloguj wszystkie inne**.
+- **Zablokuj wszystkie akcje** (Lock all actions, front page of Settings): the whole panel becomes read-only at once and open terminals close. Only an administrator with a passkey or a code turns actions back on.
+- **Remember this computer:** tick **Zapamiętaj ten komputer na 30 dni** when signing in. For 30 days that computer asks only for the password. The list and **Zapomnij** (Forget) are in **Ustawienia → Konto i bezpieczeństwo**; changing the password forgets all.
+- **Invite by link or QR code:** **Ustawienia → Osoby i role → Zaproś osobę** shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
 - **The bell** (top right) lists what needs a look. Click ✓ next to an item, or **Oznacz wszystkie jako przeczytane** (Mark all as read), and it stops counting in the bell, the menu badges and the tab title. It comes back by itself if the problem gets worse or changes into another one; **Przeczytane** (Read) shows the hidden ones with a button to restore them. Each person has their own read list.
-- **Old or new look:** **Ustawienia → Wygląd → Układ stron** (Settings → Appearance → Page layout). The choice is for every page, Maszyna too.
-- **Language:** the panel shows Polish or English, following the language of your system. To choose yourself: **Ustawienia → Wygląd → Język** (Settings → Appearance → Language), or on a phone the **Więcej / More** menu.
-- **Prosty / Zaawansowany** (Simple / Advanced: at the bottom of the side menu, on a phone in the **Więcej** menu, and in **Ustawienia → Wygląd**): simple shows the essentials, advanced adds technical details.
+- **Old or new look:** **Ustawienia → Wygląd i język → Układ stron** (Settings → Look and language → Page layout). The choice is for every page, Maszyna too.
+- **Language:** the panel shows Polish or English, following the language of your system. To choose yourself: **Ustawienia → Wygląd i język → Język** (Settings → Look and language → Language), or on a phone the **Więcej / More** menu.
+- **Prosty / Zaawansowany** (Simple / Advanced: at the bottom of the side menu, on a phone in the **Więcej** menu, and in **Ustawienia → Wygląd i język**): simple shows the essentials, advanced adds technical details.
 - The page refreshes by itself. The time of the last check is shown at the top (**Połączono · 2 min temu**).
 
 Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (overview), **Testy (CI)** (every GitHub Actions run, statistics and the most common failure reasons), **Wersje i wydania** (versions and releases, "ready to release?" checklist), **Aktywność** (commits, pull requests, issues), **Zdrowie** (repository health). **Serwer** (Server): **Serwer** (LisekMovie server and app compatibility), **Maszyna** (the computer it runs on). Below them: **Pomoc** (help and glossary), **Ustawienia** (settings).
@@ -106,7 +111,7 @@ Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (over
 | "Potrzebny jest Node.js 22.13 albo nowszy" (Node.js too old) | Install Node.js LTS (step 1) and start again. |
 | The black window closes at once | Open PowerShell in the panel folder and type `node scripts\panel.mjs` to see the message. |
 | "Brak tokena GitHuba" (no GitHub token) at the top | Fill in `GITHUB_TOKEN` in `.env` (steps 3–4). |
-| "Panel nie widzi tego repozytorium" (panel can't see this repository) | The token has no access to it or the name is wrong (Ustawienia → Repozytoria). |
+| "Panel nie widzi tego repozytorium" (panel can't see this repository) | The token has no access to it or the name is wrong (Ustawienia → GitHub i repozytoria). |
 | Lost the phone | Sign in with a recovery code instead of the 6 digits. |
 | Cannot sign in at all (password, phone, passkeys or recovery codes lost) | On the panel's computer double-click `odzyskaj-dostep.bat` (or run `npm run rescue`). It prints a link that works once, for an hour: open it, make a new administrator account under another name and remove the old one in **Ustawienia → Osoby i role**. Settings, history and the connection to the machine stay. |
 | A GitHub "Select an account" window on every start | See [Updating the panel](#updating-the-panel). |
@@ -133,7 +138,9 @@ Where the buttons are:
 - **Release** (*Wydaj vX.Y.Z*): under **Wersje i wydania**, each app has a **Gotowe do wydania?** (ready to release?) checklist: new changes, version bumped in the code, tests passed on the newest commit, release notes file `docs/releases/vX.Y.Z.md`. When everything is green, the button appears. The panel checks again that nobody pushed in the meantime and creates the tag on the newest commit; the repository's release workflow then builds and publishes the files, exactly as with a tag pushed from a computer.
 - **📋 Skopiuj dla Claude'a** (copy for Claude): on the page of a failed run. It copies a ready bug report (repository, commit, failed job and step, error lines, links) to paste to Claude or a developer. This one needs no write token.
 
-Every action asks "are you sure?" first and is written to **Ustawienia → Dziennik zdarzeń** (audit log). To switch actions off, set `PANEL_ACTIONS=0`.
+Every action asks "are you sure?" first, says what will happen, and shows who is watching when it would interrupt them. The dangerous ones also ask for a passkey or a 2FA code (stopping the server and releasing a version too). Restarting or turning off the machine and restoring the database wait 30 more seconds: a bar at the top of every page counts down with **Anuluj akcję** (Cancel). Closing the page does not stop the countdown; closing the panel does, and then nothing happens.
+
+Every action is written to **Ustawienia → Dziennik i zaawansowane** (audit log). To switch actions off, set `PANEL_ACTIONS=0`.
 
 ## Notifications (optional)
 
@@ -157,15 +164,22 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 
 The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, repair what **Diagnostyka** finds with one click, see the history of failures, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
 
+## Your own computers
+
+The **Komputer** page shows the computer the panel runs on (no setup) and other Windows computers you connect with one command. Terminal, files and power are off until you turn them on under **Bezpieczeństwo** and confirm with a passkey or a 2FA code. Step by step, safe use and removal: [KOMPUTER.md](KOMPUTER.md) (in Polish).
+
 ## People and roles
 
 The first account is an administrator. To give someone else access: **Ustawienia → Osoby i role**,
-choose a role, **Utwórz zaproszenie**, and pass them the code (works once, for 48 hours). They open the
+click **Zaproś osobę**, choose a role, **Utwórz zaproszenie**, and pass them the code (works once, for 48 hours). They open the
 panel, click **Dołącz do panelu** under the login form, type the code and set their own password and
 2FA. Roles: **Podgląd** (looks only), **Operator** (safe actions such as restarting or updating the
 server, a database backup, security updates), **Administrator** (everything; the most important actions
 ask for the 2FA code). Inviting someone, changing a role or removing a person also asks for your 2FA code.
 A passkey on your account works in place of the code everywhere.
+
+On the same page you can sign a person out, switch an account off (they are out at once; the account stays and can be
+switched on again) or delete it. The panel never lets the last administrator go. A table shows what each role may do.
 
 ## Opening the panel from a phone or another computer
 
@@ -201,7 +215,7 @@ Instead of the password and phone code you can sign in with a "Zaloguj przez Git
 2. **Application name**: `LisekMovie Panel`. **Homepage URL**: `http://localhost:3000` (or the panel's server address). **Authorization callback URL**: `http://localhost:3000/login/github/callback` (on a server `https://your-domain/login/github/callback`).
 3. Click **Register application**, then **Generate a new client secret**.
 4. In `.env` add `GITHUB_OAUTH_CLIENT_ID=` (Client ID) and `GITHUB_OAUTH_CLIENT_SECRET=` (the secret). Restart the panel.
-5. Sign in as usual, open **Ustawienia → Konto → Połącz z GitHubem** (connect with GitHub) and confirm on GitHub.
+5. Sign in as usual, open **Ustawienia → Konto i bezpieczeństwo → Połącz z GitHubem** (connect with GitHub) and confirm on GitHub.
 
 From then on the sign-in page has the GitHub button. Only the GitHub account you connected gets in; any other is refused and logged.
 
@@ -227,7 +241,7 @@ To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`. T
 
 ## Backups
 
-**Ustawienia → Kopie** (administrators only). Everything the panel remembers (accounts, settings, history) is copied once a day while the panel runs, to `data\backups` in the panel folder. The newest 14 daily copies are kept, and 10 made by hand with **Zrób kopię teraz**. Saved sign-ins and unused invitations are left out of the copies.
+**Ustawienia → Kopie i aktualizacja** (administrators only). Everything the panel remembers (accounts, settings, history) is copied once a day while the panel runs, to `data\backups` in the panel folder. The newest 14 daily copies are kept, and 10 made by hand with **Zrób kopię teraz**. Saved sign-ins and unused invitations are left out of the copies.
 
 **Przywróć** next to a copy brings it back. The panel first saves its present state as one more copy, so you can change your mind, then starts again by itself; everyone signs in again. If it was started in a way that does not let it restart itself, it asks you to close it and start it again.
 
@@ -237,13 +251,13 @@ Without a working panel: close it, delete `data\panel.db-wal` and `data\panel.db
 
 ## Moving the panel to another computer
 
-1. On the old computer open **Ustawienia → Kopie → Przenieś na inny komputer**, choose a password (at least 12 characters), confirm with your second factor and save the `.lmpanel` file. It holds the accounts, settings, history, tokens and the keys to the server machine, encrypted with that password. Nobody can open it without the password, the panel included.
+1. On the old computer open **Ustawienia → Kopie i aktualizacja → Przenieś na inny komputer**, choose a password (at least 12 characters), confirm with your second factor and save the `.lmpanel` file. It holds the accounts, settings, history, tokens and the keys to the server machine, encrypted with that password. Nobody can open it without the password, the panel included.
 2. On the new computer do steps 1 and 2 of this guide and start the panel.
 3. On the first page, instead of creating an account, open **Mam plik z panelu na innym komputerze**, type the first-run code, choose the file and type its password.
 4. The panel starts again. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too when the panel has the same address; Windows Hello belongs to one computer, so add it again.
 5. Close the panel on the old computer (tray: **Zakończ**) and delete the file.
 
-A panel that already has accounts can take over such a file too, in **Ustawienia → Kopie → Wczytaj z innego komputera**. Its present state is saved as a copy first and its `.env` as `.env.przed-wczytaniem`. Port, address and folders are not in the file, because they belong to one computer.
+A panel that already has accounts can take over such a file too, in **Ustawienia → Kopie i aktualizacja → Wczytaj z innego komputera**. Its present state is saved as a copy first and its `.env` as `.env.przed-wczytaniem`. Port, address and folders are not in the file, because they belong to one computer.
 
 ## When the GitHub token is about to expire
 

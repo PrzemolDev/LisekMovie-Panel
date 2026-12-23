@@ -1,12 +1,12 @@
 import { app } from '#lib/server/app.js';
-import { SESSION_COOKIE, cookieOptions, createSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
+import { accountBlock, signIn } from '#lib/server/sessions.js';
 import { STATE_COOKIE, hop, oauthConfig, takeState, whoIs } from '#lib/server/oauth.js';
 
 /** @param {string} msg */
 const back = (msg, to = '/login') => hop(`${to}?gh=${encodeURIComponent(msg)}`);
 
-export async function GET({ url, cookies, getClientAddress }) {
+export async function GET({ url, cookies, request, getClientAddress }) {
 	const cfg = oauthConfig();
 	if (!cfg) return back('Logowanie przez GitHub nie jest włączone.');
 	const a = app();
@@ -42,8 +42,12 @@ export async function GET({ url, cookies, getClientAddress }) {
 		return back(`Konto GitHub ${who.login} nie jest połączone z żadnym użytkownikiem panelu. Zaloguj się hasłem i połącz je w Ustawieniach.`);
 	}
 	a.limiter.reset(['ip:' + ip]);
-	const s = createSession(a.db, user.id);
-	cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
+	const off = accountBlock(a.db, user.id);
+	if (off) {
+		audit(a.db, user.name, 'logowanie przez GitHub', ip, 'odrzucone: konto wyłączone');
+		return back(off);
+	}
+	signIn(a, user, { cookies, url, request, ip });
 	audit(a.db, user.name, 'logowanie przez GitHub', `${who.login} · ${ip}`, 'ok');
 	return hop('/');
 }

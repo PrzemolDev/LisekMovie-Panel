@@ -1,6 +1,6 @@
 // "Napraw" in Diagnostyka: each repair is a fixed list of actions the panel already has. plan() says in plain
 // words what will happen; run() does it after consent and then looks again whether it helped.
-import { app } from './app.js';
+import { actionsOff, app } from './app.js';
 import { audit } from './db.js';
 import { cleanItems, knownItems, needsCode, scanCleanup } from './cleanup.js';
 import { HOST_ACTIONS, LIMITS, cleanupInfo, explainAgent, unitInfo } from './host.js';
@@ -54,7 +54,7 @@ export async function plan(fix) {
 	const { host, actionsEnabled } = app();
 	const f = FIXES[fix];
 	const s = host.get().status;
-	const out = { fix, label: f.label, steps: [...f.steps], time: f.time, interrupts: f.interrupts ?? null, code: false, items: /** @type {any[]} */ ([]), names: /** @type {string[]} */ ([]), blocked: actionsEnabled ? blocked(fix, s) : 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' };
+	const out = { fix, label: f.label, steps: [...f.steps], time: f.time, interrupts: f.interrupts ?? null, code: false, items: /** @type {any[]} */ ([]), names: /** @type {string[]} */ ([]), blocked: actionsEnabled ? blocked(fix, s) : actionsOff() };
 	if (out.blocked) return out;
 	if (fix === 'units') {
 		const u = await machineRead('units');

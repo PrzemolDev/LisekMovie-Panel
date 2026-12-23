@@ -89,7 +89,7 @@
 {#snippet release()}
 	{#if form?.relError}<p class="err" role="alert">{tr(form.relError)}</p>{/if}
 			{#if data.actionsEnabled && rd.tag && (rd.ready || !versions.includes(rd.tag))}
-				<Confirm action="?/release" primary icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. GitHub buduje wydanie." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
+				<Confirm action="?/release" primary totp icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. GitHub buduje wydanie." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
 			{/if}
 			{#if rd.ready}
 				{#if !data.actionsEnabled}

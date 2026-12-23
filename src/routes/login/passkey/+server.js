@@ -2,8 +2,8 @@
 // passkeys it has for this address, so no user name is typed.
 import { error, json } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
-import { SESSION_COOKIE, cookieOptions, createSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
+import { accountBlock, signIn } from '#lib/server/sessions.js';
 import { authenticationOptions, finishAuthentication } from '#lib/server/passkeys.js';
 
 /** Only follow redirects inside the panel. @param {unknown} next */
@@ -27,9 +27,13 @@ export async function POST({ request, cookies, url, getClientAddress }) {
 			return json({ error: res.error }, { status: 400 });
 		}
 		a.limiter.reset(keys);
-		const user = /** @type {any} */ (a.db.prepare('SELECT name FROM users WHERE id = ?').get(res.userId));
-		const s = createSession(a.db, res.userId);
-		cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
+		const user = /** @type {any} */ (a.db.prepare('SELECT id, name FROM users WHERE id = ?').get(res.userId));
+		const off = accountBlock(a.db, res.userId);
+		if (off) {
+			audit(a.db, user?.name ?? '?', 'logowanie', ip, 'odrzucone: konto wyłączone');
+			return json({ error: off }, { status: 403 });
+		}
+		signIn(a, user, { cookies, url, request, ip });
 		audit(a.db, user?.name ?? '?', 'logowanie', ip, 'ok, klucz dostępu');
 		return json({ ok: true, next: safeNext(body.next) });
 	}

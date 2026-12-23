@@ -60,7 +60,7 @@ export const actions = {
 		const f = await request.formData();
 		const name = String(f.get('name') ?? '');
 		if (!/^lisekmovie-db-[A-Za-z0-9._+-]{1,120}\.sql\.gz$/.test(name)) return fail(400, { actError: 'Zła nazwa kopii.' });
-		return machineAct(locals, { cmd: `db-restore ${name}`, label: 'Przywróć bazę danych z kopii', target: name, totp: f.get('totp'), ok: 'Przywracanie ruszyło. Postęp widać niżej. Najpierw powstaje kopia obecnej bazy.' });
+		return machineAct(locals, { cmd: `db-restore ${name}`, label: 'Przywróć bazę danych z kopii', target: name, totp: f.get('totp'), wait: 'Masz 30 sekund, żeby to anulować.', ok: 'Przywracanie ruszyło. Postęp widać niżej. Najpierw powstaje kopia obecnej bazy.' });
 	},
 	preview: async ({ request }) => {
 		const env = await machineRead('env-get');

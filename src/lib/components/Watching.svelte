@@ -3,6 +3,8 @@
 	import { onMount } from 'svelte';
 	import { useTr } from '#lib/i18n.js';
 	import Icon from './Icon.svelte';
+	/** @type {{ count?: number }} how many people watch, for the page around it */
+	let { count = $bindable(0) } = $props();
 	/** @type {any} */
 	let w = $state(null);
 	let failed = $state(false);
@@ -11,6 +13,7 @@
 			const r = await fetch('/api/watching');
 			if (!r.ok) throw new Error();
 			w = await r.json();
+			count = w.people.length;
 		} catch {
 			failed = true;
 		}

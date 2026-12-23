@@ -1,7 +1,7 @@
 // "Sprawdź wszystko": server, database, disk, services, network, GPU/transcoding, certificate, in one list,
 // with a repair button where the panel knows how to help, and the history of failures.
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { needsCode } from '#lib/server/cleanup.js';
 import { runChecks } from '#lib/server/diagnose.js';
@@ -36,7 +36,7 @@ export const actions = {
 	},
 	repair: async ({ request, locals }) => {
 		const { db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { actError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { actError: actionsOff() });
 		const f = await request.formData();
 		const fix = String(f.get('fix') ?? '');
 		if (!isFix(fix)) return fail(400, { actError: 'Nieznana naprawa.' });

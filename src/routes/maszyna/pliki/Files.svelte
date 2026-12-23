@@ -19,7 +19,7 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import AddDialog from './AddDialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
-	import Uploads from './Uploads.svelte';
+	import Uploads from '#lib/components/Uploads.svelte';
 	import Viewer from './Viewer.svelte';
 
 	/** @type {{ data: any, form: any }} */
@@ -118,7 +118,7 @@
 	let over = $state(false), reading = $state(false);
 	/** @type {{ path: string, file: File }[]|null} */
 	let adding = $state.raw(null);
-	const addWhy = $derived(!data.actionsEnabled ? 'Zmiany są wyłączone w ustawieniach panelu (PANEL_ACTIONS).' : opWhy);
+	const addWhy = $derived(!data.actionsEnabled ? (page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Zmiany są wyłączone w ustawieniach panelu (PANEL_ACTIONS).') : opWhy);
 	/** @param {{ path: string, file: File }[]} f */
 	function offer(f) {
 		const rest = resumeKnown(f);

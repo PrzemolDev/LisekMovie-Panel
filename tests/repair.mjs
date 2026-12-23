@@ -175,6 +175,7 @@ try {
 	const spent = Date.now() + 30000;
 	await page.waitForTimeout(31000); // a code works once: wait for the next one
 	await page.goto(base + '/ustawienia?zakladka=konto');
+	await page.click('button:has-text("Dodaj klucz")');
 	await page.fill('.addkey input[name=totp]', totp.generate({ timestamp: spent + 30000 }));
 	await page.click('.addkey button.primary');
 	await page.waitForSelector('.keys li');

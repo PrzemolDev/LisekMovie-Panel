@@ -2,7 +2,7 @@
 // ?abort=1 drops a half-sent file, ?have=SIZE tells how much of it the machine already has (to go on from
 // there), ?mkdir=A/B makes folders under dir. Each chunk goes to the machine over SSH as it arrives. Operator.
 import { error, json } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { explainAgent, pathArg } from '#lib/server/host.js';
 import { backupBlock, cleanName, cleanPath } from '#lib/server/files.js';
@@ -24,7 +24,7 @@ function inTurn(key, run) {
 export async function POST({ url, request, locals }) {
 	if (!locals.user) error(401, 'Zaloguj się');
 	const { host, db, actionsEnabled } = app();
-	if (!actionsEnabled) error(403, 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).');
+	if (!actionsEnabled) error(403, actionsOff());
 	const dir = cleanPath(url.searchParams.get('dir'));
 	const no = dir && (await backupBlock(locals.user, [dir]));
 	if (no) error(403, no);

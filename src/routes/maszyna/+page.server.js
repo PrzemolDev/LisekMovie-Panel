@@ -1,7 +1,8 @@
 import { deviceHistory } from '#lib/server/devices.js';
 // The server machine: state from the host agent over SSH, history, and two actions (restart, update).
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
+import { checkReauth } from '#lib/server/reauth.js';
 import { RANGES, oldest, series } from '#lib/server/metrics.js';
 import { audit } from '#lib/server/db.js';
 import { HOST_ACTIONS, LIMITS, diagnoseUpdate, explainAgent, hostReport } from '#lib/server/host.js';
@@ -47,13 +48,20 @@ export const actions = {
 	},
 	act: async ({ request, locals }) => {
 		const { host, db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { actError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { actError: actionsOff() });
 		if (!host.config.configured) return fail(400, { actError: 'Maszyna nie jest ustawiona (LISEK_HOST_SSH w pliku .env).' });
 		const f = await request.formData();
 		const key = /** @type {keyof typeof HOST_ACTIONS} */ (String(f.get('action') ?? ''));
 		if (!(key in HOST_ACTIONS)) return fail(400, { actError: 'Nieznana akcja.' });
 		const who = locals.user?.name ?? '?';
 		const target = host.config.name || host.config.target;
+		if (key === 'server-stop') {
+			const bad = checkReauth(db, locals.user, f.get('totp'));
+			if (bad) {
+				audit(db, who, HOST_ACTIONS[key].label, target, 'odrzucone: zły kod 2FA');
+				return fail(403, { actError: bad });
+			}
+		}
 		try {
 			const r = await host.act(key);
 			if (r?.ok === false) {
@@ -72,7 +80,7 @@ export const actions = {
 	/** Put the server checkout's local edits aside (git stash), so the update can pull. */
 	stash: async ({ locals }) => {
 		const { host, db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { actError: 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { actError: actionsOff() });
 		const who = locals.user?.name ?? '?';
 		try {
 			const r = await host.call('git-stash');

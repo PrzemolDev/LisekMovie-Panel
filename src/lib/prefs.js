@@ -25,15 +25,3 @@ export const ADVANCED_ADDS = [
 	['Maszyna', 'obciążenie procesora (1/5/15 min), szczegóły usługi serwera (systemd, PID), wersja kodu z SHA, „Zaktualizuj oszczędnie”, wszystkie karty sieciowe, BIOS, tryb procesora, PID programów, pełny log błędnej aktualizacji i usług, identyfikatory pozycji sprzątania; zakładka Terminal (tylko administrator, jeśli włączony).'],
 	['Ustawienia', 'webhook dla innych programów z podpisem HMAC.']
 ];
-
-/** Sub-tabs of Settings in the modern look: [id, label, icon]. */
-export const SETTINGS_TABS = [
-	['wyglad', 'Wygląd', 'eye'],
-	['repozytoria', 'Repozytoria', 'folder'],
-	['powiadomienia', 'Powiadomienia', 'bell'],
-	['osoby', 'Osoby i role', 'user'],
-	['konto', 'Konto', 'key'],
-	['kopie', 'Kopie', 'database'],
-	['aktualizacja', 'Aktualizacja', 'refresh'],
-	['dziennik', 'Dziennik', 'log']
-];

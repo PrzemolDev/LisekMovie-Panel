@@ -1,27 +1,43 @@
 // One shared instance of the database, GitHub client and collector for the whole server.
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { openDb } from './db.js';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { getSetting, openDb, setSetting } from './db.js';
+import { createDelayed } from './delayed.js';
 import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
 import { createLimiter } from './auth.js';
 import { DEFAULT_REPOS } from './defaults.js';
-import { applyPending, createBackups } from './backups.js';
+import { applyPending, createBackups, keepOthersOut } from './backups.js';
 import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
 import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
 import { createTerminals } from './terminal.js';
+import { createPcs } from './pc.js';
+import { createPcAccess } from './pc-access.js';
+import { createRemotes } from './pc-remote.js';
+import { startShell } from './pc-shell.js';
+import { createPcFiles, linuxTrash } from './pc-files.js';
 import { noteState, recordUptime, serverUp } from './uptime.js';
 import { audit } from './db.js';
 import { track } from './incidents.js';
+
+/** Why the panel only shows and changes nothing on the machine, GitHub and the computers, or null. @param {import('node:sqlite').DatabaseSync} db */
+const offText = (db) => (process.env.PANEL_ACTIONS !== '1' ? 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' : getSetting(db, 'actions_locked', false) === true ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : null);
+
+/** Another one after every start: the page that waits for a restart sees by it that the panel is back. */
+export const RUN = randomBytes(8).toString('hex');
 
 function init() {
 	const dataDir = resolve(process.env.DATA_DIR || 'data');
 	if (applyPending(dataDir)) console.log('Panel działa teraz na przywróconych danych.');
 	const db = openDb(join(dataDir, 'panel.db'));
+	// Not when the data stands in a folder that also holds the program: those rights are not the panel's to change.
+	const way = relative(dataDir, process.cwd());
+	if (way.startsWith('..') || isAbsolute(way)) keepOthersOut(dataDir);
+	keepOthersOut('.env');
 
 	const count = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM repos').get()).n;
 	if (!count) {
@@ -39,6 +55,9 @@ function init() {
 	const lisek = createServerProbe();
 	if (process.env.PANEL_NO_COLLECTOR !== '1') lisek.start();
 	const host = createHostMonitor({ db, dataDir, notify: (ev) => notifier.push(ev), onCheck: (m) => track(db, m) });
+	const remotes = createRemotes(db, dataDir);
+	const pcs = createPcs({ db, remotes, notify: (ev) => notifier.push(ev) });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') pcs.start();
 	const terminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	// The server or its whole machine went up or down: ask the API again now, not at the next look in a few minutes, so the pages agree.
 	/** @type {boolean|null} */
@@ -62,11 +81,26 @@ function init() {
 				noteState(db, up);
 			}
 		}, 60e3).unref?.();
+	const pcAccess = createPcAccess({
+		db,
+		off: () => offText(db),
+		onPublic: (why) => {
+			// Who came is not known here: the page and the message say only that the door is open.
+			notifier.push([{ kind: 'pc_warn', repo: '', label: 'Panel', title: '🌐 Panel widać z internetu', text: `${why} Terminal, pliki i wyłączanie komputera są zablokowane, dopóki tego nie zamkniesz.`, url: '', level: 'bad' }]);
+			pcTerminals.closeAll('panel widać z internetu');
+		}
+	});
+	const pcFiles = createPcFiles({
+		dataDir,
+		recycle: async (paths) => (pcs.windows ? pcs.find('local')?.run(['recycle'], 300000, Buffer.from(paths.join('\n')).toString('base64')) : linuxTrash(paths))
+	});
+	const pcTerminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result), local: { folder: 'terminal-pc', minutes: 120, idleMinutes: 10, start: startShell } });
 	const backups = createBackups({ db, dataDir, hostKey: host.config.key });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') backups.start();
 	const writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
 	const tokens = watchTokens({ db, gh, writeToken, collector, notify: (ev) => notifier.push(ev) });
 	const updater = createUpdater({ dataDir });
+	const delayed = createDelayed({ audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
 	// First run: no account yet. A one-time code printed in the console protects the
@@ -94,12 +128,27 @@ function init() {
 		notifier,
 		lisek,
 		host,
+		pcs,
+		remotes,
+		pcAccess,
+		pcTerminals,
+		pcFiles,
 		terminals,
 		hasMailer: !!mailer,
 		dataDir,
 		limiter: createLimiter(),
-		/** True when actions (re-run, cancel) are switched on. Stage 3. */
-		actionsEnabled: process.env.PANEL_ACTIONS === '1',
+		/** True when the panel may change things: switched on in .env and not locked in Settings. */
+		get actionsEnabled() { return !offText(db); },
+		delayed,
+		/** Read-only from now on, or changes allowed again. @param {boolean} on */
+		lockActions(on) {
+			setSetting(db, 'actions_locked', on);
+			if (!on) return;
+			delayed.cancelAll('zablokowano akcje');
+			terminals.closeAll('zablokowano akcje');
+			pcTerminals.closeAll('zablokowano akcje');
+			pcAccess.stop();
+		},
 		/** Optional separate token with write access (Actions: Read and write). Falls back to GITHUB_TOKEN. */
 		writeToken,
 		getSetupCode: () => setupCode,
@@ -116,6 +165,9 @@ function init() {
 export function hasUsers(db) {
 	return /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get()).n > 0;
 }
+
+/** What to say when an action is refused because actions are off. */
+export const actionsOff = () => offText(app().db) ?? '';
 
 const KEY = Symbol.for('lisekmovie-panel');
 /** @returns {ReturnType<typeof init>} */

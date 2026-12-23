@@ -11,11 +11,13 @@
 	import { requiredRole, roleBlock } from '#lib/roles.js';
 	import SecondCheck from './SecondCheck.svelte';
 	/**
-	 * @type {{ action: string, label: string, text: string, fields?: Record<string, string>, danger?: boolean, primary?: boolean,
+	 * effects: what will happen, point by point, instead of `text`: icon, sentence, level (ok, warn, bad).
+	 * wait: the server runs it only after 30 seconds, in which it can be called off.
+	 * @type {{ action: string, label: string, title?: string, text?: string, fields?: Record<string, string>, danger?: boolean, primary?: boolean,
 	 *   disabled?: boolean, blocked?: string|null, interrupts?: string|null, icon?: string, okText?: string,
-	 *   onDone?: (r: any) => void, totp?: boolean, small?: boolean, extra?: import('svelte').Snippet }}
+	 *   onDone?: (r: any) => void, totp?: boolean, small?: boolean, wait?: boolean, effects?: [string, string, string?][], extra?: import('svelte').Snippet }}
 	 */
-	let { action, label, text, fields = {}, danger = false, primary = false, disabled = false, blocked = null, interrupts = null, icon, okText, onDone, totp = false, small = false, extra } = $props();
+	let { action, label, title = label, text, effects = [], wait = false, fields = {}, danger = false, primary = false, disabled = false, blocked = null, interrupts = null, icon, okText, onDone, totp = false, small = false, extra } = $props();
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
 	let busy = $state(false);
@@ -30,6 +32,11 @@
 	let code = $state('');
 	let ready = $state(false);
 	let asking = $state(false);
+	// How much is at stake, in one word, the same everywhere.
+	const level = $derived(wait ? ['bad', 'bardzo ważna akcja'] : totp || danger ? ['warn', 'groźna akcja'] : ['run', 'ważna akcja']);
+	/** People watching right now, when the action would interrupt them. */
+	let watching = $state(0);
+	let knows = $state(false);
 	const tr = useTr();
 </script>
 
@@ -40,7 +47,7 @@
 	{#if why}<span class="why" id="{id}b"><Icon name="lock" size={13} />{tr(why)}</span>{/if}
 </span>
 
-<dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclose={() => (open = false)} onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
+<dialog bind:this={dlg} aria-labelledby="{id}t" class:danger onclose={() => { open = knows = false; watching = 0; }} onclick={(e) => e.target === dlg && !busy && dlg?.close()}>
 	<form
 		method="POST"
 		{action}
@@ -59,10 +66,16 @@
 		}}
 	>
 		{#each Object.entries(fields) as [k, v]}<input type="hidden" name={k} value={v} />{/each}
-		<h2 id="{id}t">{tr(label)}?</h2>
-		<p>{tr(text)}</p>
+		<header><h2 id="{id}t">{tr(title)}?</h2><span class="chip lvl-{level[0]}">{tr(level[1])}</span></header>
+		{#if effects.length}
+			<h3>{tr('Co się stanie')}</h3>
+			<ul class="fx">{#each effects as [fi, ft, fl]}<li class="lvl-{fl ?? 'info'}"><Icon name={fi} size={18} /><span>{tr(ft)}</span></li>{/each}</ul>
+		{/if}
+		{#if text}<p>{tr(text)}</p>{/if}
 		{@render extra?.()}
-		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>{tr("Przerwa w oglądaniu.")}</b> {tr(interrupts)}</span></p>{#if open}<Watching />{/if}{/if}
+		{#if interrupts}<p class="warnline"><Icon name="pause" size={16} /><span><b>{tr("Przerwa w oglądaniu.")}</b> {tr(interrupts)}</span></p>{#if open}<Watching bind:count={watching} />{/if}{/if}
+		{#if interrupts && watching}<label class="know"><input type="checkbox" bind:checked={knows} required /> {tr('Wiem, że ktoś teraz ogląda')}</label>{/if}
+		{#if wait}<p class="small">{tr('Po potwierdzeniu masz jeszcze 30 sekund, żeby to anulować.')}</p>{/if}
 		{#if totp}
 			<SecondCheck bind:code bind:ready bind:busy={asking} disabled={busy} />
 		{/if}
@@ -80,12 +93,19 @@
 	.why :global(.ico) { margin-top: 2px; }
 	.int { display: inline-flex; color: var(--warn-ink); }
 	button.small { min-height: 32px; padding: 0 12px; font-size: var(--t-xs); }
-	@media (pointer: coarse) { button.small { min-height: 44px; } }
+	@media (pointer: coarse), (max-width: 640px) { button.small { min-height: 44px; } }
 	dialog { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); padding: 22px; width: min(480px, calc(100vw - 24px)); box-shadow: var(--shadow-pop); }
 	dialog.danger { border-color: var(--danger-line); }
 	dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 	dialog[open] { animation: rise 0.2s var(--ease); }
-	h2 { font-size: var(--t-lg); margin-bottom: 8px; }
+	header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+	h2 { font-size: var(--t-lg); margin: 0; }
+	h3 { font-size: var(--t-sm); margin: 12px 0 0; }
+	.fx { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 9px; }
+	.fx li { display: flex; gap: 10px; align-items: flex-start; }
+	.fx :global(.ico) { flex: none; margin-top: 2px; color: var(--ci); }
+	.know { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-weight: 400; }
+	.know input { width: auto; min-height: 0; flex: none; }
 	p { margin: 6px 0; color: var(--ink-2); }
 	.warnline { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
 	.warnline :global(.ico) { color: var(--warn-ink); margin-top: 2px; }

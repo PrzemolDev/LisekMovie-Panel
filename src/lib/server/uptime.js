@@ -14,11 +14,11 @@ const HOUR = 3600e3;
 /**
  * Current state from the probes: true / false, or null when nothing is set up or not checked yet.
  * @param {{ configured: boolean, ok: boolean, checkedAt: string|null }} probe server probe state
- * @param {{ configured: boolean, ok: boolean, status: any }} host machine state
+ * @param {{ configured: boolean, ok: boolean, status: any, off?: boolean }} host machine state
  */
 export function serverUp(probe, host) {
 	if (probe.configured) return probe.checkedAt ? probe.ok : null;
-	if (host.configured) return host.status ? !!(host.ok && host.status.service?.running) : null;
+	if (host.configured && !host.off) return host.status ? !!(host.ok && host.status.service?.running) : null;
 	return null;
 }
 

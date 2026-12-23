@@ -1,7 +1,7 @@
 import { redirect, error } from '@sveltejs/kit';
 import { building } from '$app/env';
-import { app, hasUsers } from '#lib/server/app.js';
-import { SESSION_COOKIE, userForSession } from '#lib/server/auth.js';
+import { RUN, app, hasUsers } from '#lib/server/app.js';
+import { SESSION_COOKIE, sha256, userForSession } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
 import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
 import { pickLang } from '#lib/i18n.js';
@@ -13,10 +13,19 @@ const OPEN = ['/login', '/setup'];
 export async function handle({ event, resolve }) {
 	if (building) return resolve(event);
 	if (crossSite(event.request, event.url)) return new Response(`Cross-site ${event.request.method} form submissions are forbidden`, { status: 403 });
-	const { db } = app();
+	const { db, pcAccess } = app();
 	const path = event.url.pathname;
 
-	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE));
+	// Behind a proxy a request that did not come through it (the container's own health check) has no address.
+	let ip = '';
+	try {
+		ip = event.getClientAddress();
+	} catch {}
+	// Opening a page or changing something is being there; a page that refreshes itself is not (see /api/active).
+	const active = event.request.method !== 'GET' || /text\/html/.test(event.request.headers.get('accept') ?? '');
+	event.locals.user = userForSession(db, event.cookies.get(SESSION_COOKIE), { active, ip });
+	event.locals.sid = event.locals.user ? sha256(event.cookies.get(SESSION_COOKIE) ?? '') : null;
+	if (ip) pcAccess.saw(ip, event.request.headers.get('host'));
 	event.locals.mode = event.cookies.get('lmp_mode') === 'advanced' ? 'advanced' : 'simple';
 	const th = event.cookies.get('lmp_theme');
 	event.locals.theme = th === 'light' || th === 'dark' ? th : 'auto';
@@ -56,6 +65,7 @@ export async function handle({ event, resolve }) {
 	const res = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${event.locals.lang}" data-theme="${event.locals.theme}" data-density="${density}">`)
 	});
+	if (path === '/login') res.headers.set('X-Panel-Run', RUN);
 	res.headers.set('X-Content-Type-Options', 'nosniff');
 	res.headers.set('Referrer-Policy', 'same-origin');
 	res.headers.set('X-Frame-Options', 'DENY');

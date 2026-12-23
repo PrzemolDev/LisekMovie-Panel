@@ -3,10 +3,11 @@ import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { app, hasUsers } from '#lib/server/app.js';
 import {
-	SESSION_COOKIE, checkTotp, sameCode, cookieOptions, createSession, hashPassword, hashRecovery,
+	checkTotp, sameCode, cookieOptions, hashPassword, hashRecovery,
 	newRecoveryCodes, newTotpSecret, passwordProblem, totpFor
 } from '#lib/server/auth.js';
 import { audit } from '#lib/server/db.js';
+import { signIn } from '#lib/server/sessions.js';
 import { showOnce } from '#lib/server/setup-state.js';
 import { ROLES, roleOf } from '#lib/roles.js';
 import { BackupError } from '#lib/server/backups.js';
@@ -81,7 +82,7 @@ export const actions = {
 			return fail(400, { importError: e instanceof BackupError ? e.message : 'Nie udało się wczytać pliku. Szczegóły są w oknie, w którym działa panel.' });
 		}
 	},
-	confirm: async ({ request, cookies, url }) => {
+	confirm: async ({ request, cookies, url, getClientAddress }) => {
 		const a = app();
 		const p = current(cookies);
 		if (!p) return fail(400, { error: 'Kreator wygasł. Zacznij od nowa.' });
@@ -105,8 +106,7 @@ export const actions = {
 		pending.delete(cookies.get(PENDING_COOKIE));
 		cookies.delete(PENDING_COOKIE, { path: '/' });
 		a.setupDone();
-		const s = createSession(a.db, userId);
-		cookies.set(SESSION_COOKIE, s.token, cookieOptions(url.protocol === 'https:', s.expires));
+		signIn(a, { id: userId, name: p.name }, { cookies, url, request, ip: getClientAddress() });
 		showOnce.set(userId, codes);
 		redirect(303, '/setup/kody');
 	}

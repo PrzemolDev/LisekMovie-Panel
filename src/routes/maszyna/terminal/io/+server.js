@@ -3,6 +3,7 @@
 import { error, json } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { canDo } from '#lib/roles.js';
+import { eventStream } from '#lib/server/term-stream.js';
 
 /** @param {App.Locals} locals @param {URL} url */
 function session(locals, url) {
@@ -14,41 +15,7 @@ function session(locals, url) {
 
 export function GET({ locals, url }) {
 	const s = session(locals, url);
-	const { terminals } = app();
-	/** @type {() => void} */
-	let stop = () => {};
-	const stream = new ReadableStream({
-		start(ctrl) {
-			const enc = new TextEncoder();
-			const send = (/** @type {string} */ ev, /** @type {any} */ data) => {
-				try {
-					ctrl.enqueue(enc.encode(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`));
-				} catch {
-					stop();
-				}
-			};
-			send('hello', { ends: s.ends, cols: s.cols, rows: s.rows, history: terminals.history(s) });
-			const l = (/** @type {string} */ ev, /** @type {any} */ data) => {
-				send(ev, data);
-				if (ev === 'end') {
-					stop();
-					try {
-						ctrl.close();
-					} catch {}
-				}
-			};
-			s.listeners.add(l);
-			const ping = setInterval(() => send('ping', Date.now()), 20000);
-			stop = () => {
-				s.listeners.delete(l);
-				clearInterval(ping);
-			};
-		},
-		cancel() {
-			stop();
-		}
-	});
-	return new Response(stream, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' } });
+	return eventStream(app().terminals, s);
 }
 
 export async function POST({ locals, url, request }) {

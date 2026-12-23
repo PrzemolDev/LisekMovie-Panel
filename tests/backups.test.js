@@ -1,12 +1,13 @@
 // Copies of the panel: daily ones, bringing one back, and the file that moves the panel to another computer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { BackupError, applyPending, createBackups, envQuote, listCopies, onlyMine, seal, unseal } from '../src/lib/server/backups.js';
+import { BackupError, applyPending, createBackups, envQuote, keepOthersOut, listCopies, onlyMine, seal, unseal } from '../src/lib/server/backups.js';
 import { openDb, getSetting, setSetting } from '../src/lib/server/db.js';
 
 const PW = 'rower-kakao-lampa-91';
@@ -17,7 +18,7 @@ async function withPanel(body) {
 	const data = join(dir, 'data');
 	const db = openDb(join(data, 'panel.db'));
 	db.prepare("INSERT INTO users (id, name, pw_hash, totp_secret, created_at, role) VALUES (1, 'ola', 'h', 's', 1, 'admin')").run();
-	db.exec("INSERT INTO sessions VALUES ('s', 1, 9e15); INSERT INTO trusted_devices (user_id, hash, label, created_at, expires_at) VALUES (1, 'x', 'pc', 1, 9e15); INSERT INTO cache VALUES ('u', 'e', 'body', 1); INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES ('c', 'admin', 'ola', 1, 9e15);");
+	db.exec("INSERT INTO sessions (id, user_id, expires_at) VALUES ('s', 1, 9e15); INSERT INTO trusted_devices (user_id, hash, label, created_at, expires_at) VALUES (1, 'x', 'pc', 1, 9e15); INSERT INTO cache VALUES ('u', 'e', 'body', 1); INSERT INTO invites (code_hash, role, created_by, created_at, expires_at) VALUES ('c', 'admin', 'ola', 1, 9e15);");
 	try {
 		await body({ dir, data, db, make: (o = {}) => createBackups({ db, dataDir: data, env: {}, envFile: join(dir, '.env'), log() {}, ...o }) });
 	} finally {
@@ -167,4 +168,31 @@ test('a key stays readable for its owner after locking it', () => {
 	onlyMine(f);
 	assert.equal(readFileSync(f, 'utf8'), 'k');
 	rmSync(f);
+});
+
+test('other accounts of the computer cannot get at the data folder, the panel still can', { skip: process.platform !== 'win32' }, () => {
+	const disk = mkdtempSync(join(tmpdir(), 'lmp-rights-'));
+	const dir = join(disk, 'data');
+	mkdirSync(dir);
+	const rights = (/** @type {string} */ f) => execFileSync('icacls', [f], { encoding: 'latin1' });
+	const old = join(dir, 'panel.db');
+	writeFileSync(old, 'old');
+	// *S-1-5-11 is "Authenticated Users", what a folder on a second disk usually lets in.
+	execFileSync('icacls', [disk, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore' });
+	const open = rights(old).split('\n').length;
+	assert.equal(keepOthersOut(dir), true);
+	assert.equal(keepOthersOut(dir), true, 'the next start does it again');
+	writeFileSync(join(dir, 'new.db'), 'new');
+	mkdirSync(join(dir, 'backups'));
+	writeFileSync(join(dir, 'backups', 'copy.db'), 'copy');
+	for (const f of [dir, old, join(dir, 'new.db'), join(dir, 'backups', 'copy.db')]) assert.equal((rights(f).match(/:\((?:OI|I|F)\)/g) ?? []).length, 3, rights(f));
+	assert.ok(rights(old).split('\n').length < open, rights(old));
+	assert.equal(readFileSync(old, 'utf8'), 'old');
+	writeFileSync(old, 'changed');
+	const env = join(dir, '.env');
+	writeFileSync(env, 'A=1');
+	assert.equal(keepOthersOut(env), true);
+	assert.equal(readFileSync(env, 'utf8'), 'A=1');
+	assert.equal(keepOthersOut(join(dir, 'nothing')), false);
+	rmSync(disk, { recursive: true });
 });

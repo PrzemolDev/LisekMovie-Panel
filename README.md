@@ -39,6 +39,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
 - **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
 - **Server machine (Maszyna)**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, live view and history up to a year, alerts; server start/stop/update with backup, settings form, database backup/restore, system updates, services, Docker, network and firewall, scheduled tasks, diagnostics, a file manager with trash (never deletes media by itself), library refresh, and an optional browser terminal. Over SSH with keys that can run only an allowlisted agent and root helper ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
+- **Computer (Komputer)**: your own computers next to the server. The one the panel runs on needs no setup: processor, memory, disks, GPU, battery, network, programs and charts; and, off until an administrator turns them on and confirms with a passkey or 2FA, a PowerShell/cmd terminal, files (browse, preview, upload, download, Recycle Bin), restart/sleep/shutdown, a screenshot, cleaning, updates and system errors. Another Windows computer connects (and is removed) with one command and shows its state, errors and power switch, with Wake-on-LAN. Refused when the panel can be reached from the internet ([docs/KOMPUTER.md](docs/KOMPUTER.md), in Polish).
 - **Panel backups**: a daily copy of the panel itself, restore with one button, one password-protected file to move it to another computer, and a reminder before the GitHub token expires.
 - **People and roles**: invite others as viewer, operator or administrator; critical actions ask for 2FA.
 - **Audit log** (`/dziennik`): every sign-in and change, with filters and CSV export.
@@ -46,11 +47,11 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Health**: Dependabot alerts and updates, licence, README, docs, with a plain "to do" list.
 - **Actions** (off by default): re-run failed or all jobs, cancel, start `workflow_dispatch` workflows with their inputs, and **release a version** (creates the tag; the app's release workflow does the rest). Each action asks for confirmation, is checked again on the server and is written to the audit log.
 - **Notifications**: Discord, HMAC-signed HTTPS webhook or e-mail when tests break or recover and when a version is released, with quiet hours.
-- **Two looks**: the new one and the classic one, one switch for every page in Settings → Appearance → Page layout (Ustawienia → Wygląd → Układ stron).
+- **Two looks**: the new one and the classic one, one switch for every page in Settings → Look and language → Page layout (Ustawienia → Wygląd i język → Układ stron).
 - **Polish and English**: the interface follows the system (browser) language; change it in Settings → Wygląd / Appearance or in the phone's "More" menu.
 - **Live**: polls GitHub with ETags (cheap on the rate limit) and pushes updates to the browser over SSE; shows the remaining API limit.
 - **Self-update**: a Git install updates itself on start or from Settings.
-- **Security**: login required (passkeys / WebAuthn, or argon2id password + TOTP 2FA with one-time recovery codes and an optional 30-day remembered computer; invites as a link or QR code; first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
+- **Security**: login required (passkeys / WebAuthn, or argon2id password + TOTP 2FA with one-time recovery codes and an optional 30-day remembered computer; invites as a link or QR code; the list of signed-in devices, a message about a new one, sign-out after inactivity, "lock all actions" and 30 seconds to call off the most dangerous ones; first-run wizard with a console code, no default password; optional GitHub sign-in for one linked account). The GitHub token stays on the server. Read-only by default.
 
 The repository list (by default the server, Desktop, Android, iOS and the 10 metadata plugins of `LisekMovieApp`) is edited in Settings; nothing about the repositories is hard-coded.
 
@@ -97,13 +98,15 @@ npm test                                         # unit tests (node:test)
 npm run check                                    # svelte-check (types)
 npm run build && npm run test:smoke              # starts the built panel against the mock
 npx playwright install chromium && npm run test:visual   # every page in a browser: phone + desktop, both modes and themes
+npm run test:pc                                  # the Komputer pages against a stand-in for a Windows laptop
+npm run test:pc-windows                          # the same parts on a real Windows (never restarts or empties anything)
 npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
 npm run i18n                                     # interface texts that have no English yet
 ```
 
 Look: one design system in `src/app.css` (tokens, dark and light theme, density) with the same palette as the LisekMovie apps (black, `#1a1a1a` cards, brand gold `#bda24d`; see [LisekMovie-Desktop `docs/DESIGN_TOKENS.md`](https://github.com/LisekMovieApp/LisekMovie-Desktop/blob/main/docs/DESIGN_TOKENS.md)), the system UI font with tabular numbers, Lucide icons, components in `src/lib/components/`.
 
-Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. No native modules, so it installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build and the visual check (no console errors, nothing wider than a phone screen, touch targets, readable names for every control; screenshots kept as a CI artifact).
+Stack: SvelteKit (Svelte 5, adapter-node) and SQLite through the built-in `node:sqlite`. The only native module is optional (`node-pty`, for the terminal of your own computer), so the panel installs the same way on Windows, macOS and Linux. CI runs tests, type checks, the build and the smoke test on Ubuntu and Windows with Node 22 and 24, plus a Docker build and the visual check (no console errors, nothing wider than a phone screen, touch targets, readable names for every control; screenshots kept as a CI artifact).
 
 How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, comments and docs are in English. The interface is written in Polish and translated to English through a dictionary (`src/lib/i18n/en.js`).
 

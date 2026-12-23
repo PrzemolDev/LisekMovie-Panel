@@ -8,7 +8,9 @@
 	import Icon from './Icon.svelte';
 	const tr = useTr();
 	const t = $derived(totals());
-	const show = $derived((t.open > 0 || t.bad > 0) && page.url.pathname !== '/maszyna/pliki');
+	/** Where the files go: the page to come back to. */
+	const base = $derived(up.items.find((i) => i.state !== 'ok')?.base ?? '/maszyna/pliki');
+	const show = $derived((t.open > 0 || t.bad > 0) && page.url.pathname !== base);
 	const stopped = $derived(!t.open && t.bad > 0);
 </script>
 
@@ -16,7 +18,7 @@
 
 {#if show}
 	<aside class="dock rise" aria-label={tr('Wgrywanie plików')}>
-		<a href="/maszyna/pliki"><b><Icon name={stopped ? 'warn' : up.paused ? 'pause' : 'upload'} size={16} />{tr(stopped ? 'Wgrywanie wymaga uwagi' : up.paused ? 'Wgrywanie wstrzymane' : 'Wgrywam pliki')}</b>
+		<a href={base}><b><Icon name={stopped ? 'warn' : up.paused ? 'pause' : 'upload'} size={16} />{tr(stopped ? 'Wgrywanie wymaga uwagi' : up.paused ? 'Wgrywanie wstrzymane' : 'Wgrywam pliki')}</b>
 			<span>{tr(stopped ? `Nie udało się: ${t.bad}. Kliknij, żeby zobaczyć.` : `${t.done} z ${t.all} · ${bytes(t.sent)} z ${bytes(t.size)}${t.seconds != null && !up.paused ? ` · ${timeLeft(t.seconds)}` : ''}`)}</span></a>
 		{#if t.open}
 			<button class="ghost icon" aria-label={tr(up.paused ? 'Wznów wgrywanie' : 'Wstrzymaj wgrywanie')} title={tr(up.paused ? 'Wznów' : 'Wstrzymaj')} onclick={() => (up.paused ? resume() : pause())}><Icon name={up.paused ? 'play' : 'pause'} size={18} /></button>

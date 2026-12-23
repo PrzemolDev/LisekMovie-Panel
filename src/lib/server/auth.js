@@ -63,7 +63,7 @@ export function checkTotp(secret, name, code, lastStep = 0) {
 
 // ---------- recovery codes ----------
 
-const sha256 = (/** @type {string} */ s) => createHash('sha256').update(s).digest('hex');
+export const sha256 = (/** @type {string} */ s) => createHash('sha256').update(s).digest('hex');
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 /** Ten codes like "k3mf-9qtx-a7pe", 60 bits each. */
@@ -80,22 +80,33 @@ export const hashRecovery = (/** @type {string} */ code) => sha256(code.trim().t
 
 // ---------- sessions ----------
 
-/** @param {import('node:sqlite').DatabaseSync} db @param {number} userId */
-export function createSession(db, userId) {
+/** @param {import('node:sqlite').DatabaseSync} db @param {number} userId @param {{ label?: string, ip?: string }} [from] */
+export function createSession(db, userId, { label = '', ip = '' } = {}) {
 	const token = randomBytes(32).toString('base64url');
 	const expires = Date.now() + SESSION_DAYS * 864e5;
-	db.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, expires);
+	db.prepare('INSERT INTO sessions (id, user_id, expires_at, label, ip, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(sha256(token), userId, expires, label || null, ip || null, Date.now(), Date.now());
 	db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
 	return { token, expires: new Date(expires) };
 }
 
-/** @param {import('node:sqlite').DatabaseSync} db @param {string|undefined} token */
-export function userForSession(db, token) {
+/**
+ * @param {import('node:sqlite').DatabaseSync} db @param {string|undefined} token
+ * @param {{ active?: boolean, ip?: string }} [now] active: the person did something, it is not a page refreshing itself
+ */
+export function userForSession(db, token, { active = false, ip = '' } = {}) {
 	if (!token || token.length > 100) return null;
 	const row = /** @type {any} */ (
-		db.prepare('SELECT u.id, u.name, u.role, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?').get(sha256(token))
+		db.prepare("SELECT u.id, u.name, u.role, u.disabled_at, s.expires_at, s.seen_at, (SELECT value FROM settings WHERE key = 'idle:' || u.id) AS idle FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?").get(sha256(token))
 	);
-	if (!row || row.expires_at < Date.now()) return null;
+	const t = Date.now();
+	if (!row || row.expires_at < t || row.disabled_at) return null;
+	const idle = Number(row.idle) || 0;
+	if (idle && row.seen_at && t - row.seen_at > idle * 60000) {
+		db.prepare('DELETE FROM sessions WHERE id = ?').run(sha256(token));
+		return null;
+	}
+	// Written at most once a minute.
+	if (!row.seen_at || (active && t - row.seen_at > 60000)) db.prepare('UPDATE sessions SET seen_at = ?, ip = COALESCE(?, ip) WHERE id = ?').run(t, ip || null, sha256(token));
 	return { id: row.id, name: row.name, role: roleOf(row.role) };
 }
 

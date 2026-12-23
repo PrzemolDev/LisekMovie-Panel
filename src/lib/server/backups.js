@@ -6,7 +6,7 @@
 // again; applyPending() puts the new database in place before the next start opens it.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
@@ -25,7 +25,7 @@ export const KIND_TEXT = /** @type {Record<string, string>} */ ({
 const NAME = /^panel-(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)(?:-(auto|manual|safety)|-[0-9a-f]{7})\.db$/;
 
 /** Files next to the database that belong to the panel: its keys to the server machine. */
-const KEY_FILES = ['host_key', 'host_key.pub', 'host_known_hosts', 'host_term_key', 'host_term_key.pub'];
+const KEY_FILES = ['host_key', 'host_key.pub', 'host_known_hosts', 'host_term_key', 'host_term_key.pub', 'pc_key', 'pc_key.pub', 'pc_known_hosts'];
 /**
  * Settings from .env that move to another computer. Only these are ever written from a file: a name like
  * NODE_OPTIONS could run a program. What belongs to one computer (port, address, folders) stays out.
@@ -45,6 +45,33 @@ export function onlyMine(file) {
 		if (process.platform === 'win32') execFileSync('icacls', [file, '/inheritance:r', '/grant:r', `${userInfo().username}:F`], { stdio: 'ignore', windowsHide: true });
 		else chmodSync(file, 0o600);
 	} catch {}
+}
+
+/**
+ * On Windows a folder takes over the rights of the one it stands in, and on a second disk that often means every
+ * account of the computer. Leave the panel's data to this user, the system and administrators. The new rights are
+ * given before the inherited ones go, and those come back if the panel could not get in: it must never lock itself out.
+ * @param {string} path a file, or a folder with everything in it
+ * @returns {boolean} whether the rights are set
+ */
+export function keepOthersOut(path) {
+	if (process.platform !== 'win32' || !existsSync(path)) return false;
+	const icacls = (/** @type {string[]} */ ...a) => execFileSync('icacls', [path, ...a], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
+	const all = statSync(path).isDirectory() ? '(OI)(CI)F' : 'F';
+	const u = userInfo().username;
+	try {
+		icacls('/grant:r', `${process.env.USERDOMAIN ? process.env.USERDOMAIN + '\\' : ''}${u}:${all}`, `*S-1-5-18:${all}`, `*S-1-5-32-544:${all}`);
+		icacls('/inheritance:r');
+		accessSync(path, constants.R_OK | constants.W_OK);
+		if (statSync(path).isDirectory()) readdirSync(path);
+		else readFileSync(path);
+		return true;
+	} catch {
+		try {
+			icacls('/inheritance:e');
+		} catch {}
+		return false;
+	}
 }
 
 /** @param {string} dataDir */

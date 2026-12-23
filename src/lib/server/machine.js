@@ -1,20 +1,21 @@
 // One way to run a machine action from a page: actions switch, 2FA when asked, the agent call,
 // the audit log entry and a plain-language answer.
 import { fail } from '@sveltejs/kit';
-import { app } from './app.js';
+import { actionsOff, app } from './app.js';
 import { audit } from './db.js';
 import { explainAgent } from './host.js';
 import { checkReauth } from './reauth.js';
 
 /**
  * @param {{ user?: {id: number, name: string}|null }} locals
- * @param {{ cmd: string, label: string, ok: string, target?: string, totp?: FormDataEntryValue|null|false, timeoutMs?: number, extra?: Record<string, any> }} o
+ * @param {{ cmd: string, label: string, ok: string, target?: string, totp?: FormDataEntryValue|null|false, timeoutMs?: number, extra?: Record<string, any>, wait?: string }} o
  *   totp: the typed code when the action needs a second check, false when it does not
+ *   wait: run it only after 30 seconds, in which it can be called off; the text says what will happen
  */
 export async function machineAct(locals, o) {
-	const { host, db, actionsEnabled } = app();
+	const { host, db, actionsEnabled, delayed } = app();
 	const extra = o.extra ?? {};
-	if (!actionsEnabled) return fail(403, { ...extra, actError: 'Akcje są wyłączone. Włącza je administrator (PANEL_ACTIONS=1 w pliku .env).' });
+	if (!actionsEnabled) return fail(403, { ...extra, actError: actionsOff() });
 	if (!host.config.configured) return fail(400, { ...extra, actError: 'Maszyna nie jest podłączona (LISEK_HOST_SSH w pliku .env).' });
 	const who = locals.user?.name ?? '?';
 	const target = o.target ?? (host.config.name || host.config.target);
@@ -24,6 +25,14 @@ export async function machineAct(locals, o) {
 			audit(db, who, o.label, target, 'odrzucone: zły kod 2FA');
 			return fail(403, { ...extra, actError: bad });
 		}
+	}
+	if (o.wait) {
+		const { wait, ...now } = o;
+		const id = delayed.plan({ label: o.label, target, who }, async () => {
+			const r = /** @type {any} */ (await machineAct(locals, { ...now, totp: false }));
+			return 'status' in r ? { ok: false, text: r.data.actError } : { ok: true, text: r.actOk };
+		});
+		return id ? { ...extra, actOk: wait } : fail(409, { ...extra, actError: 'Inna ważna akcja już czeka na wykonanie. Anuluj ją albo poczekaj.' });
 	}
 	try {
 		const r = await host.call(o.cmd, o.timeoutMs ?? 60000);

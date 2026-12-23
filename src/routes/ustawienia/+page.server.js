@@ -1,12 +1,14 @@
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { RUN, app } from '#lib/server/app.js';
 import { explainBlock } from '#lib/server/update.js';
 import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { BackupError, KIND_TEXT } from '#lib/server/backups.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
 import { allowLink, oauthConfig } from '#lib/server/oauth.js';
 import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
-import { hashInvite, hashPassword, hashRecovery, newRecoveryCodes, passwordProblem, verifyPassword } from '#lib/server/auth.js';
+import { checkTotp, hashInvite, hashPassword, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, totpFor, verifyPassword } from '#lib/server/auth.js';
+import { IDLE, accountEvents, endSessions, idleMinutes, securityEvent, sessionsOf, setIdle } from '#lib/server/sessions.js';
+import { settingsHome } from '#lib/server/settings-home.js';
 import { auditFilter } from '#lib/server/auditlog.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { ROLES, roleOf } from '#lib/roles.js';
@@ -22,14 +24,29 @@ function inviteCode() {
 	return c.replace(/(.{4})(?=.)/g, '$1-');
 }
 const INVITE_HOURS = 48;
-/** @param {any} db */
-const adminCount = (db) => /** @type {any} */ (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get()).n;
+/** Administrators who can sign in: the panel never lets the last one go. @param {any} db */
+const adminCount = (db) => /** @type {any} */ (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled_at IS NULL").get()).n;
+/** @param {any} db @param {any} u */
+const lastAdmin = (db, u) => u.role === 'admin' && !u.disabled_at && adminCount(db) <= 1;
+
+/** A new secret for the app with codes, until a code from it proves that the new phone has it. @type {Map<number, { secret: string, until: number }>} */
+const moving = new Map();
+const MOVE_MS = 10 * 60e3;
+
+/** Tell the owner about a change that lets somebody in or keeps them out. @param {string} title @param {string} text */
+const warnOwner = (title, text) => app().notifier.push([securityEvent(title, text)]);
 
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
 export function load({ locals, url }) {
-	const { db, gh, actionsEnabled } = app();
+	const { db, gh, actionsEnabled, host } = app();
+	const uid = locals.user?.id ?? -1;
+	const sid = locals.sid;
+	const h = host.get();
 	return {
+		run: RUN,
+		home: locals.user ? settingsHome(app(), locals.user, { mode: locals.mode, theme: locals.theme, lang: locals.lang }) : null,
+		machine: { configured: h.configured, ok: h.ok, error: h.error, name: host.config.name || host.config.target || '', terminal: app().terminals.ready().enabled, off: process.env.PANEL_ACTIONS !== '1' },
 		repos: db.prepare('SELECT * FROM repos ORDER BY pinned DESC, sort, label').all(),
 		kinds: Object.entries(KINDS).map(([k, v]) => ({ k, name: v.name })),
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
@@ -45,23 +62,27 @@ export function load({ locals, url }) {
 			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
 		})(),
 		account: (() => {
-			const u = /** @type {any} */ (db.prepare('SELECT pw_hash, totp_secret FROM users WHERE id = ?').get(locals.user?.id ?? -1));
+			const u = /** @type {any} */ (db.prepare('SELECT name, pw_hash, totp_secret, created_at FROM users WHERE id = ?').get(locals.user?.id ?? -1));
 			return {
 				hasPassword: !!u?.pw_hash,
 				hasTotp: !!u?.totp_secret,
 				passkeys: passkeysOf(db, locals.user?.id ?? -1).map((p) => ({ id: p.id, name: p.name, created_at: p.created_at, last_used_at: p.last_used_at })),
-				devices: trustedOf(db, locals.user?.id ?? -1)
+				devices: trustedOf(db, uid),
+				pwChanged: /** @type {any} */ (db.prepare("SELECT MAX(at) AS at FROM audit WHERE user = ? AND action = 'zmiana hasła' AND result = 'ok'").get(u?.name ?? ''))?.at ?? null,
+				sessions: sessionsOf(db, uid, sid),
+				idle: idleMinutes(db, uid),
+				idles: IDLE,
+				events: accountEvents(db, u?.name ?? '')
 			};
 		})(),
 		recoveryLeft: /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').get(locals.user?.id ?? -1)).n,
 		audit: db.prepare(`SELECT at, user, action, target, result FROM audit ${auditFilter(new URLSearchParams(), locals.user?.role === 'admin').sql} ORDER BY id DESC LIMIT 50`).all(),
 		people: locals.user?.role === 'admin'
 			? {
-					users: db.prepare('SELECT id, name, role, created_at, github_login FROM users ORDER BY created_at').all(),
+					users: db.prepare('SELECT id, name, role, created_at, github_login, disabled_at, pw_hash IS NOT NULL AS pw, totp_secret IS NOT NULL AS totp, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT MAX(seen_at) FROM sessions WHERE user_id = users.id AND expires_at > ?) AS seen FROM users ORDER BY created_at').all(Date.now()),
 					invites: db.prepare('SELECT id, role, created_by, created_at, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC').all(Date.now())
 				}
 			: null,
-		roles: Object.entries(ROLES).map(([k, v]) => ({ k, label: v.label, text: v.text }))
 	};
 }
 
@@ -105,9 +126,9 @@ export const actions = {
 		const { db } = app();
 		const f = await request.formData();
 		const id = Number(str(f, 'id')), role = roleOf(str(f, 'role'));
-		const u = /** @type {any} */ (db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(id));
+		const u = /** @type {any} */ (db.prepare('SELECT id, name, role, disabled_at FROM users WHERE id = ?').get(id));
 		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
-		if (u.role === 'admin' && role !== 'admin' && adminCount(db) <= 1) return fail(409, { peopleError: 'To jedyny administrator. Najpierw nadaj tę rolę komuś innemu.' });
+		if (role !== 'admin' && lastAdmin(db, u)) return fail(409, { peopleError: 'To jedyny administrator. Najpierw nadaj tę rolę komuś innemu.' });
 		const bad = checkReauth(db, locals.user, f.get('totp'));
 		if (bad) return fail(403, { peopleError: bad });
 		db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
@@ -118,15 +139,106 @@ export const actions = {
 		const { db } = app();
 		const f = await request.formData();
 		const id = Number(str(f, 'id'));
-		const u = /** @type {any} */ (db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(id));
+		const u = /** @type {any} */ (db.prepare('SELECT id, name, role, disabled_at FROM users WHERE id = ?').get(id));
 		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
 		if (u.id === locals.user?.id) return fail(409, { peopleError: 'Nie możesz usunąć samego siebie.' });
-		if (u.role === 'admin' && adminCount(db) <= 1) return fail(409, { peopleError: 'To jedyny administrator.' });
+		if (lastAdmin(db, u)) return fail(409, { peopleError: 'To jedyny administrator.' });
 		const bad = checkReauth(db, locals.user, f.get('totp'));
 		if (bad) return fail(403, { peopleError: bad });
 		db.prepare('DELETE FROM users WHERE id = ?').run(id);
 		audit(db, locals.user?.name ?? '?', 'Usunięcie osoby z panelu', u.name, 'ok');
 		return { peopleOk: `${u.name} nie ma już dostępu do panelu.` };
+	},
+	/** Sign a person out everywhere. They can sign in again. */
+	signOutUser: async ({ request, locals }) => {
+		const { db } = app();
+		const u = /** @type {any} */ (db.prepare('SELECT id, name FROM users WHERE id = ?').get(Number(str(await request.formData(), 'id'))));
+		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
+		const n = endSessions(db, u.id, 'others', u.id === locals.user?.id ? locals.sid : null);
+		audit(db, locals.user?.name ?? '?', 'Wylogowanie osoby', u.name, `ok (${n})`);
+		return { peopleOk: `${u.name}: wylogowano na wszystkich urządzeniach.` };
+	},
+	/** Switch an account off or on again. */
+	setDisabled: async ({ request, locals }) => {
+		const { db } = app();
+		const f = await request.formData();
+		const off = str(f, 'on') !== '1';
+		const u = /** @type {any} */ (db.prepare('SELECT id, name, role, disabled_at FROM users WHERE id = ?').get(Number(str(f, 'id'))));
+		if (!u) return fail(404, { peopleError: 'Nie ma takiej osoby.' });
+		if (off && u.id === locals.user?.id) return fail(409, { peopleError: 'Nie możesz wyłączyć własnego konta.' });
+		if (off && lastAdmin(db, u)) return fail(409, { peopleError: 'To jedyny administrator.' });
+		const bad = checkReauth(db, locals.user, f.get('totp'));
+		if (bad) return fail(403, { peopleError: bad });
+		db.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').run(off ? Date.now() : null, u.id);
+		if (off) {
+			endSessions(db, u.id, 'others', null);
+			forgetTrusted(db, u.id);
+		}
+		audit(db, locals.user?.name ?? '?', off ? 'Wyłączenie konta' : 'Włączenie konta', u.name, 'ok');
+		return { peopleOk: off ? `${u.name}: konto wyłączone. Ta osoba jest już wylogowana.` : `${u.name}: konto włączone.` };
+	},
+	/** Everything read-only at once; turning it back on needs a second check. */
+	lock: async ({ request, locals }) => {
+		const a = app();
+		const f = await request.formData();
+		const on = str(f, 'on') === '1';
+		if (!on) {
+			const bad = checkReauth(a.db, locals.user, f.get('totp'));
+			if (bad) return fail(403, { lockError: bad });
+		}
+		a.lockActions(on);
+		audit(a.db, locals.user?.name ?? '?', on ? 'Zablokowanie wszystkich akcji' : 'Odblokowanie akcji', '', 'ok');
+		return { lockOk: on ? 'Akcje zablokowane. Panel niczego teraz nie zmieni.' : 'Akcje odblokowane.' };
+	},
+	endSession: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { sesError: 'Zaloguj się ponownie.' });
+		const raw = str(await request.formData(), 'id');
+		const n = endSessions(db, user.id, raw === 'others' ? 'others' : Number(raw), locals.sid);
+		audit(db, user.name, 'wylogowanie urządzenia', raw === 'others' ? 'wszystkie inne' : '', `ok (${n})`);
+		return { sesOk: raw === 'others' ? 'Wylogowano wszystkie inne urządzenia.' : 'Wylogowano to urządzenie.' };
+	},
+	idle: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { sesError: 'Zaloguj się ponownie.' });
+		const m = Number(str(await request.formData(), 'minutes'));
+		const pick = IDLE.find(([x]) => x === m);
+		if (!pick) return fail(400, { sesError: 'Wybierz czas z listy.' });
+		setIdle(db, user.id, m);
+		audit(db, user.name, 'Konto: wylogowanie po bezczynności', pick[1], 'ok');
+		return { sesOk: 'Zapisano.' };
+	},
+	/** Another phone for the 2FA codes: a new secret to scan. The old one works until the new one is proved. */
+	totpStart: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { totpError: 'Zaloguj się ponownie.' });
+		const bad = checkReauth(db, user, (await request.formData()).get('totp'));
+		if (bad) return fail(403, { totpError: bad });
+		const secret = newTotpSecret();
+		moving.set(user.id, { secret, until: Date.now() + MOVE_MS });
+		return { totpNew: { secret: secret.replace(/(.{4})/g, '$1 ').trim(), qr: await QRCode.toString(totpFor(secret, user.name).toString(), { type: 'svg', margin: 1 }) } };
+	},
+	totpFinish: async ({ request, locals }) => {
+		const { db } = app();
+		const user = locals.user;
+		if (!user) return fail(401, { totpError: 'Zaloguj się ponownie.' });
+		const m = moving.get(user.id);
+		if (!m || m.until < Date.now()) {
+			moving.delete(user.id);
+			return fail(400, { totpError: 'Minęło 10 minut. Zacznij jeszcze raz.', totpGone: true });
+		}
+		const step = checkTotp(m.secret, user.name, str(await request.formData(), 'code'), 0);
+		if (step == null) return fail(400, { totpError: 'Ten kod się nie zgadza. Wpisz kod, który nowy telefon pokazuje teraz.' });
+		const had = /** @type {any} */ (db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(user.id))?.totp_secret;
+		db.prepare('UPDATE users SET totp_secret = ?, totp_last = ? WHERE id = ?').run(m.secret, step, user.id);
+		moving.delete(user.id);
+		forgetTrusted(db, user.id);
+		audit(db, user.name, had ? 'kody 2FA na innym telefonie' : 'włączone kody 2FA', '', 'ok');
+		warnOwner(`🔐 Konto ${user.name}: kody 2FA na ${had ? 'innym' : 'nowym'} telefonie`, 'Jeśli to nie ty, od razu uruchom odzyskaj-dostep.bat na komputerze z panelem.');
+		return { totpOk: had ? 'Gotowe. Kody działają teraz tylko na nowym telefonie, stary wpis możesz usunąć.' : 'Gotowe. Kody 2FA są włączone.' };
 	},
 	addRepo: async ({ request, locals }) => {
 		const { db, collector } = app();
@@ -198,6 +310,7 @@ export const actions = {
 		if (bad) return fail(403, { pkError: bad });
 		db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').run(id, user.id);
 		audit(db, user.name, 'usunięty klucz dostępu', key.name, 'ok');
+		warnOwner(`🔑 Konto ${user.name}: usunięto klucz dostępu`, `Klucz: ${key.name}. Jeśli to nie ty, zmień hasło i wyloguj wszystkie inne urządzenia w Ustawieniach → Konto.`);
 		return { pkOk: `Usunięto klucz „${key.name}”.` };
 	},
 	forgetDevice: async ({ request, locals }) => {
@@ -219,10 +332,11 @@ export const actions = {
 		if (problem) return fail(400, { pwError: problem });
 		if (pw !== String(f.get('password2') ?? '')) return fail(400, { pwError: 'Nowe hasła się różnią.' });
 		db.prepare('UPDATE users SET pw_hash = ? WHERE id = ?').run(await hashPassword(pw), user.id);
-		db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+		endSessions(db, user.id, 'others', locals.sid);
 		forgetTrusted(db, user.id);
 		audit(db, user.name, 'zmiana hasła', '', 'ok');
-		return { pwOk: 'Hasło zmienione. Wszystkie inne sesje zostały wylogowane; przy następnej wizycie zaloguj się nowym hasłem.' };
+		warnOwner(`🔐 Konto ${user.name}: zmieniono hasło`, 'Wszystkie inne urządzenia zostały wylogowane. Jeśli to nie ty, uruchom odzyskaj-dostep.bat na komputerze z panelem.');
+		return { pwOk: 'Hasło zmienione. Wszystkie inne urządzenia zostały wylogowane.' };
 	},
 	recovery: async ({ request, locals }) => {
 		const { db } = app();

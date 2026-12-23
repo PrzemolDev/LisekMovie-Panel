@@ -6,6 +6,8 @@ Uzupełnienie [raportu z ostatecznej weryfikacji](RAPORT-OSTATECZNEJ-WERYFIKACJI
 
 **Rodzaj dowodu:** **T** test automatyczny z repozytorium, uruchomiony teraz; **W** odczytane z kodu; **N** niesprawdzone.
 
+> **Stan po PR 12 (23 grudnia 2026, wieczorem).** Właściciel zaakceptował makietę i jest już w panelu: lista urządzeń z wylogowaniem, powiadomienie o nowym urządzeniu i zmianach na koncie, przeniesienie 2FA na inny telefon, wylogowanie po bezczynności, nowa strona główna Ustawień z listą kontrolną i wyszukiwarką, „Zablokuj wszystkie akcje”, kod przy zatrzymaniu serwera i wydaniu wersji, 30 sekund na anulowanie, zgoda, gdy ktoś ogląda (w oknie akcji), oznaczenia ryzyka, wyłączanie konta, wylogowanie osoby i tabela ról. Zostały Dependabot i `npm audit` w testach. Reszta raportu opisuje stan sprzed tych zmian.
+
 ## Odpowiedzi wprost
 
 - **Czy panel jest dziś bezpieczny w sieci domowej?** Tak. Domyślnie słucha tylko na komputerze, na którym działa, więc nawet inne urządzenia w domu go nie widzą.

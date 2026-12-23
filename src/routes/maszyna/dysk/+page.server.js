@@ -2,7 +2,7 @@ import { deviceHistory } from '#lib/server/devices.js';
 // Disk: how full, when it runs out, what takes the space, and a safe cleanup with a preview.
 // Cleanup removes only fixed, re-creatable things (build files, caches, old logs); never media.
 import { fail } from '@sveltejs/kit';
-import { app } from '#lib/server/app.js';
+import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { cleanItems, knownItems, needsCode, scan, scans } from '#lib/server/cleanup.js';
 import { cleanupInfo, diskForecast, folderKind, hostReport } from '#lib/server/host.js';
@@ -46,7 +46,7 @@ export const actions = {
 	},
 	clean: async ({ request, locals }) => {
 		const { host, db, actionsEnabled } = app();
-		if (!actionsEnabled) return fail(403, { err: 'Akcje są wyłączone (PANEL_ACTIONS=1 w pliku .env).' });
+		if (!actionsEnabled) return fail(403, { err: actionsOff() });
 		const f = await request.formData();
 		const known = knownItems();
 		const ids = f.getAll('id').map(String).filter((id) => known.has(id));

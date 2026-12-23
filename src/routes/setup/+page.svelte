@@ -75,7 +75,7 @@
 			{#if data.invited}
 				<label for="code">{tr("Kod zaproszenia")}</label>
 				<input id="code" name="code" required autocomplete="off" bind:value={code} placeholder={tr("np. K7PQ-2M9X-4TRA")} />
-				<p class="small mute">{tr("Dostałeś go od administratora. Działa raz i tylko przez 48 godzin.")}</p>
+				<p class="small mute">{tr("Działa tylko raz. Kod od administratora jest ważny 48 godzin, a kod z odzyskiwania dostępu godzinę.")}</p>
 			{:else}
 				<label for="code">{tr("Kod pierwszego uruchomienia")}</label>
 				<input id="code" name="code" required autocomplete="off" bind:value={code} placeholder={tr("np. 3F9A1C0B7E")} />
