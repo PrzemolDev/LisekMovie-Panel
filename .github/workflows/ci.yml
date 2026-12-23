@@ -61,6 +61,7 @@ jobs:
       - run: npm run build
       - run: npm run test:visual
       - run: npm run test:passkey
+      - run: npm run test:backups
       - run: npm run test:repair
       - run: npm run test:terminal
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

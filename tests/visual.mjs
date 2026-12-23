@@ -29,7 +29,7 @@ const procs = [
 		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'VISUAL1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0' }
 	})
 ];
-const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['repozytoria', 'powiadomienia', 'osoby', 'konto', 'aktualizacja'].map((t) => `/ustawienia?zakladka=${t}`)];
+const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['repozytoria', 'powiadomienia', 'osoby', 'konto', 'kopie', 'aktualizacja'].map((t) => `/ustawienia?zakladka=${t}`)];
 // These also come in the classic look (a switch at the top right).
 const CLASSIC = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/zdrowie', '/pomoc', '/ustawienia', '/dziennik'];
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);

@@ -32,11 +32,25 @@
 		if (r.ok) location.assign(r.next ?? '/');
 		else pkError = r.error ?? '';
 	}
+	let importing = $state(false);
+	/** The panel starts again with the old computer's data: go to its sign-in page as soon as it answers. */
+	onMount(() => {
+		if (form?.imported !== 'restarting') return;
+		const t = setInterval(async () => {
+			const r = await fetch('/login', { cache: 'no-store', redirect: 'manual' }).catch(() => null);
+			if (r?.status === 200) location.assign('/login');
+		}, 2000);
+		return () => clearInterval(t);
+	});
 	const tr = useTr();
 </script>
 
 <AuthCard wide title={data.step === 'totp' ? 'Połącz telefon' : data.invited ? 'Dołącz do panelu' : 'Załóż konto'} step={data.step === 'totp' ? 2 : 1} steps={['Konto', 'Telefon (2FA)', 'Kody odzyskiwania']}>
-	{#if data.step === 'totp'}
+	{#if form?.imported}
+		<p class="sub" role="status">{tr(form.imported === 'restarting' ? 'Dane wczytane. Panel uruchamia się ponownie, za chwilę zobaczysz stronę logowania.' : 'Dane wczytane. Zamknij panel i uruchom go jeszcze raz.')}</p>
+		<p class="sub">{tr('Zaloguj się tak samo jak na starym komputerze.')}</p>
+		{#if form.byHand?.length}<p class="err">{tr('Tych ustawień panel nie mógł zapisać sam, dopisz je w pliku .env:')} <code>{form.byHand.join(', ')}</code></p>{/if}
+	{:else if data.step === 'totp'}
 		{#if data.role}<p class="sub">{tr("Twoja rola w panelu:")} <b>{tr(data.role)}</b>.</p>{/if}
 		<p class="sub">{tr("Druga warstwa ochrony: oprócz hasła będziesz wpisywać 6-cyfrowy kod z telefonu.")}</p>
 		<ol>
@@ -95,6 +109,22 @@
 				<button class="primary">{tr("Dalej")}</button>
 			{/if}
 		</form>
+		{#if !data.invited}
+			<details class="move" open={!!form?.importError}>
+				<summary>{tr("Mam plik z panelu na innym komputerze")}</summary>
+				<p class="small mute">{tr("Nie zakładaj wtedy nowego konta. Panel przejmie konta, ustawienia, historię i połączenie z maszyną.")}</p>
+				<form method="POST" action="?/importFile" enctype="multipart/form-data" onsubmit={() => (importing = true)}>
+					<label for="icode">{tr("Kod pierwszego uruchomienia")}</label>
+					<input id="icode" name="code" required autocomplete="off" />
+					<label for="ifile">{tr("Plik z końcówką .lmpanel")}</label>
+					<input id="ifile" name="file" type="file" accept=".lmpanel" required />
+					<label for="ipw">{tr("Hasło do pliku")}</label>
+					<input id="ipw" name="filePassword" type="password" autocomplete="off" required />
+					{#if form?.importError}<p class="err" role="alert">{tr(form.importError)}</p>{/if}
+					<button disabled={importing}>{#if importing}<Icon name="spinner" size={16} class="spin" />{/if}{tr("Wczytaj dane")}</button>
+				</form>
+			</details>
+		{/if}
 	{/if}
 </AuthCard>
 
@@ -103,6 +133,9 @@
 	.qr { background: #fff; padding: 10px; border-radius: var(--radius); width: 220px; margin: 10px auto; }
 	.qr :global(svg) { display: block; width: 200px; height: 200px; }
 	ol { padding-left: 22px; }
+	.move { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+	.move button { margin-top: 14px; }
+	.move summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 	.how { border: 0; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 	.how legend { font-weight: 600; font-size: var(--t-sm); margin-bottom: 6px; }
 	.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: 400; margin: 0; }

@@ -26,6 +26,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
 - [Moving the panel to another computer](#moving-the-panel-to-another-computer)
+- [When the GitHub token is about to expire](#when-the-github-token-is-about-to-expire)
 
 ## 1. Install Node.js (once)
 
@@ -226,11 +227,27 @@ To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`. T
 
 ## Backups
 
-Everything the panel remembers (account, settings, log) is in `data\panel.db`. To make a copy on your computer, run `node scripts\backup.mjs` in PowerShell in the panel folder (copies go to `backups`). To go back to a copy: close the panel, delete `data\panel.db-wal` and `data\panel.db-shm` if they are there, copy the chosen file over `data\panel.db` and start the panel. On a VPS a copy is made every day, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
+**Ustawienia → Kopie** (administrators only). Everything the panel remembers (accounts, settings, history) is copied once a day while the panel runs, to `data\backups` in the panel folder. The newest 14 daily copies are kept, and 10 made by hand with **Zrób kopię teraz**. Saved sign-ins and unused invitations are left out of the copies.
+
+**Przywróć** next to a copy brings it back. The panel first saves its present state as one more copy, so you can change your mind, then starts again by itself; everyone signs in again. If it was started in a way that does not let it restart itself, it asks you to close it and start it again.
+
+If a daily copy fails, for example because the disk is full, the Overview and the bell say so. The copies are on the same disk as the panel, so for a broken disk keep a file from the next section somewhere else.
+
+Without a working panel: close it, delete `data\panel.db-wal` and `data\panel.db-shm` if they are there, copy the chosen file from `data\backups` over `data\panel.db` and start the panel.
 
 ## Moving the panel to another computer
 
-1. On the old computer close the panel (tray: **Zakończ**).
-2. On the new one do steps 1 and 2 of this guide.
-3. Copy the `data` folder and the `.env` file from the old panel folder into the new one. They hold the accounts, settings, history, tokens and the keys to the server machine, so carry them on a USB stick, not over a chat, and delete them from the old computer afterwards.
-4. Start the panel. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too; Windows Hello belongs to one computer, so add it again.
+1. On the old computer open **Ustawienia → Kopie → Przenieś na inny komputer**, choose a password (at least 12 characters), confirm with your second factor and save the `.lmpanel` file. It holds the accounts, settings, history, tokens and the keys to the server machine, encrypted with that password. Nobody can open it without the password, the panel included.
+2. On the new computer do steps 1 and 2 of this guide and start the panel.
+3. On the first page, instead of creating an account, open **Mam plik z panelu na innym komputerze**, type the first-run code, choose the file and type its password.
+4. The panel starts again. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too when the panel has the same address; Windows Hello belongs to one computer, so add it again.
+5. Close the panel on the old computer (tray: **Zakończ**) and delete the file.
+
+A panel that already has accounts can take over such a file too, in **Ustawienia → Kopie → Wczytaj z innego komputera**. Its present state is saved as a copy first and its `.env` as `.env.przed-wczytaniem`. Port, address and folders are not in the file, because they belong to one computer.
+
+## When the GitHub token is about to expire
+
+GitHub tokens have an end date. From 14 days before it, the panel shows a reminder on the Overview and under the bell, and sends a notification 14 days before, 3 days before and when the token stops working, if notifications are on. The date is in **Ustawienia → Aktualizacja → GitHub**, together with the steps:
+
+1. Open https://github.com/settings/personal-access-tokens, click the token the panel uses, then **Regenerate token**, and copy the new one.
+2. Paste it in `.env` after `GITHUB_TOKEN=` (the one for actions: after `GITHUB_WRITE_TOKEN=`), save and start the panel again.

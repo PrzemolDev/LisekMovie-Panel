@@ -23,6 +23,7 @@
 		"connect": "node scripts/check-node.mjs && node --disable-warning=ExperimentalWarning scripts/connect.mjs",
 		"test:visual": "node tests/visual.mjs",
 		"test:repair": "node tests/repair.mjs",
+		"test:backups": "node tests/backups.mjs",
 		"test:passkey": "node tests/passkey.mjs",
 		"test:terminal": "node tests/terminal.mjs",
 		"test:files": "node tests/files.mjs",

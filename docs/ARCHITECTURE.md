@@ -42,6 +42,8 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
 | `src/lib/server/notify.js` | Event detection, Discord / webhook (HMAC) / e-mail, quiet hours with a queue. |
 | `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. Also what blocks an update and the copy made before clearing it. |
+| `src/lib/server/backups.js` | Copies of the panel's own database (daily, by hand, before a restore), bringing one back, and the encrypted `.lmpanel` file for another computer. A new database is staged in `data/restore/` and put in place before the next start opens it. |
+| `src/lib/server/own-alerts.js` | Alerts about the panel itself: a GitHub token that is about to expire, a daily copy that failed. |
 | `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
 | `src/lib/glossary.js`, `format.js`, `notes.js` | Shared by server and browser: glossary and help texts, Polish formatting, release notes to safe blocks. |
 | `src/lib/components/` | UI pieces: `Help` (the **?** tooltip), `Verdict`, `Status`, `Confirm`, `CiChart`, `CopyText`, cards, timeline. |

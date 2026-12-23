@@ -39,6 +39,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
 - **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
 - **Server machine (Maszyna)**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, live view and history up to a year, alerts; server start/stop/update with backup, settings form, database backup/restore, system updates, services, Docker, network and firewall, scheduled tasks, diagnostics, a file manager with trash (never deletes media by itself), library refresh, and an optional browser terminal. Over SSH with keys that can run only an allowlisted agent and root helper ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
+- **Panel backups**: a daily copy of the panel itself, restore with one button, one password-protected file to move it to another computer, and a reminder before the GitHub token expires.
 - **People and roles**: invite others as viewer, operator or administrator; critical actions ask for 2FA.
 - **Audit log** (`/dziennik`): every sign-in and change, with filters and CSV export.
 - **Public status page** (`/status`, off by default): is the server up, uptime per day, a note for viewers, and `/status/json`.

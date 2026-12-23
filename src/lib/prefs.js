@@ -33,6 +33,7 @@ export const SETTINGS_TABS = [
 	['powiadomienia', 'Powiadomienia', 'bell'],
 	['osoby', 'Osoby i role', 'user'],
 	['konto', 'Konto', 'key'],
+	['kopie', 'Kopie', 'database'],
 	['aktualizacja', 'Aktualizacja', 'refresh'],
 	['dziennik', 'Dziennik', 'log']
 ];

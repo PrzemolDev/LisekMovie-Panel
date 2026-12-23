@@ -33,6 +33,8 @@ docker compose cp backup:/backups ./panel-backups
 
 Restore: stop the panel (`docker compose stop panel`), copy the chosen file as `/data/panel.db` into the `panel-data` volume, start it again (`docker compose start panel`).
 
+The panel also makes its own daily copy in `/data/backups` and can bring one back from **Ustawienia → Kopie**. When you load a `.lmpanel` file from another computer there, the settings from its `.env` are only listed: set them in `.env` next to `docker-compose.yml` yourself.
+
 ## Updating
 
 ```sh

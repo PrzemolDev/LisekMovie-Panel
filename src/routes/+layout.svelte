@@ -49,6 +49,7 @@
 		['/ustawienia?zakladka=wyglad#wyglad', 'Ustawienia: wygląd, nowy albo klasyczny widok', 'eye'],
 		['/ustawienia?zakladka=powiadomienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
 		['/ustawienia?zakladka=aktualizacja#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
+		['/ustawienia?zakladka=kopie#kopie', 'Ustawienia: kopie panelu i przenoszenie', 'database'],
 		['/ustawienia?zakladka=konto#konto', 'Ustawienia: konto i hasło', 'user'],
 		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help'],
 		['/dziennik', 'Dziennik zdarzeń (kto, co, kiedy)', 'log'],
