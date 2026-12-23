@@ -116,6 +116,7 @@
 </section>
 
 <style>
+	.badc { color: var(--bad-ink); }
 	.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
 	.card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 	.hd { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; min-height: 40px; }

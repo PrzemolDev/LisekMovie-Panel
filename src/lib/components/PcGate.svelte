@@ -47,6 +47,7 @@
 {/if}
 
 <style>
+	.badc { color: var(--bad-ink); }
 	h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; }
 	h2 :global(.ico) { color: var(--gold-ink); }
 	form { display: grid; gap: 4px; justify-items: start; }

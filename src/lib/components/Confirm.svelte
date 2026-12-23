@@ -80,7 +80,7 @@
 	.why :global(.ico) { margin-top: 2px; }
 	.int { display: inline-flex; color: var(--warn-ink); }
 	button.small { min-height: 32px; padding: 0 12px; font-size: var(--t-xs); }
-	@media (pointer: coarse) { button.small { min-height: 44px; } }
+	@media (pointer: coarse), (max-width: 640px) { button.small { min-height: 44px; } }
 	dialog { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); padding: 22px; width: min(480px, calc(100vw - 24px)); box-shadow: var(--shadow-pop); }
 	dialog.danger { border-color: var(--danger-line); }
 	dialog::backdrop { background: rgba(0, 0, 0, 0.55); }

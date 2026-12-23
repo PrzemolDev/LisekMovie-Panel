@@ -1,4 +1,5 @@
 // Visual and accessibility check of every page in a real browser, against the fake GitHub API.
+// Only some pages: VISUAL_ONLY=/komputer npm run test:visual
 // Run after `npm run build`: npm run test:visual   (needs `npx playwright install chromium` once)
 //
 // For each page, on a desktop (1440 x 900) and a phone (390 x 844), in dark and light theme and in
@@ -13,7 +14,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import * as OTPAuth from 'otpauth';
 
@@ -26,12 +27,12 @@ const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['ignore', 'ignore', 'inherit'],
-		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'VISUAL1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0' }
+		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'VISUAL1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs') }
 	})
 ];
-const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['repozytoria', 'powiadomienia', 'osoby', 'konto', 'kopie', 'aktualizacja'].map((t) => `/ustawienia?zakladka=${t}`)];
+const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/komputer', '/komputer/dodaj', ...['', '/terminal', '/pliki', '/narzedzia', '/bezpieczenstwo'].map((t) => `/komputer/local${t}`), '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['repozytoria', 'powiadomienia', 'osoby', 'konto', 'kopie', 'aktualizacja'].map((t) => `/ustawienia?zakladka=${t}`)].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
 // These also come in the classic look (a switch at the top right).
-const CLASSIC = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/zdrowie', '/pomoc', '/ustawienia', '/dziennik'];
+const CLASSIC = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/zdrowie', '/pomoc', '/ustawienia', '/dziennik'].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);
 /** @type {string[]} */
 const problems = [];

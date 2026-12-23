@@ -35,7 +35,7 @@
 				<li>{tr('Używa go tylko administrator.')}</li>
 				<li>{tr(`Przed użyciem panel prosi o klucz dostępu albo kod 2FA i pyta znowu po ${data.minutes} minutach bez używania.`)}</li>
 				<li>{tr('Każda komenda i każda operacja na plikach trafia do dziennika.')} <a href="/dziennik">{tr('Otwórz dziennik')}</a></li>
-				<li>{tr('Panel ma takie prawa jak ty na tym komputerze, bez praw administratora Windows.')}</li>
+				{#if !data.remote}<li>{tr('Panel ma takie prawa jak ty na tym komputerze, bez praw administratora Windows.')}</li>{/if}
 			</ul>
 			<div class="row">
 				{#if g.on}

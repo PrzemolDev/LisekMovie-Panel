@@ -30,6 +30,7 @@
 		"test:terminal": "node tests/terminal.mjs",
 		"test:files": "node tests/files.mjs",
 		"test:pc": "node tests/pc.mjs",
+		"test:pc-windows": "node --disable-warning=ExperimentalWarning tests/pc-windows.mjs",
 		"i18n": "node tools/i18n-check.mjs",
 		"tray": "node scripts/tray.mjs",
 		"autostart": "node scripts/tray.mjs autostart"

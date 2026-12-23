@@ -48,5 +48,6 @@
 	p { margin: 0; }
 	form { display: grid; gap: 10px; justify-items: start; }
 	label { display: grid; gap: 6px; width: 100%; font-weight: 600; font-size: var(--t-sm); }
+	.badc { color: var(--bad-ink); }
 	textarea { width: 100%; font-family: var(--mono); overflow-wrap: anywhere; }
 </style>
