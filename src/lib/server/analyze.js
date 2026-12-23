@@ -491,7 +491,31 @@ export const FEATURE_TEXT = /** @type {Record<string, string>} */ ({
 	bug_reports: '„Zgłoś problem” w ustawieniach aplikacji',
 	refresh_tokens: 'Dłuższe logowanie bez wpisywania hasła',
 	http_compression: 'Kompresja odpowiedzi serwera',
-	hls: 'Odtwarzanie z dzieleniem na fragmenty (HLS)'
+	hls: 'Odtwarzanie z dzieleniem na fragmenty (HLS)',
+	password_login: 'Logowanie nazwą i hasłem',
+	media_tokens: 'Osobne, krótko ważne klucze do odtwarzania',
+	client_headers: 'Rozpoznawanie, która aplikacja się łączy',
+	devices: 'Lista zalogowanych urządzeń',
+	direct_play: 'Odtwarzanie oryginalnego pliku bez przeróbek',
+	remux: 'Przepakowanie filmu bez utraty jakości',
+	transcode: 'Przeróbka filmu dla słabszych urządzeń i sieci',
+	subtitles: 'Napisy',
+	trickplay: 'Podgląd klatek na pasku przewijania',
+	chapters: 'Rozdziały filmów',
+	syncplay: 'Wspólne oglądanie',
+	downloads: 'Pobieranie do oglądania bez internetu',
+	music: 'Muzyka',
+	audiobooks: 'Audiobooki',
+	ebooks: 'E-booki',
+	concerts: 'Koncerty',
+	livetv: 'Telewizja na żywo',
+	tv_channels: 'Własne kanały TV z filmów z biblioteki',
+	notifications_socket: 'Powiadomienia na żywo w aplikacjach',
+	video_playlists: 'Playlisty filmów',
+	continue_watching: 'Oglądaj dalej',
+	remote_commands: 'Sterowanie odtwarzaniem na innym urządzeniu',
+	file_status: 'Informacja, że pliku filmu brakuje na dysku',
+	item_removal: 'Bezpieczne usuwanie filmów z biblioteki'
 });
 
 /**
