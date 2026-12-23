@@ -19,6 +19,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Notifications](#notifications-optional)
 - [LisekMovie server](#lisekmovie-server-optional)
 - [Server machine](#server-machine-optional)
+- [Your own computers](#your-own-computers)
 - [People and roles](#people-and-roles)
 - [Opening the panel from a phone](#opening-the-panel-from-a-phone-or-another-computer)
 - [A second panel on someone else's computer](#a-second-panel-on-someone-elses-computer)
@@ -156,6 +157,10 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 ## Server machine (optional)
 
 The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, repair what **Diagnostyka** finds with one click, see the history of failures, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
+
+## Your own computers
+
+The **Komputer** page shows the computer the panel runs on (no setup) and other Windows computers you connect with one command. Terminal, files and power are off until you turn them on under **Bezpieczeństwo** and confirm with a passkey or a 2FA code. Step by step, safe use and removal: [KOMPUTER.md](KOMPUTER.md) (in Polish).
 
 ## People and roles
 

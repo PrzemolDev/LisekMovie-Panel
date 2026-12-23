@@ -4046,4 +4046,10 @@ export const EN = {
 	"Wklej tu kod, który się pojawi": "Paste the code that appears here",
 	"Wklej tę komendę i naciśnij Enter": "Paste this command and press Enter",
 	"Łączę…": "Connecting…",
+	"Jak otworzyć terminal albo pliki mojego laptopa?": "How do I open the terminal or the files of my laptop?",
+	"Laptopa z panelem nie trzeba podłączać. Wejdź w Komputer → twój komputer → Bezpieczeństwo i kliknij „Włącz sterowanie”. Panel poprosi o klucz dostępu albo kod 2FA. Dostęp zamyka się sam po 15 minutach bez używania.": "The laptop with the panel needs no connecting. Go to Computer → your computer → Security and click \"Turn control on\". The panel asks for a passkey or a 2FA code. Access closes by itself after 15 minutes without use.",
+	"Jak dodać drugi komputer?": "How do I add another computer?",
+	"Wejdź w Komputer → Podłącz komputer, skopiuj komendę i wklej ją na tamtym komputerze w PowerShell uruchomionym jako administrator. Potem wklej w panelu kod, który się pojawi. W zakładce Bezpieczeństwo jest też komenda, która wszystko odinstaluje.": "Go to Computer → Connect a computer, copy the command and paste it on that computer in PowerShell started as administrator. Then paste the code that appears into the panel. The Security tab also has a command that uninstalls everything.",
+	"Czy mogę otwierać panel spoza domu?": "Can I open the panel away from home?",
+	"Tak, przez VPN (WireGuard). Nie przekierowuj portu na routerze i nie używaj tuneli typu ngrok. Gdy panel zauważy wejście z internetu, zablokuje terminal, pliki i wyłączanie komputera.": "Yes, through a VPN (WireGuard). Do not forward a port on the router and do not use tunnels such as ngrok. When the panel notices a visit from the internet, it blocks the terminal, the files and switching the computer off.",
 };

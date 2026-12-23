@@ -37,6 +37,9 @@ export const FAQ = [
 	['Repo pokazuje „uśpione”. Czy to problem?', 'Nie. To tylko przypomnienie, że dawno nic tam się nie zmieniło. Pluginy często tak mają, bo po prostu działają.'],
 	['Co to jest „Limit GitHuba”?', 'GitHub pozwala panelowi zadać tylko określoną liczbę pytań na godzinę. Panel zapamiętuje odpowiedzi, więc zwykle zużywa bardzo mało. Gdy limit się skończy, panel pokazuje ostatnie znane dane.'],
 	['Czy coś tu może zepsuć program?', 'Nie. Panel tylko czyta dane z GitHuba. Przyciski akcji (ponów, anuluj) są wyłączone, dopóki administrator ich nie włączy, i zawsze pytają o potwierdzenie.'],
+	['Jak otworzyć terminal albo pliki mojego laptopa?', 'Laptopa z panelem nie trzeba podłączać. Wejdź w Komputer → twój komputer → Bezpieczeństwo i kliknij „Włącz sterowanie”. Panel poprosi o klucz dostępu albo kod 2FA. Dostęp zamyka się sam po 15 minutach bez używania.'],
+	['Jak dodać drugi komputer?', 'Wejdź w Komputer → Podłącz komputer, skopiuj komendę i wklej ją na tamtym komputerze w PowerShell uruchomionym jako administrator. Potem wklej w panelu kod, który się pojawi. W zakładce Bezpieczeństwo jest też komenda, która wszystko odinstaluje.'],
+	['Czy mogę otwierać panel spoza domu?', 'Tak, przez VPN (WireGuard). Nie przekierowuj portu na routerze i nie używaj tuneli typu ngrok. Gdy panel zauważy wejście z internetu, zablokuje terminal, pliki i wyłączanie komputera.'],
 	['Zgubiłem telefon z kodami 2FA', 'Zaloguj się jednym z kodów odzyskiwania, które zapisałeś przy zakładaniu konta. Każdy działa raz. Potem w Ustawieniach ustaw 2FA na nowym telefonie.']
 ];
 

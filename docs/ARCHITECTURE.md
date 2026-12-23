@@ -38,6 +38,10 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/health.js` | Dependabot alerts and updates, community profile, docs checklist. |
 | `src/lib/server/lisekserver.js` | Probe of the LisekMovie server: version, feature flags, watch statistics. |
 | `src/lib/server/host.js` | Server machine monitor over SSH (key restricted to the agent), 24 h history, restart/update, alerts. Agent: `deploy/host-agent/lisek-host-agent.sh`; setup: `scripts/host-setup.mjs`. See [HOST-MONITOR.md](HOST-MONITOR.md). |
+| `src/lib/server/pc.js`, `deploy/pc-agent/lisek-pc.ps1` | The owner's computers: state, live numbers, history, warnings. The agent is one PowerShell script, started directly on the panel's own computer and over SSH on others. |
+| `src/lib/server/pc-access.js`, `pc-gate.js` | Three locks before terminal, files and power: the switch (off by default), a passkey or 2FA code valid for 15 minutes without use, and a refusal when the panel can be reached from the internet. Every route goes through `openPc`. |
+| `src/lib/server/pc-shell.js`, `pc-files.js`, `zip.js`, `send-file.js` | PowerShell/cmd through `node-pty` (sessions, recording and audit in `terminal.js`), files with the Recycle Bin, folders as a zip, downloads that can be resumed. |
+| `src/lib/server/pc-remote.js`, `deploy/pc-agent/podlacz.ps1` | Other Windows computers: the connect code, the panel's own SSH key (`data/pc_key`), pinned host keys, Wake-on-LAN. The script makes a standard account whose key can start only the agent (`ForceCommand`); there the agent answers only `status`, `live`, `errors` and `power`. |
 | `src/lib/server/diagnose.js`, `repair.js`, `cleanup.js` | Diagnostics checks, the repairs behind their buttons (plan, consent, run, check again), disk cleanup shared with the Dysk page. |
 | `src/lib/server/incidents.js` | History of failures on the machine, fed by every look of the monitor. |
 | `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
@@ -70,6 +74,7 @@ URLs are Polish because they are part of the interface.
 | `/aktywnosc` | Activity: commits, pull requests, issues, quiet repositories |
 | `/zgodnosc` | Server and compatibility (menu label "Serwer") |
 | `/maszyna` | Server machine: CPU, RAM, disk, temperature, service, 24 h charts, restart/update (menu label "Maszyna") |
+| `/komputer`, `/komputer/[pc]/…`, `/komputer/dodaj` | The owner's computers: list, state, terminal, files, tools, security, connecting another one |
 | `/zdrowie` | Repository health |
 | `/pomoc` | Help and glossary |
 | `/ustawienia` | Settings: repositories, thresholds, notifications, account, panel update, audit log |
