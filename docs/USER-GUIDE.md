@@ -25,6 +25,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Sign in with GitHub](#sign-in-with-github-optional)
 - [Updating the panel](#updating-the-panel)
 - [Backups](#backups)
+- [Moving the panel to another computer](#moving-the-panel-to-another-computer)
 
 ## 1. Install Node.js (once)
 
@@ -83,19 +84,19 @@ The panel has no default password. A three-step wizard guides you:
 - **Without a window, in the tray (Windows):** `npm run tray` starts the panel in the background with a fox icon next to the clock. Left click opens the panel; right click: **Otwórz panel**, **Uruchom ponownie**, **Pokaż dziennik (log)** (`data\panel.log`), **Uruchamiaj razem z Windows**, **Zakończ**. The icon turns grey and shows a notice when the panel stops.
 - **Start with Windows:** `npm run autostart -- on` (or the menu item above) puts a shortcut in the Startup folder: after you sign in, the panel starts quietly as the tray icon, without opening the browser. `npm run autostart -- off` undoes it.
 - Sign in: name, password and the 6 digits from your phone. A session lasts 7 days.
-- The top of the page has one sentence: **"Stan projektu: wszystko działa"** (all good) or **"… wymaga uwagi"** (something needs attention), with a plain list.
+- **Przegląd** (Overview) starts with one sentence: everything works, or how many things need attention, with a plain list under **Do zrobienia** (To do).
 - ✅ = all good, ⚠️ = attention, but not a bug in the app, ❌ = something broke. Every item has a "what next" hint.
 - The **?** next to a term: hover or tap it for an explanation. The full glossary is under **Pomoc** (Help).
 - **Passkeys (sign in with one touch):** Windows Hello, a fingerprint, a phone or a USB key instead of the password and the 2FA code. Add one in **Ustawienia → Konto → Klucze dostępu** (Settings → Account → Passkeys; it asks for your 2FA code once), then click **Zaloguj kluczem dostępu** on the sign-in page. A new person can also create the account with a passkey right away. Browsers allow passkeys only at `http://localhost` or over HTTPS, so on the panel's own computer use `http://localhost:3000` (not `127.0.0.1`); from a phone on the home network (`http://192.168…`) use the password. A passkey works only at the address it was added on. An account made with a passkey has no password: keep two passkeys (e.g. computer and phone); if all are lost, an administrator removes the account and sends a new invite. Such an account confirms important actions with its passkey instead of a 2FA code.
 - **Remember this computer:** tick **Zapamiętaj ten komputer na 30 dni** when signing in. For 30 days that computer asks only for the password. The list and **Zapomnij** (Forget) are in **Ustawienia → Konto**; changing the password forgets all.
-- **Invite by link or QR code:** **Ustawienia → Osoby i role → Utwórz zaproszenie** now shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
+- **Invite by link or QR code:** **Ustawienia → Osoby i role → Utwórz zaproszenie** shows a link with the code inside and a QR code to scan with a phone. The link uses the address you have the panel open on.
 - **The bell** (top right) lists what needs a look. Click ✓ next to an item, or **Oznacz wszystkie jako przeczytane** (Mark all as read), and it stops counting in the bell, the menu badges and the tab title. It comes back by itself if the problem gets worse or changes into another one; **Przeczytane** (Read) shows the hidden ones with a button to restore them. Each person has their own read list.
 - **Old or new look:** **Ustawienia → Wygląd → Układ stron** (Settings → Appearance → Page layout). The choice is for every page, Maszyna too.
 - **Language:** the panel shows Polish or English, following the language of your system. To choose yourself: **Ustawienia → Wygląd → Język** (Settings → Appearance → Language), or on a phone the **Więcej / More** menu.
-- **Prosty / Zaawansowany** (Simple / Advanced, top right): simple shows the essentials, advanced adds technical details.
-- The page refreshes by itself. The time of the last update is shown under the menu.
+- **Prosty / Zaawansowany** (Simple / Advanced: at the bottom of the side menu, on a phone in the **Więcej** menu, and in **Ustawienia → Wygląd**): simple shows the essentials, advanced adds technical details.
+- The page refreshes by itself. The time of the last check is shown at the top (**Połączono · 2 min temu**).
 
-Pages: **Przegląd** (overview), **Testy (CI)** (every GitHub Actions run, statistics and the most common failure reasons), **Wersje i wydania** (versions and releases, "ready to release?" checklist), **Aktywność** (commits, pull requests, issues), **Serwer** (LisekMovie server and app compatibility), **Zdrowie** (repository health), **Pomoc** (help and glossary), **Ustawienia** (settings).
+Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (overview), **Testy (CI)** (every GitHub Actions run, statistics and the most common failure reasons), **Wersje i wydania** (versions and releases, "ready to release?" checklist), **Aktywność** (commits, pull requests, issues), **Zdrowie** (repository health). **Serwer** (Server): **Serwer** (LisekMovie server and app compatibility), **Maszyna** (the computer it runs on). Below them: **Pomoc** (help and glossary), **Ustawienia** (settings).
 
 ## Troubleshooting
 
@@ -225,4 +226,11 @@ To turn off downloading updates on start, add `PANEL_AUTO_UPDATE=0` to `.env`. T
 
 ## Backups
 
-Everything the panel remembers (account, settings, log) is in `data\panel.db`. To make a copy on your computer, run `node scripts\backup.mjs` in PowerShell in the panel folder (copies go to `backups`). On a VPS a copy is made every day, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
+Everything the panel remembers (account, settings, log) is in `data\panel.db`. To make a copy on your computer, run `node scripts\backup.mjs` in PowerShell in the panel folder (copies go to `backups`). To go back to a copy: close the panel, delete `data\panel.db-wal` and `data\panel.db-shm` if they are there, copy the chosen file over `data\panel.db` and start the panel. On a VPS a copy is made every day, see [DEPLOY-VPS.md](DEPLOY-VPS.md).
+
+## Moving the panel to another computer
+
+1. On the old computer close the panel (tray: **Zakończ**).
+2. On the new one do steps 1 and 2 of this guide.
+3. Copy the `data` folder and the `.env` file from the old panel folder into the new one. They hold the accounts, settings, history, tokens and the keys to the server machine, so carry them on a USB stick, not over a chat, and delete them from the old computer afterwards.
+4. Start the panel. You sign in with the same name, password and codes, and **Maszyna** connects as before. A passkey kept on a phone or a USB key works too; Windows Hello belongs to one computer, so add it again.
