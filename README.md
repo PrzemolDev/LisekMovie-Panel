@@ -64,7 +64,7 @@ cd LisekMovie-Panel
 npm run panel          # installs, builds and starts on http://localhost:3000 (localhost only)
 ```
 
-On Windows, double-click `start-panel.bat` instead, or `npm run tray` for a tray icon without a console window (`npm run autostart -- on` starts it with Windows). The first start creates `.env` from `.env.example`; follow the setup wizard, which also asks for a read-only GitHub token. Step by step for non-programmers: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. On a server: [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).
+On Windows, double-click `start-panel.bat` instead, or `npm run tray` for a tray icon without a console window (`npm run autostart -- on` starts it with Windows). The first start creates `.env` from `.env.example`; follow the setup wizard, which also asks for a read-only GitHub token. Step by step for non-programmers: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. On a server inside a WireGuard network: [docs/PANEL-NA-SERWERZE.md](docs/PANEL-NA-SERWERZE.md) (Polish); on a public VPS: [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).
 
 ## Configuration
 
