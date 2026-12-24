@@ -48,6 +48,30 @@ jobs:
         timeout-minutes: 5
         run: npm run test:pc-real
 
+  linux-install:
+    name: the Linux installer on a real systemd (install, repair, remove)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning deploy/linux/install.sh
+      - name: Install, repair and remove
+        run: |
+          git clone --quiet --bare . /tmp/panel.git
+          git -C /tmp/panel.git branch -f ci "$(git rev-parse HEAD)"
+          sudo git config --system --add safe.directory /tmp/panel.git
+          addr=$(ip -4 -o addr show eth0 | awk '{ sub(/\/.*/, "", $4); print $4 }')
+          run() { sudo env PANEL_REPO=file:///tmp/panel.git PANEL_BRANCH=ci bash deploy/linux/install.sh "$@"; }
+          run --check --address "$addr"
+          test ! -e /opt/lisekmovie-panel
+          run --address "$addr"
+          curl -fsSL "http://$addr:3131/login" | grep -q 'LisekMovie Panel'
+          if curl -fsS --max-time 5 http://127.0.0.1:3131/login; then echo "Open outside its address"; exit 1; fi
+          run
+          systemctl is-active lisekmovie-panel
+          echo usun | run --remove
+          test ! -e /opt/lisekmovie-panel
+
   docker:
     runs-on: ubuntu-latest
     steps:

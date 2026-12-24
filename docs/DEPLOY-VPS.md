@@ -2,6 +2,8 @@
 
 On a server the panel runs in Docker behind Caddy, which gets the HTTPS certificate by itself. The panel's own port is never exposed to the internet; only ports 80 (redirect to HTTPS) and 443 are open.
 
+For a panel that only you and people in your WireGuard network open, without a domain, use the installer in [PANEL-NA-SERWERZE.md](PANEL-NA-SERWERZE.md) (Polish) instead.
+
 ## What you need
 
 - A Linux server with Docker (including `docker compose`).

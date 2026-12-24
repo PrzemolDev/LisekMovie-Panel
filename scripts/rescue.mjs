@@ -38,7 +38,9 @@ db.prepare('INSERT INTO invites (code_hash, role, created_by, created_at, expire
 audit(db, BY, 'Zaproszenie do panelu', 'Administrator', 'ok, zrobione na komputerze z panelem');
 db.close();
 
-const base = process.env.ORIGIN || `http://localhost:${process.env.PORT || '3000'}`;
+// A panel that listens on one address only (e.g. WireGuard's on a server) does not answer on localhost.
+const at = process.env.PANEL_HOST || '';
+const base = process.env.ORIGIN || `http://${/^\d+(\.\d+){3}$/.test(at) && !/^(127\.|0\.0\.0\.0$)/.test(at) ? at : 'localhost'}:${process.env.PORT || '3000'}`;
 say();
 say('Nowe konto administratora');
 say();
