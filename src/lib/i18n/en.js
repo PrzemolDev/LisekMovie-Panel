@@ -2998,7 +2998,7 @@ export const EN = {
 	"Wszystko przeszło. Nic nie musisz robić.": "Everything passed. Nothing to do.",
 	"Wszystko w porządku": "Everything is fine",
 	"Wszystko wydane": "Everything released",
-	"Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu.": "Everything anyone did in the panel: sign-ins, machine actions, files, the terminal, changes to settings and people. Entries cannot be changed or deleted from the panel.",
+	"Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje.": "Everything anyone did in the panel: sign-ins, machine actions, files, the terminal, changes to settings and people. Entries cannot be changed or deleted from the panel. The panel deletes them itself after a year.",
 	"Wszystko, co się działo we wszystkich repozytoriach: nowe wersje, zmiany w kodzie i wyniki testów, od najnowszych.": "Everything that happened in all repositories: new versions, code changes and test results, newest first.",
 	"Wszystko, co trzeba wiedzieć, żeby korzystać z panelu, bez znajomości programowania.": "Everything you need to know to use the panel, without knowing programming.",
 	"Wszystko, co zbudował kompilator Rusta. Działający serwer się nie zmienia, ale następna aktualizacja zbuduje go od zera (na słabszej maszynie nawet 20–40 minut). Zwykle najwięcej miejsca.": "Everything the Rust compiler built. The running server does not change, but the next update builds it from scratch (on a weaker machine even 20–40 minutes). Usually the most space.",

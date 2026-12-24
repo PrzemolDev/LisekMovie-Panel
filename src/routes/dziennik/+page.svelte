@@ -67,12 +67,12 @@
 
 {#if data.look === 'classic'}
 	<section class="section">
-		<header><h1>{tr("Dziennik zdarzeń")}</h1><Help text="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." /></header>
+		<header><h1>{tr("Dziennik zdarzeń")}</h1><Help text="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje." /></header>
 		{@render log()}
 	</section>
 {:else}
 	<div class="lk">
-		<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu." />
+		<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje." />
 		<Back />
 		<Facts items={[
 			['user', 'Logowania w 7 dni', data.week.logins],

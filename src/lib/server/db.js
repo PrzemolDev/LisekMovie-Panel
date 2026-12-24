@@ -140,3 +140,16 @@ export function setSetting(db, key, value) {
 export function audit(db, user, action, target, result) {
 	db.prepare('INSERT INTO audit (at, user, action, target, result) VALUES (?, ?, ?, ?, ?)').run(Date.now(), user, action, target, result);
 }
+
+export const AUDIT_DAYS = 365;
+export const CACHE_DAYS = 30;
+
+/**
+ * Deletes audit entries older than a year and GitHub answers nobody asked for in a month.
+ * Password changes stay: the account page and the security checklist read their date from the log.
+ * @param {DatabaseSync} db @param {number} [now]
+ */
+export function prune(db, now = Date.now()) {
+	db.prepare("DELETE FROM audit WHERE at < ? AND action <> 'zmiana hasła'").run(now - AUDIT_DAYS * 864e5);
+	db.prepare('DELETE FROM cache WHERE fetched_at < ?').run(now - CACHE_DAYS * 864e5);
+}

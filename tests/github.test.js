@@ -120,3 +120,28 @@ test('collector: a red run whose job only got no machine is a warning, until a r
 	assert.equal(c.get().repos[0].ci.level, 'bad');
 	assert.deepEqual(c.get().repos[0].runs[0].fails, [{ job: 'macos-aarch64', step: 'Run tests' }]);
 });
+
+test('an answer that never changes counts as used, so tidying up leaves it', async () => {
+	const { prune, CACHE_DAYS } = await import('../src/lib/server/db.js');
+	const db = openDb(':memory:');
+	const old = Date.now() - (CACHE_DAYS + 1) * 864e5;
+	const put = db.prepare('INSERT INTO cache (url, etag, body, fetched_at) VALUES (?, ?, ?, ?)');
+	put.run('https://x.test/used', 'e', '{"a":1}', old);
+	put.run('https://x.test/unused', 'e', '{}', old);
+	const gh = createGitHub({ apiUrl: 'https://x.test', db, fetchImpl: /** @type {any} */ (async () => new Response(null, { status: 304 })) });
+	assert.deepEqual(await gh.get('used'), { a: 1 });
+	prune(db);
+	assert.deepEqual(/** @type {any[]} */ (db.prepare('SELECT url FROM cache').all()).map((r) => r.url), ['https://x.test/used']);
+});
+
+test('the audit log keeps a year, and the date of the last password change', async () => {
+	const { prune, AUDIT_DAYS } = await import('../src/lib/server/db.js');
+	const db = openDb(':memory:');
+	const add = db.prepare("INSERT INTO audit (at, user, action, target, result) VALUES (?, 'ola', ?, '', 'ok')");
+	const old = Date.now() - (AUDIT_DAYS + 1) * 864e5;
+	add.run(old, 'logowanie');
+	add.run(old, 'zmiana hasła');
+	add.run(old + 2 * 864e5, 'wylogowanie');
+	prune(db);
+	assert.deepEqual(/** @type {any[]} */ (db.prepare('SELECT action FROM audit ORDER BY id').all()).map((r) => r.action), ['zmiana hasła', 'wylogowanie']);
+});

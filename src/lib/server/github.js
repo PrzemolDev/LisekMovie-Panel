@@ -18,6 +18,8 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 	const base = apiUrl.replace(/\/$/, '') + '/';
 	const rate = { remaining: /** @type {number|null} */ (null), limit: /** @type {number|null} */ (null), reset: /** @type {number|null} */ (null), used: 0, saved: 0 };
 	const getCache = db.prepare('SELECT etag, body FROM cache WHERE url = ?');
+	// Still in use: without this an answer that never changes would look old and be deleted (prune in db.js).
+	const touchCache = db.prepare('UPDATE cache SET fetched_at = ? WHERE url = ? AND fetched_at < ?');
 	const putCache = db.prepare(
 		'INSERT INTO cache (url, etag, body, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET etag = excluded.etag, body = excluded.body, fetched_at = excluded.fetched_at'
 	);
@@ -82,6 +84,7 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		if (token && res.status < 400) life.expires = tokenExpiry(res.headers);
 		if (res.status === 304 && cached) {
 			rate.saved++;
+			touchCache.run(Date.now(), key, Date.now() - 864e5); // written at most once a day
 			return decode(cached.body, o.raw);
 		}
 		rate.used++;

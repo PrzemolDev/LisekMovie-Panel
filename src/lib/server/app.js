@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { getSetting, openDb, setSetting } from './db.js';
+import { getSetting, openDb, prune, setSetting } from './db.js';
 import { createDelayed } from './delayed.js';
 import { createGitHub } from './github.js';
 import { createCollector } from './collector.js';
@@ -44,6 +44,16 @@ function init() {
 		const ins = db.prepare('INSERT INTO repos (full_name, label, kind, pinned, sort, version_file) VALUES (?, ?, ?, ?, ?, ?)');
 		for (const r of DEFAULT_REPOS) ins.run(r.full_name, r.label, r.kind, r.pinned, r.sort, r.version_file);
 	}
+
+	const tidy = () => {
+		try {
+			prune(db);
+		} catch (e) {
+			console.error('[db]', /** @type {Error} */ (e).message);
+		}
+	};
+	tidy();
+	setInterval(tidy, 864e5).unref?.();
 
 	const token = process.env.GITHUB_TOKEN?.trim() || undefined;
 	const gh = createGitHub({ token, apiUrl: process.env.GITHUB_API_URL || undefined, db });
