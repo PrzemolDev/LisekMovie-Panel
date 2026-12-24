@@ -126,8 +126,11 @@ try {
 	assert.equal(await g.inputValue('#name'), 'guest', 'the remembered name is filled in');
 	assert.equal(await g.locator('#code').count(), 0, 'no 2FA field on a remembered computer');
 	await g.fill('#password', 'rower-kakao-lampa-91');
+	// The page must start to listen for news by itself, without a reload.
+	const listens = g.waitForRequest((r) => r.url().endsWith('/api/events'), { timeout: 10000 });
 	await g.click('form button.primary');
 	await g.waitForURL((u) => u.pathname === '/');
+	await listens;
 	await g.goto(base + '/ustawienia?zakladka=konto');
 	assert.equal(await g.locator('.card:has-text("Zapamiętane komputery") .keys > li').count(), 1, 'the device is listed');
 

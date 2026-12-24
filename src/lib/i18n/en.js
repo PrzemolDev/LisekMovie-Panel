@@ -4408,5 +4408,6 @@ export const EN = {
 	"Najnowsza kopia {0} jest {1}.": "The newest copy of {0} is {1}.",
 	"nie ma żadnej": "none",
 	"Baza serwera": "Server database",
-	"bazy serwera": "the server database"
+	"bazy serwera": "the server database",
+	"Łączę się z panelem…": "Connecting to the panel…",
 };
