@@ -62,6 +62,7 @@ test('monitor: notifies once when the service stops and once when it is back', a
 	s = status({ time: 1120 });
 	await m.check();
 	assert.deepEqual(sent.map((e) => `${e.kind}:${e.level}`), ['host_service:bad', 'host_service:ok']);
+	assert.match(sent[1].text, /Przerwa trwała 1 min/);
 	assert.equal(m.history().length, 4);
 });
 

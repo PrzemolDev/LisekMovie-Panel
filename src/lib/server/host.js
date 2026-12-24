@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { getSetting, setSetting } from './db.js';
+import { span } from '../format.js';
 
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
@@ -209,8 +210,8 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	let history = getSetting(db, 'host_history', []);
 	/** @type {Set<(s: any) => void>} */
 	const subs = new Set();
-	/** What was already announced, so one problem gives one message. */
-	const alerted = getSetting(db, 'host_alerted', /** @type {Record<string, boolean>} */ ({}));
+	/** What was already announced and when (true: an older panel did not note the time), so one problem gives one message. */
+	const alerted = getSetting(db, 'host_alerted', /** @type {Record<string, number|boolean>} */ ({}));
 	/** @type {any} */
 	let prevNet = null;
 	/** @type {number|null} */
@@ -221,29 +222,31 @@ export function createHostMonitor({ db, dataDir, run = sshRun, notify = () => {}
 	/** When the connection was lost. @type {number|null} */
 	let downSince = null;
 
-	/** @param {string} key @param {boolean} on @param {() => any} make @param {() => any} [fixed] */
-	function edge(key, on, make, fixed) {
+	/** @param {string} key @param {boolean} on @param {() => any} make @param {(since: number|null) => any} [fixed] @param {number} [from] when it started, if before now */
+	function edge(key, on, make, fixed, from) {
 		if (on && !alerted[key]) {
-			alerted[key] = true;
+			alerted[key] = from ?? Date.now();
 			return [make()];
 		}
 		if (!on && alerted[key]) {
+			const since = alerted[key];
 			delete alerted[key];
-			return fixed ? [fixed()] : [];
+			return fixed ? [fixed(typeof since === 'number' ? since : null)] : [];
 		}
 		return [];
 	}
 
 	function events() {
 		const name = cfg.name || st.status?.hostname || 'maszyna serwera';
-		const ev = (/** @type {string} */ kind, /** @type {string} */ level, /** @type {string} */ title, /** @type {string} */ text) => ({ kind, repo: '', label: name, title, text, url: '', level });
+		const ev = (/** @type {string} */ kind, /** @type {string} */ level, /** @type {string} */ title, /** @type {string} */ text) => ({ kind, repo: '', label: name, title, text, url: '', level, page: '/maszyna', pageButton: 'Otwórz Maszynę' });
+		const lasted = (/** @type {number|null} */ since) => (since ? `Przerwa trwała ${span(Date.now() - since)}.` : '');
 		/** @type {any[]} */
 		const out = [];
-		out.push(...edge('down', st.failures >= 3, () => ev('host_down', 'bad', `🔌 ${name}: brak połączenia`, st.error || ''), () => ev('host_down', 'ok', `✅ ${name}: połączenie wróciło`, '')));
+		out.push(...edge('down', st.failures >= 3, () => ({ ...ev('host_down', 'bad', `🔴 ${name}: brak połączenia`, `Panel nie może połączyć się z maszyną.${st.error ? ` ${st.error}` : ''}`), next: 'sprawdź, czy maszyna jest włączona i ma internet.' }), (t) => ev('host_down', 'ok', `🟢 ${name}: połączenie wróciło`, lasted(t)), downSince ?? undefined));
 		if (st.ok) {
 			const s = st.status;
 			const r = hostReport(s, st);
-			out.push(...edge('service', !s.service?.running, () => ev('host_service', 'bad', `❌ ${name}: serwer LisekMovie nie działa`, `Usługa ${s.service?.name}: ${s.service?.state || 'brak procesu'}.`), () => ev('host_service', 'ok', `✅ ${name}: serwer LisekMovie znowu działa`, '')));
+			out.push(...edge('service', !s.service?.running, () => ({ ...ev('host_service', 'bad', `🔴 ${name}: serwer LisekMovie nie działa`, 'Maszyna odpowiada, ale program serwera się zatrzymał. Filmy teraz nie zadziałają.'), next: 'otwórz Maszynę i kliknij „Uruchom serwer”.', small: `Usługa ${s.service?.name}: ${s.service?.state || 'brak procesu'}` }), (t) => ev('host_service', 'ok', `🟢 ${name}: serwer LisekMovie znowu działa`, lasted(t))));
 			for (const d of r.disks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: dysk ${d.mount} zajęty w ${d.pct}%`, 'Zostało mało miejsca.')));
 			for (const d of r.bootDisks) out.push(...edge('disk:' + d.mount, d.pct >= LIMITS.disk, () => ev('host_warn', 'warn', `💾 ${name}: partycja startowa ${d.mount} zajęta w ${d.pct}%`, 'Mogą się nie udać aktualizacje jądra systemu.')));
 			// No reading (null) changes nothing, so a missed sample does not repeat the alarm.

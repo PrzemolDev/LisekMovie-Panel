@@ -150,7 +150,8 @@ The panel can tell you when tests start failing, recover, or a new version is re
 - **Webhook**: any HTTPS address; the panel signs each message with HMAC (`X-LisekMovie-Signature`).
 - **Quiet hours**: e.g. 22:00–08:00. Less important messages wait and come as one summary in the morning. Failures of the server or the machine come at once, unless you untick that.
 - **Mention and silence (Discord)**: enter the Discord user IDs of the people to mention (@) when something fails (Discord → User Settings → Advanced → **Developer Mode**, then right-click the name → **Copy User ID**). Everything else arrives without a sound.
-- **Weekly report**: one message with the server's uptime, failures, free space, copies and new versions. Choose the day and hour; **Wyślij raport tygodnia teraz** sends one at once.
+- **Weekly report**: one message with the server's uptime, failures, free space, copies and new versions. Choose the day and hour; **Wyślij raport tygodnia teraz** sends one at once. One square is one day: green is fine, orange or red had breaks, black has no data.
+- **Buttons under the messages** lead to GitHub or to the panel. The panel's button appears when the panel has an address other computers can open (`ORIGIN` or `PANEL_HOST`), and works where that address does, e.g. with WireGuard on.
 - **Alarm when the whole machine goes down**: a panel that runs on the server's machine cannot report that machine's failure. Every 5 minutes it opens an address of an outside service, which writes to Discord when the signal stops:
   1. Make a free account at [healthchecks.io](https://healthchecks.io) and add a check: Period 5 minutes, Grace Time 10 minutes.
   2. In **Integrations** add **Discord** and choose the same channel.

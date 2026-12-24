@@ -28,6 +28,12 @@ export function dur(a, b) {
 	return m ? `${m} min ${s % 60} s` : `${s} s`;
 }
 
+/** How long something lasted: "1 godz. 5 min". @param {number} ms */
+export function span(ms) {
+	const m = Math.max(1, Math.round(ms / 60e3));
+	return m < 60 ? `${m} min` : `${Math.floor(m / 60)} godz.${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
 /** @param {number} n */
 export function bytes(n) {
 	// Polish style: decimal comma and a non-breaking space before the unit ("2,67 GB").
