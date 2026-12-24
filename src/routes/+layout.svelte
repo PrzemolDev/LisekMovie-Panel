@@ -3,7 +3,7 @@
 	import { setPref as savePref } from '#lib/prefs.js';
 	import '../app.css';
 	import '../look.css';
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { afterNavigate, invalidate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Help from '#lib/components/Help.svelte';
@@ -91,15 +91,33 @@
 		...(data.search ?? []).map((/** @type {any} */ r) => ({ ...r, group: 'Aplikacje i repozytoria' }))
 	]);
 
-	onMount(() => {
-		if (!data.user) return;
+	// Not onMount: signing in with a password keeps this layout, so it starts when there is a user, not with the page.
+	const signedIn = $derived(!!data.user);
+	$effect(() => {
+		if (!signedIn) return;
 		let es = /** @type {EventSource|null} */ (null);
-		es = new EventSource('/api/events');
-		es.addEventListener('hello', () => (live = true));
-		es.addEventListener('update', () => invalidateAll());
-		es.addEventListener('host', () => invalidate('app:host'));
-		es.addEventListener('pc', () => invalidate('app:pc'));
-		es.onerror = () => (live = false);
+		/** @type {ReturnType<typeof setTimeout>|undefined} */
+		let again;
+		let lost = false;
+		const connect = () => {
+			const mine = (es = new EventSource('/api/events'));
+			mine.addEventListener('hello', () => {
+				live = true;
+				// What changed in the meantime was not announced to this page.
+				if (lost) invalidateAll();
+				lost = false;
+			});
+			mine.addEventListener('update', () => invalidateAll());
+			mine.addEventListener('host', () => invalidate('app:host'));
+			mine.addEventListener('pc', () => invalidate('app:pc'));
+			mine.onerror = () => {
+				live = false;
+				lost = true;
+				// The browser tries again by itself after a break, but gives up after an error page (a panel just starting).
+				if (mine.readyState === EventSource.CLOSED) again = setTimeout(connect, 5000);
+			};
+		};
+		connect();
 		const t = setInterval(() => (now = Date.now()), 5000);
 		const k = (/** @type {KeyboardEvent} */ e) => {
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -119,6 +137,8 @@
 		window.addEventListener('keydown', here);
 		return () => {
 			es?.close();
+			clearTimeout(again);
+			live = false;
 			clearInterval(t);
 			window.removeEventListener('keydown', k);
 			window.removeEventListener('pointerdown', here);
@@ -224,7 +244,7 @@
 				<span class="conn" title={tr(live ? 'Strona odświeża się sama' : 'Brak połączenia na żywo; dane mogą być starsze')}>
 					<span class="dot" class:live aria-hidden="true"></span>
 					<span class="ct">
-						{#if data.status?.trouble}{tr(data.status.trouble === 'limit' ? 'Limit GitHuba' : 'GitHub nie odpowiada')}{#if data.status.updatedAt} · {tr('dane sprzed')} {tr(ago(data.status.updatedAt, now).replace(/ temu$/, ''))}{/if}{:else if data.status?.updatedAt}{tr(live ? 'Połączono' : 'Bez połączenia')} · {tr(ago(data.status.updatedAt, now))}{:else}{tr("Pobieram dane z GitHuba…")}{/if}
+						{#if data.status?.trouble}{tr(data.status.trouble === 'limit' ? 'Limit GitHuba' : 'GitHub nie odpowiada')}{#if data.status.updatedAt} · {tr('dane sprzed')} {tr(ago(data.status.updatedAt, now).replace(/ temu$/, ''))}{/if}{:else if data.status?.updatedAt}{tr(live ? 'Połączono' : 'Łączę się z panelem…')} · {tr(ago(data.status.updatedAt, now))}{:else}{tr("Pobieram dane z GitHuba…")}{/if}
 						{#if data.mode === 'advanced' && data.status?.rate?.remaining != null}<span class="rate"> {tr("· limit")} {tr(data.status.rate.remaining)}/{tr(data.status.rate.limit)}</span>{/if}
 					</span>
 				</span>
