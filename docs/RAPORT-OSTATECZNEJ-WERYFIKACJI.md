@@ -1,6 +1,8 @@
 # Raport z ostatecznej weryfikacji panelu LisekMovie
 
 > Bezpieczeństwo, konto i Ustawienia opisuje osobno [RAPORT-BEZPIECZENSTWA-I-KONTA.md](RAPORT-BEZPIECZENSTWA-I-KONTA.md).
+>
+> **Stan na 24 grudnia 2026:** raport opisuje panel z 23 grudnia. Od tego czasu są już: codzienne kopie panelu z przywracaniem i przenoszeniem (W8), przypomnienie o wygasaniu tokena, równe karty w Przeglądzie i wydanie v1.2.0 (W9). Nadal otwarte: serwer w Dockerze (W6) oraz token w kreatorze i Ustawieniach (W7).
 
 | | |
 |---|---|
@@ -133,8 +135,8 @@ Wszystko przez SSH (szyfrowane połączenie z maszyną), kluczem, który może u
 | W5 | Po awarii maszyny strony przeczyły sobie („odpowiada” obok „brak połączenia”) | Odłączyć maszynę | **naprawione** |
 | W6 | Serwer w Dockerze: nie działają start, stop, restart, logi, kopie bazy, ustawienia i strażnik | Zainstalować serwer sposobem domyślnym (Docker) | **otwarte**, decyzja 1 |
 | W7 | Token i większość ustawień tylko przez plik `.env` i ponowne uruchomienie | Pierwsza instalacja | **otwarte**, plan niżej |
-| W8 | Brak „Przywróć kopię” i codziennych kopii panelu na Windows | Ustawienia | **otwarte**; ręczny sposób opisany i sprawdzony |
-| W9 | Kod ma wersję 1.2.0, a najnowsze wydanie i tag to v1.1.0 | Lista wydań panelu | **otwarte**, publikuje właściciel |
+| W8 | Brak „Przywróć kopię” i codziennych kopii panelu na Windows | Ustawienia | **naprawione** po raporcie |
+| W9 | Kod ma wersję 1.2.0, a najnowsze wydanie i tag to v1.1.0 | Lista wydań panelu | **naprawione** 24 grudnia: wydanie v1.2.0 |
 
 ### Drobne
 
