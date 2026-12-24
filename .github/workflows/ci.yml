@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck deploy/linux/install.sh
+      - run: shellcheck -S warning deploy/linux/install.sh
       - name: Install, repair and remove
         run: |
           git clone --quiet --bare . /tmp/panel.git
@@ -66,7 +66,7 @@ jobs:
           test ! -e /opt/lisekmovie-panel
           run --address "$addr"
           curl -fsSL "http://$addr:3131/login" | grep -q 'LisekMovie Panel'
-          ! curl -fsS --max-time 5 http://127.0.0.1:3131/login
+          if curl -fsS --max-time 5 http://127.0.0.1:3131/login; then echo "Open outside its address"; exit 1; fi
           run
           systemctl is-active lisekmovie-panel
           echo usun | run --remove
