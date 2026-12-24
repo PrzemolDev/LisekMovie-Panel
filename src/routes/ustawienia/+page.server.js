@@ -11,7 +11,8 @@ import { IDLE, accountEvents, endSessions, idleMinutes, securityEvent, sessionsO
 import { settingsHome } from '#lib/server/settings-home.js';
 import { auditFilter } from '#lib/server/auditlog.js';
 import { checkReauth } from '#lib/server/reauth.js';
-import { ROLES, roleOf } from '#lib/roles.js';
+import { ROLES, canDo, roleOf } from '#lib/roles.js';
+import { saveToken, testToken, tokenFields } from '#lib/server/token-check.js';
 import { randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
 import { passkeysOf } from '#lib/server/passkeys.js';
@@ -50,7 +51,7 @@ export function load({ locals, url }) {
 		repos: db.prepare('SELECT * FROM repos ORDER BY pinned DESC, sort, label').all(),
 		kinds: Object.entries(KINDS).map(([k, v]) => ({ k, name: v.name })),
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
-		token: { present: gh.hasToken, rate: { ...gh.rate }, ends: app().tokens.list().filter((t) => t.expires) },
+		token: { present: gh.hasToken, rate: { ...gh.rate }, ends: app().tokens.list().filter((t) => t.expires), blocked: canDo(locals.user?.role, 'admin') ? { read: app().tokenStore.blocked('read'), write: app().tokenStore.blocked('write') } : null },
 		backups: locals.user?.role === 'admin' ? { list: app().backups.list().map((c) => ({ ...c, text: KIND_TEXT[c.kind] })), error: app().backups.error() } : null,
 		actionsEnabled,
 		writeToken: !!app().writeToken,
@@ -98,6 +99,23 @@ function backupFail(db, user, what, e) {
 }
 
 export const actions = {
+	tokenTest: async ({ request }) => {
+		const { which, token } = tokenFields(await request.formData());
+		const r = await testToken(app(), which, token);
+		return r.ok ? { token: r } : fail(400, { token: r });
+	},
+	/** A first token for reading needs no second check: there is nothing to take over yet. */
+	token: async ({ request, locals }) => {
+		const a = app();
+		const f = await request.formData();
+		const { which, token } = tokenFields(f);
+		if (which === 'write' || a.gh.hasToken) {
+			const bad = checkReauth(a.db, locals.user, f.get('totp'));
+			if (bad) return fail(403, { token: { ok: false, level: 'bad', text: bad, hidden: [] } });
+		}
+		const r = await saveToken(a, locals.user?.name ?? '?', which, token);
+		return r.ok ? { token: r } : fail(400, { token: r });
+	},
 	invite: async ({ request, locals, url }) => {
 		const { db } = app();
 		const f = await request.formData();

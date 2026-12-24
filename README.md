@@ -64,7 +64,7 @@ cd LisekMovie-Panel
 npm run panel          # installs, builds and starts on http://localhost:3000 (localhost only)
 ```
 
-On Windows, double-click `start-panel.bat` instead, or `npm run tray` for a tray icon without a console window (`npm run autostart -- on` starts it with Windows). The first start creates `.env` from `.env.example`; put a read-only GitHub token in `GITHUB_TOKEN`, start again and follow the setup wizard. Step by step for non-programmers: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. On a server: [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).
+On Windows, double-click `start-panel.bat` instead, or `npm run tray` for a tray icon without a console window (`npm run autostart -- on` starts it with Windows). The first start creates `.env` from `.env.example`; follow the setup wizard, which also asks for a read-only GitHub token. Step by step for non-programmers: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. On a server: [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).
 
 ## Configuration
 
@@ -72,7 +72,7 @@ All settings are environment variables in `.env` (see [.env.example](.env.exampl
 
 | Variable | Purpose |
 | --- | --- |
-| `GITHUB_TOKEN` | Read-only GitHub token. Without it GitHub allows 60 requests per hour. |
+| `GITHUB_TOKEN` | Read-only GitHub token, also set in the wizard or in Settings. Without it GitHub allows 60 requests per hour. |
 | `PORT`, `PANEL_HOST`, `DATA_DIR`, `ORIGIN` | Port (default 3000), listen address (default `127.0.0.1`), database folder (default `data`), public URL behind HTTPS. |
 | `PANEL_ACTIONS`, `GITHUB_WRITE_TOKEN` | Turn on write actions (`1`) and the token used only for them. |
 | `PANEL_AUTO_UPDATE` | Git install: pull a newer panel on start (`1`, default) or not (`0`). |

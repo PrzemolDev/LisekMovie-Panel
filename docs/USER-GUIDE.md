@@ -65,9 +65,7 @@ Never show the token to anyone and never paste it into a chat.
 
 1. In the panel folder, double-click **`start-panel.bat`**.
 2. A black window opens. The first time, the panel downloads its libraries and builds itself (1–2 minutes).
-3. A file **`.env`** appears in the folder. Open it in Notepad, paste the token right after `GITHUB_TOKEN=` (no spaces) and save.
-4. Close the black window and double-click `start-panel.bat` again.
-5. The browser opens the panel by itself. If not, go to `http://localhost:3000`.
+3. The browser opens the panel by itself. If not, go to `http://localhost:3000`.
 
 ## 5. Create your account (once)
 
@@ -76,6 +74,8 @@ The panel has no default password. A three-step wizard guides you:
 1. **First-run code** (*Kod pierwszego uruchomienia*): shown in the black window (inside a `=====` frame) and saved in `data\KOD-PIERWSZEGO-URUCHOMIENIA.txt`. It makes sure nobody else creates the account before you. Then pick a name and a password (at least 12 characters; 3–4 random words are easiest).
 2. **Phone (2FA)**: install an authenticator app (Google Authenticator, Microsoft Authenticator or Aegis), scan the QR code and type the 6 digits.
 3. **Recovery codes**: save them (print them or keep them in a password manager). Each one works once, if you lose your phone.
+
+Then the panel asks for the GitHub token from step 3: paste it, click **Przetestuj** (Test) and **Zapisz token** (Save). You can skip this and do it later in **Ustawienia → GitHub i repozytoria**.
 
 ## 6. Everyday use
 
@@ -109,7 +109,7 @@ Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (over
 | --- | --- |
 | "Potrzebny jest Node.js 22.13 albo nowszy" (Node.js too old) | Install Node.js LTS (step 1) and start again. |
 | The black window closes at once | Open PowerShell in the panel folder and type `node scripts\panel.mjs` to see the message. |
-| "Brak tokena GitHuba" (no GitHub token) at the top | Fill in `GITHUB_TOKEN` in `.env` (steps 3–4). |
+| "Brak tokena GitHuba" (no GitHub token) at the top | Paste the token in **Ustawienia → GitHub i repozytoria** (step 3). |
 | "Panel nie widzi tego repozytorium" (panel can't see this repository) | The token has no access to it or the name is wrong (Ustawienia → GitHub i repozytoria). |
 | Lost the phone | Sign in with a recovery code instead of the 6 digits. |
 | Cannot sign in at all (password, phone, passkeys or recovery codes lost) | On the panel's computer double-click `odzyskaj-dostep.bat` (or run `npm run rescue`). It prints a link that works once, for an hour: open it, make a new administrator account under another name and remove the old one in **Ustawienia → Osoby i role**. Settings, history and the connection to the machine stay. |
@@ -120,8 +120,8 @@ Pages, in two groups of the side menu. **Aplikacje** (Apps): **Przegląd** (over
 By default the panel only reads. You can let it re-run tests, cancel them, start workflows by hand (e.g. "Sync release notes") and release new versions.
 
 1. Create a second token for writing (see below).
-2. In `.env` add two lines: `PANEL_ACTIONS=1` and `GITHUB_WRITE_TOKEN=` with the token right after `=`.
-3. Restart the panel.
+2. In `.env` add the line `PANEL_ACTIONS=1` and restart the panel.
+3. In **Ustawienia → GitHub i repozytoria** choose **Do akcji**, paste the token, confirm with a passkey or a 2FA code and click **Zapisz token**.
 
 **Which token.** The LisekMovie repositories belong to the `LisekMovieApp` organization, so the write token must be allowed to write there:
 
@@ -260,7 +260,7 @@ A panel that already has accounts can take over such a file too, in **Ustawienia
 
 ## When the GitHub token is about to expire
 
-GitHub tokens have an end date. From 14 days before it, the panel shows a reminder on the Overview and under the bell, and sends a notification 14 days before, 3 days before and when the token stops working, if notifications are on. The date is in **Ustawienia → Aktualizacja → GitHub**, together with the steps:
+GitHub tokens have an end date. From 14 days before it, the panel shows a reminder on the Overview and under the bell, and sends a notification 14 days before, 3 days before and when the token stops working, if notifications are on. The date is in **Ustawienia → GitHub i repozytoria**, together with the steps:
 
 1. Open https://github.com/settings/personal-access-tokens, click the token the panel uses, then **Regenerate token**, and copy the new one.
-2. Paste it in `.env` after `GITHUB_TOKEN=` (the one for actions: after `GITHUB_WRITE_TOKEN=`), save and start the panel again.
+2. Paste it in **Ustawienia → GitHub i repozytoria** and click **Zapisz token**. It works at once. In Docker, put it in `.env` on the server (`GITHUB_TOKEN=`, or `GITHUB_WRITE_TOKEN=` for actions) and run `docker compose up -d`.

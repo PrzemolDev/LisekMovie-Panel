@@ -2,7 +2,7 @@
 
 > Bezpieczeństwo, konto i Ustawienia opisuje osobno [RAPORT-BEZPIECZENSTWA-I-KONTA.md](RAPORT-BEZPIECZENSTWA-I-KONTA.md).
 >
-> **Stan na 24 grudnia 2026:** raport opisuje panel z 23 grudnia. Od tego czasu są już: codzienne kopie panelu z przywracaniem i przenoszeniem (W8), przypomnienie o wygasaniu tokena, równe karty w Przeglądzie i wydanie v1.2.0 (W9). Klasyczny widok usunięto. Nadal otwarte: serwer w Dockerze (W6) oraz token w kreatorze i Ustawieniach (W7).
+> **Stan na 24 grudnia 2026:** raport opisuje panel z 23 grudnia. Od tego czasu są już: codzienne kopie panelu z przywracaniem i przenoszeniem (W8), przypomnienie o wygasaniu tokena, równe karty w Przeglądzie i wydanie v1.2.0 (W9). Klasyczny widok usunięto. Token GitHuba wkleja się w kreatorze albo w Ustawieniach (część W7). Nadal otwarty: serwer w Dockerze (W6).
 
 | | |
 |---|---|

@@ -19,6 +19,7 @@
 	import People from '#lib/components/settings/People.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import TokenForm from '#lib/components/TokenForm.svelte';
 	import PanelBackups from '#lib/components/PanelBackups.svelte';
 
 	/** @type {{ data: any, form: any }} */
@@ -127,7 +128,7 @@
 		<section class="section" id="github">
 			<header><h2>{tr("GitHub")}</h2></header>
 			<div class="card">
-				<p>{tr("Token GitHuba:")} {#if data.token.present}<Status s="ok" text="ustawiony" /> {tr("(wartość nigdy nie jest pokazywana)")}{:else}<Status s="bad" text="brak" />{tr(": dopisz")} <code>{tr("GITHUB_TOKEN=…")}</code> {tr("w pliku")} <code>{tr(".env")}</code> {tr("i uruchom panel ponownie.")}{/if}
+				<p>{tr("Token GitHuba:")} {#if data.token.present}<Status s="ok" text="ustawiony" /> {tr("(wartość nigdy nie jest pokazywana)")}{:else}<Status s="bad" text="brak" />{/if}
 					<Help text="Token to hasło dla programów. Panel używa go tylko po stronie serwera, przeglądarka nigdy go nie widzi. Wystarczy token tylko do odczytu." /></p>
 				{#each data.token.ends as t (t.which)}
 					<p>{tr(t.which === 'read' ? 'Token do czytania działa do:' : 'Token do akcji działa do:')} <b>{tr(when(new Date(t.expires).toISOString()))}</b></p>
@@ -137,13 +138,15 @@
 						<ol class="small">
 							<li>{tr("Otwórz")} <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">{tr("swoje tokeny na GitHubie")}</a> {tr("i kliknij ten, którego używa panel.")}</li>
 							<li>{tr("Kliknij „Regenerate token”, wybierz nowy termin i skopiuj token.")}</li>
-							<li>{tr("W folderze panelu otwórz plik .env w Notatniku i wklej nowy token po GITHUB_TOKEN= (token do akcji: po GITHUB_WRITE_TOKEN=).")}</li>
-							<li>{tr("Zapisz plik i uruchom panel ponownie.")}</li>
+							<li>{tr("Wklej go niżej i kliknij „Zapisz token”. Działa od razu, bez ponownego uruchamiania panelu.")}</li>
 						</ol>
 					</details>
 				{/if}
+				{#if data.token.blocked}
+					<TokenForm kinds test={`?/tokenTest${at}`} save={`?/token${at}`} check={(w) => w === 'write' || data.token.present} blocked={data.token.blocked} result={form?.token} />
+				{/if}
 				{#if data.token.rate.remaining != null}<p>{tr("Limit zapytań: zostało")} <b>{tr(data.token.rate.remaining)}</b> {tr("z")} {tr(data.token.rate.limit)}{tr(", odnowi się")} {tr(when(new Date(data.token.rate.reset).toISOString()))}{tr(". Odpowiedzi z pamięci podręcznej oszczędziły")} {tr(data.token.rate.saved)} {tr("zapytań.")}</p>{/if}
-				<p>{tr("Akcje (ponawianie, anulowanie, uruchamianie ręczne):")} <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} {tr("· token do akcji:")} <b>{tr(data.writeToken ? 'osobny' : 'ten sam co do czytania')}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1 i dodaj GITHUB_WRITE_TOKEN z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
+				<p>{tr("Akcje (ponawianie, anulowanie, uruchamianie ręczne):")} <Status s={data.actionsEnabled ? 'ok' : 'info'} text={data.actionsEnabled ? 'włączone' : 'wyłączone'} />{#if data.actionsEnabled} {tr("· token do akcji:")} <b>{tr(data.writeToken ? 'osobny' : 'ten sam co do czytania')}</b>{/if}. <Help text="Domyślnie panel tylko czyta. Żeby włączyć akcje, w pliku .env ustaw PANEL_ACTIONS=1, uruchom panel ponownie i wklej tutaj token do akcji z uprawnieniem Actions: Read and write. Każda akcja wymaga potwierdzenia i trafia do dziennika poniżej." /></p>
 			</div>
 		</section>
 	{/if}

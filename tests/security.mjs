@@ -121,7 +121,8 @@ try {
 		['/maszyna/pliki?/purge', { root: '/srv/film', id: '20261220-120000-1', confirm: 'tak' }],
 		['/ustawienia?/invite', { role: 'admin' }], ['/ustawienia?/setRole', { id: '3', role: 'admin' }], ['/ustawienia?/removeUser', { id: '3' }],
 		['/ustawienia?/backupRestore', { name: 'x' }], ['/ustawienia?/importFile', {}], ['/ustawienia?/passkeyRemove', { id: 'key-1' }], ['/ustawienia?/ghLink', {}],
-		['/ustawienia?/setDisabled', { id: '3', on: '0' }], ['/ustawienia?/lock', { on: '0' }], ['/ustawienia?/totpStart', {}], ['/maszyna?/act', { action: 'server-stop' }], ['/wydania?/release', { repo: 'o/r' }]
+		['/ustawienia?/setDisabled', { id: '3', on: '0' }], ['/ustawienia?/lock', { on: '0' }], ['/ustawienia?/totpStart', {}], ['/maszyna?/act', { action: 'server-stop' }], ['/wydania?/release', { repo: 'o/r' }],
+		['/ustawienia?/token', { which: 'write', token: 'github_pat_' + 'x'.repeat(30) }]
 	]);
 	writeFileSync(calls, '');
 	for (const [p, body] of GUARDED) {

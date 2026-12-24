@@ -33,7 +33,7 @@ test('each reminder is sent once per step, again for a new token; both tokens ar
 	const gh = createGitHub({ token: 'r', db, fetchImpl });
 	/** @type {any[]} */
 	const sent = [];
-	const w = watchTokens({ db, gh, writeToken: 'w', collector: { subscribe() {} }, notify: (e) => sent.push(...e), now: () => now });
+	const w = watchTokens({ db, gh, writeToken: () => 'w', collector: { subscribe() {} }, notify: (e) => sent.push(...e), now: () => now });
 	await gh.get('x');
 	await w.look();
 	await w.look();

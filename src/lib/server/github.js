@@ -14,7 +14,8 @@ export class GitHubError extends Error {
 /**
  * @param {{ token?: string, apiUrl?: string, db: import('node:sqlite').DatabaseSync, fetchImpl?: typeof fetch, maxParallel?: number, timeoutMs?: number }} opts
  */
-export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fetchImpl = fetch, maxParallel = 6, timeoutMs = 20_000 }) {
+export function createGitHub({ token: first, apiUrl = 'https://api.github.com', db, fetchImpl = fetch, maxParallel = 6, timeoutMs = 20_000 }) {
+	let token = first;
 	const base = apiUrl.replace(/\/$/, '') + '/';
 	const rate = { remaining: /** @type {number|null} */ (null), limit: /** @type {number|null} */ (null), reset: /** @type {number|null} */ (null), used: 0, saved: 0 };
 	const getCache = db.prepare('SELECT etag, body FROM cache WHERE url = ?');
@@ -141,6 +142,39 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		return tokenExpiry(res.headers);
 	}
 
+	/**
+	 * Try a token without using it for anything else: does it work, until when, and which repositories it cannot see.
+	 * @param {string} t @param {string[]} repos full names
+	 */
+	async function probe(t, repos) {
+		const ask = (/** @type {string} */ path) =>
+			fetchImpl(base + path, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'lisekmovie-panel', Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
+				throw new GitHubError('Brak połączenia z GitHubem', 0);
+			});
+		const res = await ask('rate_limit');
+		if (!res.ok) throw new GitHubError(describe(res.status), res.status);
+		const seen = await Promise.all(repos.map(async (r) => {
+			await slot();
+			try {
+				const x = await ask(`repos/${r}`);
+				await x.body?.cancel();
+				// Only a clear "no": a limit or a failure of GitHub says nothing about the token.
+				if (!x.ok && x.status !== 404 && (x.status !== 403 || x.headers.get('x-ratelimit-remaining') === '0')) throw new GitHubError(describe(x.status), x.status);
+				return x.ok;
+			} finally {
+				release();
+			}
+		}));
+		return { expires: tokenExpiry(res.headers), hidden: repos.filter((_, i) => !seen[i]) };
+	}
+
+	/** Use another token from now on. @param {string|undefined} t */
+	function setToken(t) {
+		token = t || undefined;
+		life.expires = null;
+		pauseUntil = 0;
+	}
+
 	/** @param {Response} res */
 	function readRate(res) {
 		const rem = res.headers.get('x-ratelimit-remaining');
@@ -150,7 +184,12 @@ export function createGitHub({ token, apiUrl = 'https://api.github.com', db, fet
 		rate.reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
 	}
 
-	return { get, post, rate, misses, life, expiryOf, hasToken: !!token };
+	return {
+		get, post, rate, misses, life, expiryOf, probe, setToken,
+		get hasToken() { return !!token; },
+		/** Only for the server's own checks; never sent to the browser. */
+		get token() { return token; }
+	};
 }
 
 /** GitHub writes "2026-03-20 12:00:00 UTC" or "2026-03-20 12:00:00 +0100". @param {Headers} h @returns {number|null} */
@@ -169,7 +208,7 @@ function decode(body, raw) {
  * @param {number} status @param {string} [gm]
  */
 export function explainWriteError(status, gm = '') {
-	if (status === 401) return 'Token do akcji jest nieprawidłowy albo wygasł. Zrób nowy i wklej go w .env jako GITHUB_WRITE_TOKEN.';
+	if (status === 401) return 'Token do akcji jest nieprawidłowy albo wygasł. Zrób nowy i wklej go w Ustawienia → GitHub i repozytoria.';
 	if (/not accessible by personal access token|not accessible by integration/i.test(gm))
 		return 'Token nie ma dostępu do zapisu w tym repozytorium. Sprawdź w ustawieniach tokena: „Resource owner” musi być organizacja, do której należy repo (np. LisekMovieApp, a nie Twoje konto), repo musi być na liście, a „Actions” ustawione na „Read and write”.';
 	if (/approv|pending/i.test(gm)) return 'Organizacja jeszcze nie zatwierdziła tego tokena. Właściciel organizacji musi go zatwierdzić w ustawieniach organizacji (Personal access tokens → Pending requests).';

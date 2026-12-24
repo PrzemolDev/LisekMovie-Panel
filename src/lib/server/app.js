@@ -11,6 +11,7 @@ import { DEFAULT_REPOS } from './defaults.js';
 import { applyPending, createBackups, keepOthersOut } from './backups.js';
 import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
+import { createTokenStore } from './token-store.js';
 import { createMailer, createNotifier } from './notify.js';
 import { createServerProbe } from './lisekserver.js';
 import { createHostMonitor } from './host.js';
@@ -107,8 +108,9 @@ function init() {
 	const pcTerminals = createTerminals({ dataDir, config: host.config, audit: (who, action, target, result) => audit(db, who, action, target, result), local: { folder: 'terminal-pc', minutes: 120, idleMinutes: 10, start: startShell } });
 	const backups = createBackups({ db, dataDir, hostKey: host.config.key });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') backups.start();
-	const writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
-	const tokens = watchTokens({ db, gh, writeToken, collector, notify: (ev) => notifier.push(ev) });
+	let writeToken = process.env.GITHUB_WRITE_TOKEN?.trim() || undefined;
+	const tokens = watchTokens({ db, gh, writeToken: () => writeToken, collector, notify: (ev) => notifier.push(ev) });
+	const tokenStore = createTokenStore();
 	const updater = createUpdater({ dataDir });
 	const delayed = createDelayed({ audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
@@ -126,7 +128,7 @@ function init() {
 		} catch {}
 		console.log('\n' + '='.repeat(60) + '\n  ' + msg.replace(/\n/g, '\n  ') + '='.repeat(60) + '\n');
 	}
-	if (!token) console.log('Uwaga: brak GITHUB_TOKEN w pliku .env. Panel działa, ale GitHub pozwoli tylko na 60 zapytań na godzinę.');
+	if (!token) console.log('Uwaga: brak tokena GitHuba. Panel działa, ale GitHub pozwoli tylko na 60 zapytań na godzinę. Token wkleisz w Ustawienia → GitHub i repozytoria.');
 
 	return {
 		db,
@@ -160,7 +162,17 @@ function init() {
 			pcAccess.stop();
 		},
 		/** Optional separate token with write access (Actions: Read and write). Falls back to GITHUB_TOKEN. */
-		writeToken,
+		get writeToken() { return writeToken; },
+		tokenStore,
+		/** Save a token in .env and use it at once. Throws with a plain reason. @param {'read'|'write'} which @param {string} value */
+		setToken(which, value) {
+			tokenStore.save(which, value);
+			if (which === 'write') {
+				writeToken = value;
+				tokens.forget();
+			} else gh.setToken(value);
+			if (process.env.PANEL_NO_COLLECTOR !== '1') collector.refresh(true).catch(() => {});
+		},
 		getSetupCode: () => setupCode,
 		setupDone() {
 			setupCode = null;

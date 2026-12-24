@@ -322,7 +322,7 @@ const ONE_CARD = new Set(['Token GitHuba nie działa', 'GitHub nie odpowiada', '
  * @param {string} error
  */
 export function repoProblem(error) {
-	if (/Token GitHuba jest nieprawidłowy/.test(error)) return { title: 'Token GitHuba nie działa', text: error + '.', next: 'Zrób na GitHubie nowy token, wklej go do pliku .env jako GITHUB_TOKEN i uruchom panel ponownie.' };
+	if (/Token GitHuba jest nieprawidłowy/.test(error)) return { title: 'Token GitHuba nie działa', text: error + '.', next: 'Zrób na GitHubie nowy token i wklej go w Ustawienia → GitHub i repozytoria.' };
 	if (/błędem 5\d\d|nie odpowi|Brak połączenia/i.test(error)) return { title: 'GitHub nie odpowiada', text: error, next: 'Zwykle to chwilowe. Panel sam spróbuje jeszcze raz za kilka minut.' };
 	return { title: 'Panel nie widzi tego repozytorium', text: error, next: 'Sprawdź w Ustawieniach, czy nazwa jest dobra i czy token ma do niego dostęp.' };
 }

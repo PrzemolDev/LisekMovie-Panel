@@ -37,6 +37,8 @@ jobs:
         run: npm run build
       - name: Smoke test (built panel against fake GitHub)
         run: npm run test:smoke
+      - name: GitHub token pasted in the browser
+        run: npm run test:token
       - name: Komputer on a real Windows (agent, terminals, connect and remove)
         if: runner.os == 'Windows' && matrix.node == 24
         timeout-minutes: 15

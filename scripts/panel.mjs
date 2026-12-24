@@ -22,7 +22,7 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 if (!existsSync('.env')) {
 	copyFileSync('.env.example', '.env');
-	say('Utworzono plik .env. Wpisz w nim swój token GitHuba (GITHUB_TOKEN=...), żeby panel miał większy limit zapytań.');
+	say('Utworzono plik .env z ustawieniami. O token GitHuba panel zapyta w przeglądarce po założeniu konta.');
 }
 try { chmodSync('.env', 0o600); } catch {}
 /** Names set in the system, not in .env: these always win. */
@@ -186,7 +186,14 @@ function restartAfterCrash(/** @type {string} */ how) {
 	setTimeout(() => (stopping ? process.exit(0) : startServer()), wait * 1000);
 	return true;
 }
+/** Settings saved while the panel was running (e.g. a new token) also count after a crash. */
+function readEnv() {
+	try {
+		for (const [k, v] of Object.entries(util.parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
+	} catch {}
+}
 function startServer() {
+	readEnv();
 	let errors = '';
 	let alive = true;
 	let undoing = false;
@@ -248,9 +255,6 @@ rmSync(request, { force: true });
 setInterval(() => {
 	if (reloading || stopping || !existsSync(request) || child.exitCode !== null || child.signalCode !== null) return;
 	rmSync(request, { force: true });
-	try {
-		for (const [k, v] of Object.entries(util.parseEnv(readFileSync('.env', 'utf8')))) if (!fixed.has(k)) process.env[k] = v;
-	} catch {}
 	reloading = true;
 	child.kill();
 }, 1000).unref();

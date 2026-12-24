@@ -2,7 +2,7 @@
 	import { useTr } from '#lib/i18n.js';
 	import AuthCard from '#lib/components/AuthCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	/** @type {{ data: { codes: string[] } }} */
+	/** @type {{ data: { codes: string[], next: string } }} */
 	let { data } = $props();
 	let saved = $state(false);
 	let copied = $state(false);
@@ -17,7 +17,7 @@
 	<ol class="codes">{#each data.codes as c}<li><code>{tr(c)}</code></li>{/each}</ol>
 	<button onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={16} />{tr(copied ? 'Skopiowano' : 'Kopiuj kody')}</button>
 	<label class="chk"><input type="checkbox" bind:checked={saved} /> {tr("Zapisałem kody w bezpiecznym miejscu")}</label>
-	<a class="btn primary" class:disabled={!saved} href={saved ? '/' : undefined} aria-disabled={!saved}>{tr("Przejdź do panelu")}<Icon name="chevron" size={16} /></a>
+	<a class="btn primary" class:disabled={!saved} href={saved ? data.next : undefined} aria-disabled={!saved}>{tr(data.next === '/' ? 'Przejdź do panelu' : 'Dalej')}<Icon name="chevron" size={16} /></a>
 </AuthCard>
 
 <style>

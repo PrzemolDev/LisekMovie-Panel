@@ -259,7 +259,7 @@
 				<div class="strip">
 					{#if data.panelUpdate}<a href="/ustawienia?zakladka=kopie#aktualizacja"><Icon name="sparkles" size={15} />{tr("Nowa wersja panelu (")}{tr(data.panelUpdate)} {tr(data.panelUpdate === 1 ? 'zmiana' : 'zmian')})</a>{/if}
 					{#if data.locked}<a class="w" href="/ustawienia#blokada"><Icon name="lock" size={15} />{tr("Wszystkie akcje są zablokowane")}</a>{/if}
-					{#if data.status && !data.status.hasToken}<span class="w"><Icon name="warn" size={15} />{tr("Brak tokena GitHuba: tylko 60 zapytań na godzinę")}</span>{/if}
+					{#if data.status && !data.status.hasToken}<a class="w" href="/ustawienia?zakladka=repozytoria#github"><Icon name="warn" size={15} />{tr("Brak tokena GitHuba: tylko 60 zapytań na godzinę")}</a>{/if}
 				</div>
 			{/if}
 			<main id="tresc" data-mode={data.mode}>

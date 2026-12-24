@@ -27,6 +27,7 @@
 		"test:backups": "node tests/backups.mjs",
 		"test:security": "node tests/security.mjs",
 		"test:passkey": "node tests/passkey.mjs",
+		"test:token": "node --disable-warning=ExperimentalWarning tests/token.mjs",
 		"test:terminal": "node tests/terminal.mjs",
 		"test:files": "node tests/files.mjs",
 		"test:pc": "node tests/pc.mjs",

@@ -7,6 +7,7 @@ import { audit } from '#lib/server/db.js';
 import { signIn } from '#lib/server/sessions.js';
 import { checkNewAccount } from '#lib/server/new-account.js';
 import { deviceLabel, finishRegistration, registrationOptions } from '#lib/server/passkeys.js';
+import { needsToken } from '#lib/server/token-check.js';
 import { ROLES, roleOf } from '#lib/roles.js';
 
 export async function POST({ request, cookies, url, getClientAddress }) {
@@ -57,7 +58,7 @@ export async function POST({ request, cookies, url, getClientAddress }) {
 		audit(a.db, res.data.name, 'konto utworzone', `${res.data.name} (${ROLES[roleOf(res.data.role)].label})`, firstRun ? 'ok, klucz dostępu' : 'ok, z zaproszenia, klucz dostępu');
 		if (firstRun) a.setupDone();
 		signIn(a, { id: res.userId, name: res.data.name }, { cookies, url, request, ip: getClientAddress() });
-		return json({ ok: true, next: '/ustawienia?zakladka=konto#konto' });
+		return json({ ok: true, next: needsToken(a, { role: roleOf(res.data.role) }) ? '/setup/github' : '/ustawienia?zakladka=konto#konto' });
 	}
 	error(400);
 }
