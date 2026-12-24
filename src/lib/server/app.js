@@ -12,7 +12,7 @@ import { applyPending, createBackups, keepOthersOut } from './backups.js';
 import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
 import { createTokenStore } from './token-store.js';
-import { createMailer, createNotifier } from './notify.js';
+import { createMailer, createNotifier, notifySettings } from './notify.js';
 import { createHeartbeat } from './heartbeat.js';
 import { createWeekly, weeklyReport } from './weekly.js';
 import { createServerProbe } from './lisekserver.js';
@@ -130,7 +130,8 @@ function init() {
 				disks: !h.configured || h.off ? undefined : h.ok ? hostReport(h.status, h).disks : null,
 				dbBackup: files && (Math.max(0, ...files.map((/** @type {any} */ f) => (f.mtime || 0) * 1000)) || null),
 				panelCopy: backups.list()[0]?.at ?? null,
-				releases: (collector.get()?.repos ?? []).flatMap((/** @type {any} */ r) => (r.releases ?? []).filter((/** @type {any} */ x) => !x.draft && !x.helper && Date.parse(x.date) > week).map((/** @type {any} */ x) => ({ label: r.label, tag: x.tag })))
+				releases: (collector.get()?.repos ?? []).flatMap((/** @type {any} */ r) => (r.releases ?? []).filter((/** @type {any} */ x) => !x.draft && !x.helper && Date.parse(x.date) > week).map((/** @type {any} */ x) => ({ label: r.label, tag: x.tag, url: x.url }))),
+				tz: notifySettings(db).tz
 			});
 		}
 	});
