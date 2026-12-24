@@ -3,10 +3,8 @@
 	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
 	import MachineTiles from '#lib/components/MachineTiles.svelte';
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
-	import { useTr, dateLocale } from '#lib/i18n.js';
+	import { useTr } from '#lib/i18n.js';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Help from '#lib/components/Help.svelte';
@@ -18,7 +16,6 @@
 	import CopyText from '#lib/components/CopyText.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
-	import Gauge from '#lib/components/Gauge.svelte';
 	import { ago, bytes, uptime } from '#lib/format.js';
 
 	/** @type {{ data: any, form: any }} */
@@ -29,7 +26,6 @@
 	const adv = $derived(data.mode === 'advanced');
 	const last = $derived(data.history.at(-1));
 	const series = (/** @type {string} */ f) => data.history.map((/** @type {any} */ p) => ({ t: p.t, v: p[f] }));
-	const maxOf = (/** @type {string} */ f) => { const v = data.history.map((/** @type {any} */ p) => p[f]).filter((/** @type {any} */ x) => x != null); return v.length ? Math.max(...v) : null; };
 	let checking = $state(false);
 
 	// Live numbers once a second (one SSH connection, open only while this page is open).
@@ -68,18 +64,12 @@
 	const lvSeries = (/** @type {(x: any) => number|null} */ f) => minute.map((x) => ({ t: x.at, v: f(x) }));
 	const cpuNow = $derived(fresh?.cpu ?? s?.cpu);
 	const memNow = $derived(fresh?.mem?.total ? Math.round(((fresh.mem.total - fresh.mem.available) / fresh.mem.total) * 100) : r?.mem);
-	const memUsed = $derived(fresh?.mem ? fresh.mem.total - fresh.mem.available : s ? s.mem.total - s.mem.available : 0);
 	const tempNow = $derived(fresh?.temp ?? r?.temp);
-	const fanNow = $derived(fresh?.fan ?? s?.fans?.[0]);
-	const coresNow = $derived(fresh?.cores ?? s?.coreUse ?? []);
 	/** Which live log is open. @type {'server'|'update'|null} */
 	let logTab = $state(null);
 
 	const rate = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : v < 512 ? '0 KB/s' : `${bytes(v)}/s`);
-	const VENDOR = /** @type {Record<string, string>} */ ({ '0x8086': 'Intel (zintegrowana)', '0x1002': 'AMD', '0x10de': 'NVIDIA' });
-	const gpuName = (/** @type {any} */ g) => g.name || VENDOR[g.vendor] || g.driver || 'karta graficzna';
 	const mhz = (/** @type {number|null|undefined} */ v) => (v == null ? '?' : v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')} GHz` : `${v} MHz`);
-	const when = (/** @type {number} */ sec) => new Date(sec * 1000).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' });
 	const ifaces = $derived((s?.ifaces ?? []).filter((/** @type {any} */ i) => adv || i.state === 'up' || i.ip));
 	// Which actions make sense now, and why one cannot run (shown greyed with the reason, not hidden).
 	const shownActions = $derived(
@@ -138,7 +128,7 @@
 			<p class="small mute">{tr("Szczegóły i jak to cofnąć:")} <code>{tr("docs/HOST-MONITOR.md")}</code>.</p>
 		</div>
 	{:else}
-		 {#if modern() && s}
+		 {#if s}
 			<MachineFacts items={[
 				['server','Proces serwera',!h.ok ? 'nie wiadomo' : s.service.running ? 'działa' : 'nie działa'],
 				['activity','API LisekMovie',h.ok && !s.service.running ? 'brak odpowiedzi' : data.probe?.checkedAt ? (data.probe.ok ? 'odpowiada' : 'brak odpowiedzi')+' · '+ago(data.probe.checkedAt) : null],
@@ -166,99 +156,45 @@
 		<header><h2>{tr("Teraz")}</h2>
 			{#if fresh}<span class="chip lvl-ok"><span class="pulse"></span>{tr("na żywo, co sekundę")}</span>{:else if lvErr}<span class="chip lvl-warn"><Icon name="warn" size={14} />{tr(lvErr)}</span>{:else}<span class="chip"><Icon name="spinner" size={14} class="spin" />{tr("łączę na żywo…")}</span>{/if}
 		</header>
-		{#if modern()}
-			<div class="meters">
-				{#each metrics as m,i}
-					<button class:chosen={i===metric} style:--paint={'var(--'+m.color+'-ink)'} aria-pressed={i===metric} onclick={()=>metric=i}>
-						<span><Icon name={m.icon} size={16}/> {tr(m.label)}</span>
-						<b>{m.value == null ? '—' : m.key === 'tx' ? rate(m.value) : Math.round(m.value)+m.unit}</b>
-						{#if m.key !== 'disk'}<Spark mini points={lvSeries(x => m.key === 'mem' ? (x.mem?.total ? 100*(1-x.mem.available/x.mem.total) : null) : x[m.key])} label={m.label}/>
-						{:else}<span class="bar"><span style:width={fullest+'%'}></span></span>{/if}
-					</button>
-				{/each}
-			</div>
-			<div class="plots">
-				<div class="card chart" style:--paint={'var(--'+chosen.color+'-ink)'}>
-					<h3>{tr(chosen.label)} {chosen.unit}</h3>
-					<nav class="ranges" aria-label={tr("Zakres wykresów")}>
-						{#each data.ranges as range}
-							<a href="?zakres={range.key}" data-sveltekit-noscroll data-sveltekit-replacestate class:on={data.range === range.key} aria-current={data.range===range.key?'true':undefined}>{tr(range.label)}</a>
-						{/each}
-					</nav>
-					{#key chosen.key + data.range}
-						<Spark points={series(chosen.key)} label={chosen.label} unit={chosen.unit} max={chosen.unit==='%' ? 100 : chosen.key==='temp' ? 110 : undefined} limit={chosen.limit} gap={data.historyGap} fmt={chosen.key==='tx' ? rate : undefined}/>
-					{/key}
-				</div>
-				<div class="card stream">
-					<h3><Icon name="film"/>{tr('Odtwarzanie')}</h3>
-					<p>{tr('Połączenia z serwerem')} · <strong>{s.system?.clients ?? '—'}</strong></p>
-					<Watching />
-					{#if data.today}
-						<strong>{tr('Dziś')}</strong>
-						<p>{data.today.plays} {tr('odtworzeń')} · {data.today.active_users} {tr('osób')}</p>
-					{/if}
-					<p>{tr('Pobieranie')} · {rate(fresh?.rx ?? last?.rx)}</p>
-					<a href="/zgodnosc">{tr('Serwer LisekMovie')} →</a>
-				</div>
-			</div>
-		{:else}
-		<div class="grid-4">
-			{#each r.disks as d}
-				<Gauge icon="disk" label="Dysk {d.mount === '/' ? 'systemowy' : d.mount}" value={d.pct} warn={data.limits.disk} bad={data.limits.diskBad}
-					help="Zajęte miejsce na dysku. Na nim są filmy, baza danych serwera i system. Od {data.limits.disk}% warto zrobić miejsce, od {data.limits.diskBad}% aktualizacja może się nie zbudować."
-					meaning={{ ok: 'Miejsca wystarczy.', warn: 'Zrób miejsce w wolnej chwili.', bad: 'Zwolnij miejsce przed aktualizacją.' }}
-					note="wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}" />
+		<div class="meters">
+			{#each metrics as m,i}
+				<button class:chosen={i===metric} style:--paint={'var(--'+m.color+'-ink)'} aria-pressed={i===metric} onclick={()=>metric=i}>
+					<span><Icon name={m.icon} size={16}/> {tr(m.label)}</span>
+					<b>{m.value == null ? '—' : m.key === 'tx' ? rate(m.value) : Math.round(m.value)+m.unit}</b>
+					{#if m.key !== 'disk'}<Spark mini points={lvSeries(x => m.key === 'mem' ? (x.mem?.total ? 100*(1-x.mem.available/x.mem.total) : null) : x[m.key])} label={m.label}/>
+					{:else}<span class="bar"><span style:width={fullest+'%'}></span></span>{/if}
+				</button>
 			{/each}
-			<Gauge icon="ram" label="Pamięć RAM" value={memNow} warn={data.limits.mem} bad={97}
-				help="Ile pamięci zajmują programy. Gdy jest jej za mało, maszyna zaczyna używać dysku (plik wymiany) i bardzo zwalnia."
-				meaning={{ ok: 'Programom wystarcza pamięci.', warn: 'Mało wolnej pamięci; maszyna może zwolnić.', bad: 'Brakuje pamięci.' }}
-				note="{bytes(memUsed)} z {bytes(s.mem.total)}{s.mem.swapTotal && (adv || r.swap > 10) ? ` · wymiana ${r.swap}%` : ''}" />
-			<Gauge icon="temp" label="Temperatura" value={tempNow} unit="°C" max={110} warn={data.limits.temp} bad={data.limits.tempBad}
-				help="Temperatura procesora. Do ok. {data.limits.temp}°C jest dobrze. Powyżej {data.limits.tempBad}°C procesor zwalnia, żeby się nie przegrzać."
-				meaning={{ ok: 'Chłodno.', warn: 'Gorąco; sprawdź wentylację.', bad: 'Przegrzewa się i zwalnia.', info: 'Maszyna nie podaje temperatury.' }}
-				note={fanNow != null ? `wentylator ${fanNow} obr./min` : 'procesor'} />
-			<Gauge icon="cpu" label="Procesor" value={cpuNow} warn={data.limits.cpu} bad={101}
-				help="Jak bardzo procesor jest zajęty (średnio ze wszystkich rdzeni). Dużo przy transkodowaniu filmów i przy aktualizacji to normalne."
-				meaning={{ ok: 'Ma zapas mocy.', warn: 'Mocno zajęty (przy aktualizacji to normalne).' }}
-				note="{s.cores} {s.cores === 1 ? 'rdzeń' : 'rdzenie'}{s.cpuMhz ? ` · ${mhz(s.cpuMhz)}` : ''}{adv ? ` · obciążenie ${s.load.join(' / ')}` : ''}">
-				<Spark mini points={lvSeries((x) => x.cpu)} max={100} label="Procesor, ostatnia minuta" />
-			</Gauge>
-			{#each s.gpus ?? [] as g0, gi}
-				{@const g = gi === 0 && fresh && fresh.gpu != null ? { ...g0, busy: fresh.gpu, mhz: fresh.gpuMhz ?? g0.mhz } : g0}
-				<Gauge icon="zap" label="Grafika (GPU)" value={g.busy} warn={95} bad={101}
-					help="Karta graficzna. Serwer może jej używać do szybszego transkodowania filmów (sprzętowo, np. Intel Quick Sync). Procent to czas, przez który karta pracowała w ostatniej sekundzie."
-					meaning={{ ok: 'Ma zapas.', warn: 'Pracuje na pełnych obrotach.', info: 'Karta nie podaje obciążenia.' }}
-					note="{gpuName(g)}{g.mhz ? ` · ${mhz(g.mhz)}` : ''}{g.temp != null ? ` · ${g.temp}°C` : ''}">
-					{#if gi === 0}<Spark mini points={lvSeries((x) => x.gpu)} max={100} label="Grafika, ostatnia minuta" />{/if}
-				</Gauge>
-			{/each}
-			<article class="card fact">
-				<span class="lab"><Icon name="power" size={15} />{tr("Działa od")}<Help text="Ile czasu minęło od ostatniego włączenia maszyny." /></span>
-				<b class="v num">{tr(uptime(s.uptime))}</b>
-				<span class="note">{tr(s.power?.batteries?.length ? (s.power.ac === false ? `na baterii ${s.power.batteries[0].percent}%` : `zasilacz, bateria ${s.power.batteries[0].percent}%`) : 'bez przerwy')}</span>
-			</article>
-			{#if s.system?.clients != null}
-				<article class="card fact">
-					<span class="lab"><Icon name="eye" size={15} />{tr("Połączenia z serwerem")}<Help text="Ile otwartych połączeń mają teraz aplikacje z serwerem LisekMovie (port {s.system.port}). Jedno oglądanie to zwykle 1–3 połączenia." /></span>
-					<b class="v num">{tr(s.system.clients)}</b>
-					<span class="note">{tr(s.system.clients ? 'ktoś prawdopodobnie ogląda' : 'nikt teraz nie ogląda')}{tr(adv ? ` · port ${s.system.port}` : '')}</span>
-				</article>
-			{/if}
-			<article class="card fact">
-				<span class="lab"><Icon name="network" size={15} />{tr("Sieć")}<Help text="Ile danych maszyna teraz wysyła (np. filmy do aplikacji) i pobiera. Na żywo: pomiar z ostatniej sekundy." /></span>
-				<b class="v num"><Icon name="up" size={18} />{tr(rate(fresh ? fresh.tx : last?.tx))}</b>
-				<span class="note">{tr("pobiera")} {tr(rate(fresh ? fresh.rx : last?.rx))}{#if fresh && adv}{tr(' ')}{tr("· dysk: odczyt")} {tr(rate(fresh.read))}{tr(", zapis")} {tr(rate(fresh.write))}{/if}</span>
-				<Spark mini points={lvSeries((x) => x.tx)} label="Wysyłanie, ostatnia minuta" />
-			</article>
 		</div>
-		{/if}
+		<div class="plots">
+			<div class="card chart" style:--paint={'var(--'+chosen.color+'-ink)'}>
+				<h3>{tr(chosen.label)} {chosen.unit}</h3>
+				<nav class="ranges" aria-label={tr("Zakres wykresów")}>
+					{#each data.ranges as range}
+						<a href="?zakres={range.key}" data-sveltekit-noscroll data-sveltekit-replacestate class:on={data.range === range.key} aria-current={data.range===range.key?'true':undefined}>{tr(range.label)}</a>
+					{/each}
+				</nav>
+				{#key chosen.key + data.range}
+					<Spark points={series(chosen.key)} label={chosen.label} unit={chosen.unit} max={chosen.unit==='%' ? 100 : chosen.key==='temp' ? 110 : undefined} limit={chosen.limit} gap={data.historyGap} fmt={chosen.key==='tx' ? rate : undefined}/>
+				{/key}
+			</div>
+			<div class="card stream">
+				<h3><Icon name="film"/>{tr('Odtwarzanie')}</h3>
+				<p>{tr('Połączenia z serwerem')} · <strong>{s.system?.clients ?? '—'}</strong></p>
+				<Watching />
+				{#if data.today}
+					<strong>{tr('Dziś')}</strong>
+					<p>{data.today.plays} {tr('odtworzeń')} · {data.today.active_users} {tr('osób')}</p>
+				{/if}
+				<p>{tr('Pobieranie')} · {rate(fresh?.rx ?? last?.rx)}</p>
+				<a href="/zgodnosc">{tr('Serwer LisekMovie')} →</a>
+			</div>
+		</div>
 	</section>
 
-	 {#if modern()}
-		<DeviceCharts status={s} {fresh} history={data.devices} gap={data.historyGap} range={data.ranges.find((/** @type {any} */ r)=>r.key===data.range)?.label ?? '24 h'}/>
-	{/if}
+	<DeviceCharts status={s} {fresh} history={data.devices} gap={data.historyGap} range={data.ranges.find((/** @type {any} */ r)=>r.key===data.range)?.label ?? '24 h'}/>
 	<section class="section" id="zarzadzanie">
-		<header><h2>{tr(modern() ? 'Zarządzanie serwerem' : 'Serwer LisekMovie')}</h2><Help text="Program serwera, z którym łączą się aplikacje. „Działa” znaczy, że proces jest uruchomiony. Czy odpowiada aplikacjom, widać w zakładce Serwer." /></header>
+		<header><h2>{tr('Zarządzanie serwerem')}</h2><Help text="Program serwera, z którym łączą się aplikacje. „Działa” znaczy, że proces jest uruchomiony. Czy odpowiada aplikacjom, widać w zakładce Serwer." /></header>
 		<div class="card svc">
 			<div class="row">
 				{#if s.service.running}<Status s="ok" text="działa" />{:else}<Status s="bad" text="nie działa" />{/if}
@@ -289,7 +225,7 @@
 			{/if}
 			{#if form?.actError}<p class="err small"><Icon name="bad" size={14} />{tr(form.actError)}</p>{/if}
 			{#if data.actionsEnabled}
-				{#if modern() && s.system?.clients > 0}
+				{#if s.system?.clients > 0}
 					<p class="stale small"><Icon name="warn"/>{tr('Serwer ma otwarte połączenia. Restart może przerwać odtwarzanie.')}</p>
 				{/if}
 				<div class="acts">
@@ -310,105 +246,10 @@
 		</div>
 	</section>
 
-	{#if !modern()}
-	<section class="section">
-		<header><h2>{tr(data.range === '24h' ? 'Ostatnie 24 godziny' : `Ostatnie ${data.ranges.find((/** @type {any} */ r) => r.key === data.range)?.label}`)}</h2><Help text="Średnie z 5 minut (24 h), z 30 minut (7 dni), z godziny (30 dni) albo dłuższych okresów. Panel zapisuje je tylko wtedy, gdy jest włączony, więc przerwy na wykresie to czas, gdy panel albo maszyna były wyłączone. Dane z 10 minut panel trzyma 15 dni, godzinne ponad rok. Najedź na wykres, żeby zobaczyć wartość." />
-			<nav class="ranges" aria-label={tr("Zakres wykresów")}>
-				{#each data.ranges as r}<a href="?zakres={r.key}" data-sveltekit-noscroll data-sveltekit-replacestate class:on={data.range === r.key} aria-current={data.range === r.key ? 'true' : undefined} title={tr(r.has ? '' : 'Jeszcze za mało danych: panel zbiera je od niedawna.')}>{tr(r.label)}</a>{/each}
-			</nav>
-		</header>
-		<div class="grid">
-			<div class="card"><h3>{tr("Procesor")}</h3><Spark points={series('cpu')} max={100} unit="%" label="Procesor" gap={data.historyGap} /></div>
-			<div class="card"><h3>{tr("Pamięć RAM")}</h3><Spark points={series('mem')} max={100} unit="%" label="Pamięć RAM" limit={data.limits.mem} gap={data.historyGap} /></div>
-			<div class="card"><h3>{tr("Temperatura")}</h3><Spark points={series('temp')} max={100} unit="°C" label="Temperatura" limit={data.limits.temp} gap={data.historyGap} />{#if data.range !== '24h' && maxOf('tempMax') != null}<p class="small mute">{tr("Najwyżej w tym czasie:")} {tr(Math.round(/** @type {number} */ (maxOf('tempMax'))))}{tr("°C")}</p>{/if}</div>
-			{#if s.gpus?.length}<div class="card"><h3>{tr("Grafika (GPU)")}</h3><Spark points={series('gpu')} max={100} unit="%" label="Grafika" gap={data.historyGap} /></div>{/if}
-			{#if data.range !== '24h'}<div class="card"><h3>{tr("Najpełniejszy dysk")}</h3><Spark points={series('disk')} max={100} unit="%" label="Zajęcie dysku" limit={data.limits.disk} gap={data.historyGap} /></div>{/if}
-			<div class="card"><h3>{tr("Wysyłanie (sieć)")}</h3><Spark points={series('tx')} label="Wysyłanie" fmt={(v) => `${bytes(v)}/s`} gap={data.historyGap} /></div>
-		</div>
-	</section>
-
-	{/if}
 	<section class="section">
 		<header><h2>{tr("Wszystko o maszynie")}</h2><Help text="Pełne dane z maszyny, odświeżane co minutę. Prędkości (dysk, sieć, rdzenie) to pomiar z jednej sekundy w chwili sprawdzenia." /></header>
 
-		{#if modern()}
-			<MachineTiles host={h} report={r} limits={data.limits} {adv} {fresh} {uptime} {rate} {mhz}/>
-		{:else}
-		<div class="grid">
-			<div class="card small info">
-				<h3>{tr("Komputer i system")}</h3>
-				{#if s.machine?.product || s.machine?.version}<p><b>{tr([s.machine.vendor, s.machine.version || s.machine.product].filter(Boolean).join(' '))}</b>{#if adv && s.machine.product}{tr(' ')}({tr(s.machine.product)}){/if}</p>{/if}
-				<p>{tr(s.os)} {tr("· jądro")} {tr(s.kernel)}</p>
-				<p>{tr("Nazwa:")} {tr(s.hostname)}{#if s.system?.bootTime}{tr(' ')}{tr("· włączony")} {tr(when(s.system.bootTime))}{/if}</p>
-				{#if s.system}<p>{tr("Procesy:")} {tr(s.system.procs)} {tr("· zalogowani:")} {tr(s.system.users)}{#if s.system.failedUnits != null}{tr(' ')}{tr("· usługi z błędem:")} {tr(s.system.failedUnits)}{/if}</p>
-				<p>{tr("Aktualizacje systemu:")} {tr(s.system.updates == null ? 'nie wiadomo' : s.system.updates ? `${s.system.updates} (w tym bezpieczeństwa: ${s.system.securityUpdates ?? 0})` : 'brak')}{#if s.system.rebootRequired}{tr(' ')}· <b>{tr("wymaga ponownego uruchomienia")}</b>{/if}</p>{/if}
-				{#if s.machine?.bios && adv}<p>{tr("BIOS")} {tr(s.machine.bios)}</p>{/if}
-				<p class="mute">{tr("Agent w wersji")} {tr(s.agent)} {tr("· połączenie:")} {tr(h.target)}</p>
-			</div>
-			<div class="card small info">
-				<h3>{tr("Procesor")}</h3>
-				<p><b>{tr(s.cpuModel)}</b></p>
-				<p>{tr(s.cores)} {tr("rdzenie")}{#if s.cpuMhz}{tr(' ')}{tr("· teraz")} {tr(mhz(s.cpuMhz))}{/if}{#if s.cpuMaxMhz}{tr(' ')}{tr("· maks.")} {tr(mhz(s.cpuMaxMhz))}{/if}{#if s.governor && adv}{tr(' ')}{tr("· tryb")} {tr(s.governor)}{/if}</p>
-				<p>{tr("Obciążenie (1 / 5 / 15 min):")} {tr(s.load.join(' / '))}</p>
-				{#if coresNow.length}
-					<div class="cores">{#each coresNow as c, i}<div class="core" title={tr(`Rdzeń ${i + 1}: ${c}%`)}><span class="bar"><span style="width: {c}%"></span></span><span class="mute xs num">{tr(i + 1)}: {tr(c)}%</span></div>{/each}</div>
-				{/if}
-				{#if s.temps?.length}<p>{tr("Czujniki:")} {tr(s.temps.map((/** @type {any} */ t) => `${t.label || t.chip} ${Math.round(t.c)}°C`).join(' · '))}</p>{/if}
-				{#if s.fans?.length}<p>{tr("Wentylator:")} {tr(s.fans.join(', '))} {tr("obr./min")}</p>{/if}
-			</div>
-			<div class="card small info">
-				<h3>{tr("Grafika")}</h3>
-				{#each s.gpus ?? [] as g}
-					<p><b>{tr(gpuName(g))}</b>{#if adv}{tr(' ')}({tr(g.driver)}){/if}</p>
-					<p>{tr("Praca:")} {tr(g.busy == null ? 'nie wiadomo' : `${g.busy}%`)}{#if g.mhz}{tr(' ')}{tr("· taktowanie")} {tr(mhz(g.mhz))}{#if g.maxMhz}{tr(' ')}{tr("z")} {tr(mhz(g.maxMhz))}{/if}{/if}{#if g.temp != null}{tr(' ')}· {tr(g.temp)}{tr("°C")}{/if}</p>
-					{#if g.vramTotal}<p>{tr("Pamięć karty:")} {tr(bytes(g.vramUsed))} {tr("z")} {tr(bytes(g.vramTotal))}</p>{/if}
-				{:else}
-					<p class="mute">{tr((s.agent ?? 0) < 2 ? 'Starszy agent nie podaje karty graficznej. Uruchom „npm run host-setup”.' : 'Maszyna nie pokazuje karty graficznej.')}</p>
-				{/each}
-			</div>
-			<div class="card small info">
-				<h3>{tr("Pamięć")}</h3>
-				<p>{tr("Zajęte")} {tr(bytes(s.mem.total - s.mem.available))} {tr("z")} {tr(bytes(s.mem.total))} ({tr(r.mem)}{tr("%) · wolne dla programów")} {tr(bytes(s.mem.available))}</p>
-				{#if s.memDetail}<p>{tr("Pamięć podręczna plików:")} {tr(bytes(s.memDetail.cached + s.memDetail.buffers))}{#if adv}{tr(' ')}{tr("· współdzielona")} {tr(bytes(s.memDetail.shared))}{/if}</p>{/if}
-				<p>{tr("Plik wymiany:")} {tr(s.mem.swapTotal ? `${bytes(s.mem.swapTotal - s.mem.swapFree)} z ${bytes(s.mem.swapTotal)}` : 'brak')}</p>
-			</div>
-			<div class="card small info">
-				<h3>{tr("Dyski")}</h3>
-				{#each s.drives ?? [] as d}
-					<p><b>{tr(d.name)}</b>{#if d.model}{tr(' ')}{tr(d.model)}{/if} · {tr(d.ssd ? 'SSD' : 'HDD')} · {tr(bytes(d.size))} {tr("· odczyt")} {tr(rate(d.readBps))} {tr("· zapis")} {tr(rate(d.writeBps))}</p>
-				{/each}
-				{#each r.disks as d}<p>{tr(d.mount)}{tr(": wolne")} {tr(bytes(d.avail))} {tr("z")} {tr(bytes(d.used + d.avail))} ({tr(d.pct)}{tr("% zajęte)")}{#if adv}{tr(' ')}· {tr(d.path)}{/if}</p>{/each}
-			</div>
-			<div class="card small info">
-				<h3>{tr("Sieć")}</h3>
-				{#each ifaces as i}
-					<p><b>{tr(i.name)}</b> {tr(i.wifi ? '(Wi‑Fi)' : /^wg/.test(i.name) ? '(WireGuard)' : '')} · {tr(i.state === 'up' ? 'połączona' : i.state === 'unknown' ? 'aktywna' : 'rozłączona')}{#if i.ip}{tr(' ')}· {tr(i.ip)}{/if}{#if i.mbit}{tr(' ')}{tr("· łącze")} {tr(i.mbit)} {tr("Mb/s")}{/if} · ↑ {tr(rate(i.txBps))} ↓ {tr(rate(i.rxBps))}</p>
-				{:else}
-					<p class="mute">{tr("Starszy agent nie podaje kart sieciowych.")}</p>
-				{/each}
-			</div>
-			{#if s.power?.batteries?.length}
-				<div class="card small info">
-					<h3>{tr("Zasilanie")}</h3>
-					<p>{tr(s.power.ac === false ? 'Na baterii' : 'Na zasilaczu')} {tr("· bateria")} {tr(s.power.batteries[0].percent)}% ({tr(s.power.batteries[0].status)})</p>
-					{#if s.batteryHealth?.percent != null}<p>{tr("Stan baterii:")} {tr(s.batteryHealth.percent)}{tr("% pierwotnej pojemności")}{#if s.batteryHealth.cycles}{tr(' ')}· {tr(s.batteryHealth.cycles)} {tr("cykli ładowania")}{/if}</p>{/if}
-				</div>
-			{/if}
-			{#if s.top}
-				<div class="card small info">
-					<h3>{tr("Programy, które zużywają najwięcej")} <Help text="Procesor: średnio od uruchomienia programu. Pamięć: ile RAM zajmuje teraz." /></h3>
-					<table class="top">
-						<thead><tr><th>{tr("Procesor")}</th><th></th><th>{tr("Pamięć")}</th><th></th></tr></thead>
-						<tbody>
-							{#each s.top.cpu.slice(0, 5) as p, i}
-								<tr><td>{tr(p.name)}{#if adv}{tr(' ')}<span class="mute">({tr(p.pid)})</span>{/if}</td><td>{tr(p.cpu)}%</td><td>{tr(s.top.mem[i]?.name ?? '')}</td><td>{tr(s.top.mem[i] ? bytes(s.top.mem[i].rss) : '')}</td></tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-		</div>
-		{/if}
+		<MachineTiles host={h} report={r} limits={data.limits} {adv} {fresh} {uptime} {rate} {mhz}/>
 	</section>
 {/if}
 
@@ -442,11 +283,6 @@
 	.empty ol { padding-left: 20px; display: grid; gap: 6px; }
 	.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1s ease-in-out infinite; }
 	@keyframes pulse { 50% { opacity: 0.3; } }
-	.fact { display: flex; flex-direction: column; gap: 6px; min-height: 150px; }
-	.lab { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: var(--t-sm); font-weight: 500; }
-	.v { display: flex; align-items: center; gap: 6px; font-size: var(--t-num); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-	.note { font-size: var(--t-xs); color: var(--ink-3); }
-	.grid-4 :global(.spark.mini) { margin-top: auto; }
 	.svc { display: grid; gap: 12px; }
 	.svc .row { gap: 10px; }
 	.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
@@ -461,11 +297,5 @@
 	.log { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; margin: 0; }
 	.log.short { max-height: 200px; }
 	h3 { margin: 0 0 6px; font-size: var(--t-md); display: flex; align-items: center; gap: 6px; }
-	.info p { margin: 4px 0; }
-	.grid { margin-top: 0; }
-	.cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin: 6px 0; }
-	.core .bar { height: 6px; margin-bottom: 2px; }
-	.top td, .top th { padding: 4px 8px 4px 0; }
-	.top td:nth-child(2), .top td:nth-child(4) { text-align: right; padding-right: 14px; white-space: nowrap; }
 	@media (max-width: 640px) { .kv { grid-template-columns: 1fr; } .kv dd { margin-bottom: 6px; } }
 </style>

@@ -14,7 +14,7 @@
 	let q = $state('');
 	const tr = useTr();
 	const g = $derived(GLOSSARY.filter(([t, d, e]) => !q || matches([t, d, e, tr(t), tr(d)].join(' '), q)));
-	// Modern look: one search for topics, questions and the glossary; quick cards open a topic.
+	// One search for topics, questions and the glossary; quick cards open a topic.
 	const QUICK = [
 		['bad', 'bad', 'Coś jest na czerwono', 'Sprawdź wszystko i napraw przyciskiem', 'p-diagnostyka'],
 		['restart', 'run', 'Aktualizacja serwera się nie udała', 'Przyczyna i naprawa krok po kroku', 'p-aktualizacja'],
@@ -232,61 +232,34 @@
 {/snippet}
 
 {#snippet gloss()}
-	<header><h2>{tr("Słowniczek")}</h2>{#if data.look === 'classic'}<input class="search" bind:value={q} placeholder={tr("Szukaj pojęcia…")} aria-label={tr("Szukaj pojęcia")} />{/if}</header>
+	<header><h2>{tr("Słowniczek")}</h2></header>
 	<dl class="gl">
 		{#each g as [t, d, e]}<dt>{tr(t)}</dt><dd>{tr(d)}<br /><span class="mute small">{tr("Przykład z LisekMovie:")} {tr(e)}</span></dd>{/each}
 	</dl>
 {/snippet}
 
-{#if data.look === 'classic'}
-	<section class="section">
-		<h1>{tr("Pomoc")}</h1>
-		<p class="lede">{tr("Wszystko, co trzeba wiedzieć, żeby korzystać z panelu, bez znajomości programowania.")}</p>
-	</section>
-
-	<section class="section">
-		{@render colours()}
-	</section>
-
-	<section class="section" id="tryby">
-		{@render modes()}
-	</section>
-
-	<section class="section" id="maszyna">
-		{@render machine()}
-	</section>
-
-	<section class="section">
-		{@render faq()}
-	</section>
-
-	<section class="section">
-		{@render gloss()}
-	</section>
-{:else}
-	<div class="lk" bind:this={box}>
-		<Head title="Pomoc" text="Wszystko, co trzeba wiedzieć, bez znajomości programowania." />
-		<div class="card find">
-			<label for="find">{tr("W czym pomóc?")}</label>
-			<div class="in"><Icon name="search" size={20} /><input id="find" type="search" bind:value={q} placeholder={tr("np. dysk, zaproszenie, kopia bazy")} /></div>
-			{#if q.trim()}<p class="small mute" role="status">{tr(hits ? `Znalezione tematy: ${hits}` : 'Nic nie znaleziono. Spróbuj krótszego słowa.')}</p>{/if}
-		</div>
-		{#if !q.trim()}
-			<div class="lk-h"><h2>{tr("Najczęstsze sprawy")}</h2></div>
-			<div class="quick">
-				{#each QUICK as [icon, level, title, text, id]}
-					<a class="card lk-card lvl-{level}" href="#{id}" onclick={(e) => { e.preventDefault(); openTopic(id); }}><span class="lk-tile"><Icon name={icon} size={18} /></span><b>{tr(title)}</b><span class="small mute">{tr(text)}</span></a>
-				{/each}
-			</div>
-		{/if}
-		<div class="lk-split" class:one={!!q.trim()}>
-			<section id="maszyna">{@render machine()}</section>
-			{#if !q.trim()}<div class="side"><section>{@render colours()}</section><section id="tryby">{@render modes()}</section></div>{/if}
-		</div>
-		<section>{@render faq()}</section>
-		<section>{@render gloss()}</section>
+<div class="lk" bind:this={box}>
+	<Head title="Pomoc" text="Wszystko, co trzeba wiedzieć, bez znajomości programowania." />
+	<div class="card find">
+		<label for="find">{tr("W czym pomóc?")}</label>
+		<div class="in"><Icon name="search" size={20} /><input id="find" type="search" bind:value={q} placeholder={tr("np. dysk, zaproszenie, kopia bazy")} /></div>
+		{#if q.trim()}<p class="small mute" role="status">{tr(hits ? `Znalezione tematy: ${hits}` : 'Nic nie znaleziono. Spróbuj krótszego słowa.')}</p>{/if}
 	</div>
-{/if}
+	{#if !q.trim()}
+		<div class="lk-h"><h2>{tr("Najczęstsze sprawy")}</h2></div>
+		<div class="quick">
+			{#each QUICK as [icon, level, title, text, id]}
+				<a class="card lk-card lvl-{level}" href="#{id}" onclick={(e) => { e.preventDefault(); openTopic(id); }}><span class="lk-tile"><Icon name={icon} size={18} /></span><b>{tr(title)}</b><span class="small mute">{tr(text)}</span></a>
+			{/each}
+		</div>
+	{/if}
+	<div class="lk-split" class:one={!!q.trim()}>
+		<section id="maszyna">{@render machine()}</section>
+		{#if !q.trim()}<div class="side"><section>{@render colours()}</section><section id="tryby">{@render modes()}</section></div>{/if}
+	</div>
+	<section>{@render faq()}</section>
+	<section>{@render gloss()}</section>
+</div>
 
 <style>
 	.legend, .gl { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr); gap: 10px 18px; margin: 0; }

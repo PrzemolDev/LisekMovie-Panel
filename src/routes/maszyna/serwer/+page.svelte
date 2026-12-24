@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
@@ -73,7 +71,7 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Serwer LisekMovie")}</h1><Help text="Wersja serwera, kopie bazy danych (filmy, konta, postępy oglądania) i ustawienia serwera. Każda zmiana zapisuje się w dzienniku zdarzeń." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['server','Proces serwera',data.service ? (data.service.running ? 'działa':'nie działa') : data.offline ? 'nie wiadomo' : null],
 			['database','Kopie bazy danych',B.ready && !backups.error ? backups.files?.length : null],

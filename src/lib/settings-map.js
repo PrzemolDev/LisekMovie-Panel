@@ -1,5 +1,5 @@
 // What is where in Settings: the sections, the old addresses and what the search finds.
-/** Sections of Settings in the modern look: [id, label, icon, what is there]. */
+/** Sections of Settings: [id, label, icon, what is there]. */
 export const SETTINGS_TABS = [
 	['konto', 'Konto i bezpieczeństwo', 'shield', 'Hasło, klucze, urządzenia'],
 	['osoby', 'Osoby i role', 'user', 'Kto ma dostęp i co może'],
@@ -38,7 +38,7 @@ export const SETTINGS_FIND = [
 	['Język', settingsHref('wyglad'), 'polski angielski english language'],
 	['Motyw: jasny albo ciemny', settingsHref('wyglad'), 'dark light theme kolory'],
 	['Tryb prosty albo zaawansowany', settingsHref('wyglad'), 'mode simple advanced'],
-	['Nowy albo klasyczny widok', settingsHref('wyglad'), 'układ wygląd gęstość classic look'],
+	['Gęstość widoku', settingsHref('wyglad'), 'układ wygląd gęstość density'],
 	['Kopie panelu', settingsHref('kopie'), 'backup przywróć przenieś na inny komputer eksport restore move'],
 	['Aktualizacja panelu', settingsHref('kopie') + '#aktualizacja', 'nowa wersja update version'],
 	['Jak często panel sprawdza GitHuba', settingsHref('zaawansowane'), 'odświeżanie progi sekundy refresh'],

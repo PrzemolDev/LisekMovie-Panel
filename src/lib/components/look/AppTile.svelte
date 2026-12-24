@@ -1,4 +1,4 @@
-<!-- One app in the modern look: version, state of its tests and what waits for a release. -->
+<!-- One app on the Overview: version, state of its tests and what waits for a release. -->
 <script>
 	import { useTr } from '#lib/i18n.js';
 	import { ago } from '#lib/format.js';

@@ -8,7 +8,7 @@ import { bytes } from '#lib/format.js';
 const mins = (/** @type {number|null} */ m) => (m == null ? '—' : m >= 1 ? `${Math.floor(m)} min ${Math.round((m % 1) * 60)} s` : `${Math.round(m * 60)} s`);
 
 /** The four numbers at the top of the overview, each with a trend and a plain-language note.
- * `chart` is the same history with dates, for the big chart of the modern look. */
+ * `chart` is the same history with dates, for the big chart. */
 function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any} */ host) {
 	const daily = dailyRuns(collectRuns(snap), 14);
 	const w = windowStats(daily, 7);

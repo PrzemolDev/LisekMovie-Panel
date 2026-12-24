@@ -1,4 +1,4 @@
-<!-- Pliki in the new look: drop films on top, watch them arrive, then browse, open and tidy up the folders. -->
+<!-- Pliki: drop films on top, watch them arrive, then browse, open and tidy up the folders. -->
 <script>
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';

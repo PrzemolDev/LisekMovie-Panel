@@ -1,8 +1,8 @@
 import { invalidateAll } from '$app/navigation';
 
 /**
- * Save a view preference (mode, theme, density, language, look) in a cookie and apply it at once, without a reload.
- * @param {{ mode?: string, theme?: string, density?: string, lang?: string, look?: string }} pref
+ * Save a view preference (mode, theme, density, language) in a cookie and apply it at once, without a reload.
+ * @param {{ mode?: string, theme?: string, density?: string, lang?: string }} pref
  * @param {{ mode: string, density: string }} now the current values, for the ones not being changed
  */
 export async function setPref(pref, now) {

@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
@@ -62,7 +60,7 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Harmonogram i strażnik")}</h1><Help text="Zadania, które maszyna robi sama o wybranej porze, nawet gdy panel jest wyłączony, i strażnik, który podnosi serwer, gdy ten padnie." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['shield','Strażnik serwera',wd ? (gaveUp ? 'nie działa' : wd.on ? 'włączony' : 'wyłączony') : null],
 			['calendar','Włączone zadania',sched?.tasks?.filter((/** @type {any} */ t)=>t.spec).length],

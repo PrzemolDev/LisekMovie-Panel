@@ -52,7 +52,7 @@ function alerts(/** @type {any} */ snap, /** @type {any} */ h, /** @type {Set<st
 }
 
 export function load({ locals }) {
-	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref, look: locals.look };
+	const prefs = { mode: locals.mode, theme: locals.theme, density: locals.density, lang: locals.lang, langPref: locals.langPref };
 	if (!locals.user) return { user: null, ...prefs };
 	const { db, collector, updater, host, delayed } = app();
 	const s = collector.get();

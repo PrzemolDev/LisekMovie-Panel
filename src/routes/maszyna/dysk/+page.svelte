@@ -2,8 +2,6 @@
 	import { page } from '$app/state';
 	import DeviceCharts from '#lib/components/DeviceCharts.svelte';
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
@@ -49,7 +47,7 @@
 
 <section class="section">
 	<header><h1>{tr("Dysk i sprzątanie")}</h1><Help text="Ile miejsca zostało na dyskach maszyny, co je zajmuje i co można bezpiecznie usunąć. Panel usuwa tylko rzeczy, które da się odtworzyć (pliki kompilacji, pamięć podręczną, stare logi). Filmów, seriali i muzyki nigdy nie rusza." /></header>
-	{#if modern() && data.configured && data.ok}
+	{#if data.configured && data.ok}
 		<MachineFacts items={[
 			['disk','Wolne miejsce',fullest ? bytes(fullest.avail) : null],
 			['calendar','Do zapełnienia',fullest?.forecast?.days != null ? days(fullest.forecast.days) : null],
@@ -88,7 +86,7 @@
 	{/if}
 </section>
 
-{#if modern() && data.ok}
+{#if data.ok}
 	<DeviceCharts status={data.status} history={data.history} disksOnly gap={750000} range="24 h"/>
 {/if}
 {#if data.cleanup}

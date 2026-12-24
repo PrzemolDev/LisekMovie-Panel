@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
@@ -46,7 +44,7 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Diagnostyka")}</h1><Help text="Jedno kliknięcie sprawdza wszystko, co zwykle się psuje: czy serwer odpowiada, baza działa, jest miejsce na dysku, usługi działają, jest internet, karta graficzna i certyfikat HTTPS. Gdy panel umie coś naprawić, przy problemie jest przycisk. Najpierw pokaże, co zrobi, i zapyta o zgodę." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['bad','Do naprawy',list.length ? bad : null],['warn','Do sprawdzenia',list.length ? warn : null],
 			['ok','Zaliczone',list.length ? list.filter(c=>c.level==='ok').length : null]
@@ -75,12 +73,12 @@
 			{/if}
 			<Verdict hero v={summary} />
 			{#if at}<p class="small mute">{tr("Sprawdzono o")} {tr(at)}.</p>{/if}
-			 {#if modern() && list.length}
+			 {#if list.length}
 				<label><input type="checkbox" bind:checked={problemsOnly}/> {tr('Tylko problemy')}</label>
 				{#if problemsOnly && !bad && !warn}<p>{tr('Brak wyników')}</p>{/if}
 			{/if}
 			<ul class="list">
-				{#each list.filter(c => !modern() || !problemsOnly || c.level === 'bad' || c.level === 'warn') as c (c.id)}
+				{#each list.filter(c => !problemsOnly || c.level === 'bad' || c.level === 'warn') as c (c.id)}
 					<li class="row lvl-{c.level}">
 						<span class="ic"><Icon name={c.level === 'info' ? 'info' : c.level} size={18} /></span>
 						<div class="what">

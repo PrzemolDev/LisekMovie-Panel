@@ -1,10 +1,6 @@
 <script>
-	import { setContext } from 'svelte';
 	import { useTr } from '#lib/i18n.js';
 	import { page } from '$app/state';
-	// One choice for the whole panel: Settings → Appearance.
-	const modern = $derived(page.data.look !== 'classic');
-	setContext('machineLayout', () => modern);
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
 	import Icon from '#lib/components/Icon.svelte';
@@ -51,7 +47,7 @@
 </script>
 
 <svelte:window onresize={showOpen} />
-<div class:modern>
+<div class="machine">
 <nav class="sub" bind:this={bar} aria-label={tr("Maszyna")}>
 	{#each TABS as [href, label, icon]}
 		{@const c = count[href]}
@@ -62,16 +58,16 @@
 </div>
 
 <style>
-	.modern .sub { flex-wrap:wrap; overflow:visible; padding-bottom:8px; }
-	.modern .sub a { padding:0 10px; border:0; border-radius:var(--radius); }
-	.modern .sub a.on { background:var(--gold-soft); }
-	.modern :global(.section > header:has(h1)) { padding:16px; border-radius:var(--radius-lg); border:1px solid var(--line); background:linear-gradient(115deg,var(--gold-soft),transparent 65%),var(--surface); }
-	.modern :global(.section) { margin:18px 0; }
-	.modern :global(.card h2 .ico) { color:var(--gold-ink); }
-	.modern :global(.section input[type=search]) { margin:10px 0; }
+	.machine .sub { flex-wrap:wrap; overflow:visible; padding-bottom:8px; }
+	.machine .sub a { padding:0 10px; border:0; border-radius:var(--radius); }
+	.machine .sub a.on { background:var(--gold-soft); }
+	.machine :global(.section > header:has(h1)) { padding:16px; border-radius:var(--radius-lg); border:1px solid var(--line); background:linear-gradient(115deg,var(--gold-soft),transparent 65%),var(--surface); }
+	.machine :global(.section) { margin:18px 0; }
+	.machine :global(.card h2 .ico) { color:var(--gold-ink); }
+	.machine :global(.section input[type=search]) { margin:10px 0; }
 	@media (max-width: 700px) {
 		/* One row to swipe; it fades at the edge to show that there is more. */
-		.modern .sub { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 40px; mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+		.machine .sub { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 40px; mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 	}
 
 	.sub { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 14px 0 4px; border-bottom: 1px solid var(--line); }

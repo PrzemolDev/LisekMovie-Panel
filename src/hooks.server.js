@@ -33,7 +33,6 @@ export async function handle({ event, resolve }) {
 	event.locals.langPref = lp === 'pl' || lp === 'en' ? lp : 'auto';
 	event.locals.lang = pickLang(lp, event.request.headers.get('accept-language'));
 	event.locals.density = event.cookies.get('lmp_density') === 'compact' ? 'compact' : 'comfortable';
-	event.locals.look = event.cookies.get('lmp_look') === 'classic' ? 'classic' : 'modern';
 
 	// The public status page, only when switched on (PANEL_PUBLIC_STATUS=1).
 	const isOpen = OPEN.some((p) => path === p || path.startsWith(p + '/')) || (process.env.PANEL_PUBLIC_STATUS === '1' && (path === '/status' || path === '/status/json'));

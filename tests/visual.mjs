@@ -8,7 +8,6 @@
 //   - nothing sticks out sideways (no horizontal scrolling),
 //   - every button and link on the phone is at least 40 px tall (44 px for the main controls),
 //   - every button, link and form field has a name a screen reader can read,
-//   - the pages with two looks work in both (the classic one is checked in simple and advanced mode too),
 //   - icons are not the only sign of a state (each status chip has a word in it).
 // Screenshots go to test-results/visual/ so they can be looked at (CI keeps them as an artifact).
 import { spawn } from 'node:child_process';
@@ -31,8 +30,6 @@ const procs = [
 	})
 ];
 const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/komputer', '/komputer/dodaj', ...['', '/terminal', '/pliki', '/narzedzia', '/bezpieczenstwo'].map((t) => `/komputer/local${t}`), '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['konto', 'osoby', 'repozytoria', 'maszyna', 'powiadomienia', 'wyglad', 'kopie', 'zaawansowane'].map((t) => `/ustawienia?zakladka=${t}`)].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
-// These also come in the classic look (a switch at the top right).
-const CLASSIC = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/zdrowie', '/pomoc', '/ustawienia', '/dziennik'].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);
 /** @type {string[]} */
 const problems = [];
@@ -78,17 +75,15 @@ try {
 			const page = await own.newPage();
 			/** @type {string[]} */
 			let errors = [];
-			let shownLook = '';
 			page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 			page.on('pageerror', (e) => errors.push(e.message));
 			for (const mode of ['simple', 'advanced']) {
 				await page.request.post(base + '/api/mode', { data: { mode } });
-				for (const [path, look] of [...PAGES.map((p) => [p, 'modern']), ...CLASSIC.map((p) => [p, 'classic'])]) {
-					if (look !== shownLook) await page.request.post(base + '/api/mode', { data: { look: (shownLook = look) } });
+				for (const path of PAGES) {
 					errors = [];
 					await page.goto(base + path);
 					await page.waitForTimeout(500);
-					const where = `${theme}/${mode}/${view} ${path}${look === 'classic' ? ' (classic)' : ''}`;
+					const where = `${theme}/${mode}/${view} ${path}`;
 					if (process.env.VERBOSE) console.log(where);
 					const r = await page.evaluate((phone) => {
 						const out = { overflow: 0, small: /** @type {string[]} */ ([]), unnamed: /** @type {string[]} */ ([]), mute: /** @type {string[]} */ ([]) };
@@ -130,7 +125,7 @@ try {
 						});
 						for (const t of pl) polish.add(`${path}\t${t}`);
 					}
-					await page.screenshot({ path: `${outDir}/${theme}-${mode}-${view}${look === 'classic' ? '-classic' : ''}${path.replace(/\W+/g, '_') || '_'}.png`, fullPage: true });
+					await page.screenshot({ path: `${outDir}/${theme}-${mode}-${view}${path.replace(/\W+/g, '_') || '_'}.png`, fullPage: true });
 				}
 			}
 			await own.close();
@@ -152,27 +147,16 @@ try {
 			} else problems.push('bell: expected alerts from the mock data');
 		}
 		if (theme === 'dark') {
-			// Look switch: the choice in Settings changes every page at once, survives a reload, and it goes back.
-			await page.request.post(base + '/api/mode', { data: { look: 'modern' } });
-			await page.goto(base + '/ustawienia?zakladka=wyglad');
-			await page.click('button.choice:has-text("Klasyczny widok")');
-			await page.waitForSelector('.lk', { state: 'detached', timeout: 5000 }).catch(() => problems.push('look: the choice did not bring the classic look'));
-			await page.goto(base + '/ci');
-			if (await page.locator('.lk').count()) problems.push('look: the classic look did not stay on another page');
-			await page.goto(base + '/ustawienia?zakladka=wyglad');
-			await page.click('button.choice:has-text("Nowy widok")');
-			await page.waitForSelector('.lk', { timeout: 5000 }).catch(() => problems.push('look: the choice did not bring the new look back'));
-			await page.goto(base + '/ci'); // the next address must be a new page, not only another #
 			// Old links with a # open the right settings tab; Help search narrows the topics.
 			await page.goto(base + '/ustawienia#konto');
-			await page.waitForURL(/zakladka=konto/, { timeout: 5000 }).catch(() => problems.push('look: /ustawienia#konto did not open the Konto tab'));
+			await page.waitForURL(/zakladka=konto/, { timeout: 5000 }).catch(() => problems.push('links: /ustawienia#konto did not open the Konto tab'));
 			await page.goto(base + '/pomoc');
 			const topics = () => page.locator('.lk details:visible').count();
 			const all = await topics();
 			await page.fill('#find', 'zaproszenie');
 			await page.waitForTimeout(200);
 			const some = await topics();
-			if (!(some > 0 && some < all)) problems.push(`look: help search shows ${some} of ${all} topics`);
+			if (!(some > 0 && some < all)) problems.push(`help: search shows ${some} of ${all} topics`);
 		}
 		if (theme === 'light') {
 			// Language switch in Settings: the page changes language at once, without a reload, and back.

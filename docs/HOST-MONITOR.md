@@ -284,7 +284,7 @@ machine backups inside it are never shown) and any `EXTRA_DIRS` (`:`-separated).
 `/etc/lisek-panel/root.conf`. Paths travel as `p` + base64url, so names with spaces, Polish letters or
 shell characters are safe; the helper resolves symlinks and refuses anything outside those folders.
 
-- The new look (`Files.svelte`; the classic one is `Classic.svelte`, same data and actions) opens with a drop
+- The page (`Files.svelte`) opens with a drop
   field for files and whole folders. Before anything is sent, a window proposes the library and a name the
   server's scanner understands (`src/lib/media-names.js`: `Title (Year)/`, `Show/Season 01/Show S01E02`),
   reuses folders that exist, and leaves out films that are already there. "Another folder" keeps names.
@@ -421,9 +421,7 @@ a disk that reports a SMART failure, and a failed update. Each problem is sent o
 
 ## Device history and SMART (agent 11)
 
-Select the new layout in Maszyna to see GPU, drive and volume charts. The switch
-back to the classic layout is saved in this browser. Switching layouts does not
-change data collection. A connection to the server port is not a viewer count.
+Maszyna shows GPU, drive and volume charts. A connection to the server port is not a viewer count.
 
 Install Python 3 on the Linux host and update the agent with `npm run host-setup`
 from the panel directory. The agent reads Linux sysfs and local mounted filesystems.

@@ -23,16 +23,6 @@
 	const rd = $derived(r?.readiness);
 	const versions = $derived(r ? [...new Set([...r.releases.filter((/** @type {any} */ x) => !x.draft && !x.helper).map((/** @type {any} */ x) => x.tag), ...r.tags])].filter((t) => /^v?\d/.test(t)) : []);
 
-	// Verdict for the whole page: which apps have changes waiting and whether any version numbers disagree.
-	const waiting = $derived(data.repos.filter((/** @type {any} */ x) => x.ahead > 0));
-	const mismatched = $derived(data.repos.filter((/** @type {any} */ x) => x.versionIssues.some((/** @type {any} */ i) => i.level === 'warn')));
-	const pageV = $derived(
-		mismatched.length
-			? { level: 'warn', title: `Numery wersji się nie zgadzają: ${mismatched.map((/** @type {any} */ x) => x.label).join(', ')}`, text: 'Numer w kodzie różni się od wydanego. Szczegóły niżej, po wybraniu aplikacji.' }
-			: waiting.length
-				? { level: 'info', title: `Zmiany czekają na wydanie: ${waiting.map((/** @type {any} */ x) => x.label).join(', ')}`, text: 'Te aplikacje mają nowy kod, którego ludzie jeszcze nie dostali. Wybierz aplikację, żeby sprawdzić, czy jest gotowa do wydania.' }
-				: { level: 'ok', title: 'Wszystko wydane', text: 'Każda aplikacja ma wydaną najnowszą wersję kodu. Nic nie czeka.' }
-	);
 	let base = $state(''), head = $state('');
 	/** @type {any} */
 	let cmp = $state(null);
@@ -43,7 +33,6 @@
 		const res = await fetch(`/api/compare?repo=${encodeURIComponent(repo)}&base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`);
 		if (res.ok) cmp = await res.json(); else cmpErr = (await res.json().catch(() => ({}))).message ?? 'Nie udało się porównać.';
 	}
-	// Modern look.
 	const plugins = $derived(data.repos.filter((/** @type {any} */ x) => x.kind === 'plugin'));
 	const published = $derived((r?.releases ?? []).filter((/** @type {any} */ x) => !x.draft && !x.helper));
 	const current = $derived(published.find((/** @type {any} */ x) => x.tag.replace(/^v/, '') === String(r?.versions.release ?? '').replace(/^v/, '')));
@@ -113,84 +102,50 @@
 			{/if}
 {/snippet}
 
-{#if data.look === 'classic'}
-	<section class="section">
-		<h1>{tr("Wersje i wydania")}</h1>
-		<p class="lede">{tr("Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają.")}</p>
-		<Verdict hero v={pageV} />
-
-		{@render table()}
-	</section>
-
-	{#if r}
-		<section class="section">
-			<header><h2>{tr(r.label)}</h2><a class="btn ghost" href="/app/{r.full_name}">{tr("Szczegóły aplikacji")}<Icon name="chevron" size={16} /></a></header>
-			{@render issues()}
-
-			{#if rd}
-			<div class="card ready">
-				<h3>{tr("Gotowe do wydania?")} <Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></h3>
-				<Verdict compact v={{ level: rd.level, title: rd.title }} />
-				{@render checks()}
-				{@render release()}
-			</div>
-			{/if}
-
-			<div class="card compare">
-				<h3>{tr("Porównaj dwie wersje")} <Help text="Pokazuje listę zmian między dwiema wersjami, np. co nowego jest w 0.4.4 w porównaniu z 0.4.3." /></h3>
-				{@render compareForm()}
-			</div>
-
-			<h3 class="relh">{tr("Historia wydań")}</h3>
-			{#each r.releases as rel, i}<div class="gap"><Release {rel} {adv} open={i === 0} /></div>{:else}<p class="mute">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/each}
-		</section>
-	{/if}
-{:else}
-	<div class="lk">
-		<Head title="Wersje i wydania" text="Co ludzie mają zainstalowane i co czeka na wydanie." help="Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają."><CheckNow /></Head>
-		<div class="lk-tabs" role="group" aria-label={tr("Aplikacja")}>
-			{#each data.repos.filter((/** @type {any} */ x) => x.kind !== 'plugin') as x (x.full_name)}
-				<button class:on={x.full_name === repo} aria-pressed={x.full_name === repo} onclick={() => (repo = x.full_name)}><Icon name={x.icon} size={16} />{tr(x.label)}{#if x.readiness?.ready}<span class="chip lvl-ok"><Icon name="ok" size={13} />{tr("gotowa")}</span>{/if}</button>
-			{/each}
-			{#if plugins.length}
-				<select class="plug" class:on={r?.kind === 'plugin'} aria-label={tr("Pluginy")} value={r?.kind === 'plugin' ? repo : ''} onchange={(e) => { if (e.currentTarget.value) repo = e.currentTarget.value; }}><option value="">{tr("Pluginy…")}</option>{#each plugins as x (x.full_name)}<option value={x.full_name}>{tr(x.label)}</option>{/each}</select>
-			{/if}
-		</div>
-		{#if r}
-			<Facts items={[
-				['tag', 'Wydana wersja', r.versions.release ?? r.versions.tag ?? 'jeszcze żadna'],
-				['commit', 'Czeka na wydanie', r.ahead > 0 ? `${r.ahead} ${plural(r.ahead, 'zmiana', 'zmiany', 'zmian')}` : 'nic', 'run'],
-				['download', 'Pobrania tej wersji', current ? downloads(current) : '—', 'ok']
-			]} />
-			{#if rd}<Verdict hero v={{ level: rd.level, title: `${r.label}: ${rd.title}`, text: form?.relOk ?? '' }} />{/if}
-			{@render issues()}
-			<div class="lk-split">
-				{#if rd}
-					<section class="card lk-card">
-						<div class="lk-t"><Icon name="rocket" /><h3>{tr("Gotowe do wydania?")}</h3><Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></div>
-						<Ring pct={(okChecks / rd.checks.length) * 100} value={`${okChecks} z ${rd.checks.length}`} note="punktów w porządku" level={rd.level} />
-						{@render checks()}
-						<div class="rel">{@render release()}</div>
-					</section>
-				{/if}
-				<section class="card lk-card">
-					<div class="lk-t"><Icon name="download" /><h3>{tr("Pobrania wersji")}</h3><Help text="Ile razy pobrano pliki każdej z ostatnich wersji. GitHub podaje tylko sumę, bez podziału na dni." /></div>
-					{#if published.length}
-						<Bars rows={published.slice(0, 5).map((/** @type {any} */ x) => ({ label: x.tag, value: String(downloads(x)), n: downloads(x), note: ago(x.date) }))} />
-					{:else}<p class="mute small">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/if}
-					<div class="lk-links"><a href="/app/{r.full_name}">{tr("Szczegóły aplikacji")}</a><a href={r.url} target="_blank" rel="noopener">{tr("GitHub")}</a></div>
-				</section>
-			</div>
-			<section class="card lk-card">
-				<div class="lk-t"><Icon name="sort" /><h3>{tr("Porównaj dwie wersje")}</h3><Help text="Pokazuje listę zmian między dwiema wersjami, np. co nowego jest w 0.4.4 w porównaniu z 0.4.3." /></div>
-				{@render compareForm()}
-			</section>
-			<div class="lk-h"><h2>{tr("Historia wydań")}</h2></div>
-			{#each r.releases as rel, i (rel.tag + rel.date)}<Release {rel} {adv} open={i === 0} />{:else}<p class="mute">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/each}
+<div class="lk">
+	<Head title="Wersje i wydania" text="Co ludzie mają zainstalowane i co czeka na wydanie." help="Wydanie (release) to gotowa wersja programu z plikami do pobrania dla ludzi. Tu widać, jaka wersja jest wydana, co czeka na wydanie i czy numery wersji się zgadzają."><CheckNow /></Head>
+	<div class="lk-tabs" role="group" aria-label={tr("Aplikacja")}>
+		{#each data.repos.filter((/** @type {any} */ x) => x.kind !== 'plugin') as x (x.full_name)}
+			<button class:on={x.full_name === repo} aria-pressed={x.full_name === repo} onclick={() => (repo = x.full_name)}><Icon name={x.icon} size={16} />{tr(x.label)}{#if x.readiness?.ready}<span class="chip lvl-ok"><Icon name="ok" size={13} />{tr("gotowa")}</span>{/if}</button>
+		{/each}
+		{#if plugins.length}
+			<select class="plug" class:on={r?.kind === 'plugin'} aria-label={tr("Pluginy")} value={r?.kind === 'plugin' ? repo : ''} onchange={(e) => { if (e.currentTarget.value) repo = e.currentTarget.value; }}><option value="">{tr("Pluginy…")}</option>{#each plugins as x (x.full_name)}<option value={x.full_name}>{tr(x.label)}</option>{/each}</select>
 		{/if}
-		<details class="card all"><summary>{tr("Wszystkie aplikacje w jednej tabeli")}</summary>{@render table()}</details>
 	</div>
-{/if}
+	{#if r}
+		<Facts items={[
+			['tag', 'Wydana wersja', r.versions.release ?? r.versions.tag ?? 'jeszcze żadna'],
+			['commit', 'Czeka na wydanie', r.ahead > 0 ? `${r.ahead} ${plural(r.ahead, 'zmiana', 'zmiany', 'zmian')}` : 'nic', 'run'],
+			['download', 'Pobrania tej wersji', current ? downloads(current) : '—', 'ok']
+		]} />
+		{#if rd}<Verdict hero v={{ level: rd.level, title: `${r.label}: ${rd.title}`, text: form?.relOk ?? '' }} />{/if}
+		{@render issues()}
+		<div class="lk-split">
+			{#if rd}
+				<section class="card lk-card">
+					<div class="lk-t"><Icon name="rocket" /><h3>{tr("Gotowe do wydania?")}</h3><Help text="Lista rzeczy, które warto sprawdzić przed wydaniem nowej wersji. Gdy wszystko jest zielone, można wydawać bez obaw." /></div>
+					<Ring pct={(okChecks / rd.checks.length) * 100} value={`${okChecks} z ${rd.checks.length}`} note="punktów w porządku" level={rd.level} />
+					{@render checks()}
+					<div class="rel">{@render release()}</div>
+				</section>
+			{/if}
+			<section class="card lk-card">
+				<div class="lk-t"><Icon name="download" /><h3>{tr("Pobrania wersji")}</h3><Help text="Ile razy pobrano pliki każdej z ostatnich wersji. GitHub podaje tylko sumę, bez podziału na dni." /></div>
+				{#if published.length}
+					<Bars rows={published.slice(0, 5).map((/** @type {any} */ x) => ({ label: x.tag, value: String(downloads(x)), n: downloads(x), note: ago(x.date) }))} />
+				{:else}<p class="mute small">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/if}
+				<div class="lk-links"><a href="/app/{r.full_name}">{tr("Szczegóły aplikacji")}</a><a href={r.url} target="_blank" rel="noopener">{tr("GitHub")}</a></div>
+			</section>
+		</div>
+		<section class="card lk-card">
+			<div class="lk-t"><Icon name="sort" /><h3>{tr("Porównaj dwie wersje")}</h3><Help text="Pokazuje listę zmian między dwiema wersjami, np. co nowego jest w 0.4.4 w porównaniu z 0.4.3." /></div>
+			{@render compareForm()}
+		</section>
+		<div class="lk-h"><h2>{tr("Historia wydań")}</h2></div>
+		{#each r.releases as rel, i (rel.tag + rel.date)}<Release {rel} {adv} open={i === 0} />{:else}<p class="mute">{tr("To repo nie ma jeszcze żadnego wydania.")}</p>{/each}
+	{/if}
+	<details class="card all"><summary>{tr("Wszystkie aplikacje w jednej tabeli")}</summary>{@render table()}</details>
+</div>
 
 <style>
 	tr { cursor: pointer; }

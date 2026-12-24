@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
@@ -36,7 +34,7 @@
 
 <section class="section">
 	<header><h1>{tr("Usługi systemowe")}</h1><Help text="Usługi to programy, które system uruchamia sam w tle: serwer LisekMovie, połączenie sieciowe, sprawdzanie aktualizacji i wiele innych. Ta strona pokazuje te, które się wyłączyły z błędem, dlaczego, i co można z nimi zrobić." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['alert','Usługi z błędem',U.ready && !un.error ? un.failed.length : null],
 			['server','Błędy usługi LisekMovie',U.ready && !un.error ? un.failed.filter((/** @type {any} */ u)=>u.isServer).length : null],

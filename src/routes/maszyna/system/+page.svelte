@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import { enhance } from '$app/forms';
@@ -104,7 +102,7 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("System maszyny")}</h1><Help text="System operacyjny maszyny, na której działa serwer: aktualizacje programów systemowych i włączanie / wyłączanie maszyny." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['download','Aktualizacje systemu',apt?.packages?.length],
 			['shield','Aktualizacje bezpieczeństwa',apt?.packages ? sec.length : null],

@@ -1,4 +1,4 @@
-<!-- Overview (Przegląd) in the modern look. -->
+<!-- Overview (Przegląd). -->
 <script>
 	import { useTr } from '#lib/i18n.js';
 	import { bytes } from '#lib/format.js';

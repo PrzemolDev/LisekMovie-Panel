@@ -48,7 +48,7 @@
 	const EXTRA = [
 		['/maszyna/uslugi', 'Maszyna: usługi systemowe', 'cpu'],
 		['/maszyna/dysk', 'Maszyna: dysk i sprzątanie', 'disk'],
-		['/ustawienia?zakladka=wyglad#wyglad', 'Ustawienia: wygląd, nowy albo klasyczny widok', 'eye'],
+		['/ustawienia?zakladka=wyglad#wyglad', 'Ustawienia: wygląd, język i gęstość', 'eye'],
 		['/ustawienia?zakladka=powiadomienia#powiadomienia', 'Ustawienia: powiadomienia', 'bell'],
 		['/ustawienia?zakladka=kopie#aktualizacja', 'Ustawienia: aktualizacja panelu', 'refresh'],
 		['/ustawienia?zakladka=kopie#kopie', 'Ustawienia: kopie panelu i przenoszenie', 'database'],
@@ -66,8 +66,7 @@
 	let bell = $state(false);
 	let more = $state(false);
 
-	const modern = $derived(data.look !== 'classic');
-	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href) || (modern && href === '/ustawienia' && page.url.pathname === '/dziennik'));
+	const active = (/** @type {string} */ href) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href) || (href === '/ustawienia' && page.url.pathname === '/dziennik'));
 	const current = $derived(NAV.find(([h]) => active(h)));
 	const title = $derived(
 		page.url.pathname.startsWith('/app/') ? 'Aplikacja' : page.url.pathname.startsWith('/run/') ? 'Uruchomienie testów' : (current?.[1] ?? 'LisekMovie Panel')
@@ -144,7 +143,7 @@
 	});
 
 	/** @param {Record<string, string>} pref */
-	/** @param {{ mode?: string, theme?: string, density?: string, lang?: string, look?: string }} pref */
+	/** @param {{ mode?: string, theme?: string, density?: string, lang?: string }} pref */
 	const setPref = (pref) => savePref(pref, data);
 	async function refresh() {
 		refreshing = true;

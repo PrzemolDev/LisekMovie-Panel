@@ -300,17 +300,6 @@ try {
 	assert.deepEqual(small, [], 'touch targets of 44 px');
 	step('phone');
 
-	// ---- the classic look: a file added during an upload no longer waits for ever ----
-	await p.request.post(`${base}/api/mode`, { data: { look: 'classic' } });
-	await p.goto(`${base}/maszyna/pliki?p=${encodeURIComponent(uploads)}`);
-	const old = p.locator('article input[type=file]');
-	await p.locator('table').first().waitFor();
-	writeFileSync(at('slow'), '');
-	await old.setInputFiles(chosen('pierwszy.bin', '1'));
-	await p.waitForTimeout(200);
-	await old.setInputFiles(chosen('drugi.bin', '2'));
-	await gone(() => existsSync(join(uploads, 'drugi.bin')), 'the second file is sent too');
-	step('classic look');
 	assert.deepEqual(errors, []);
 	await browser.close();
 	console.log('files: ok');

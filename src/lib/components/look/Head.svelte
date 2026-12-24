@@ -1,4 +1,4 @@
-<!-- Top of a page in the modern look: title, one sentence, "?" and the page's main actions. -->
+<!-- Top of a page: title, one sentence, "?" and the page's main actions. -->
 <script>
 	import { useTr } from '#lib/i18n.js';
 	import Help from '../Help.svelte';

@@ -1,6 +1,5 @@
 <script>
 	import { useTr, dateLocale } from '#lib/i18n.js';
-	import Help from '#lib/components/Help.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Facts from '#lib/components/look/Facts.svelte';
@@ -65,23 +64,16 @@
 	{#if data.more}<p><a class="btn ghost" href={`/dziennik?${qs ? qs + '&' : ''}przed=${data.more}`} data-sveltekit-noscroll><Icon name="down" size={16} />{tr("Starsze wpisy")}</a></p>{/if}
 {/snippet}
 
-{#if data.look === 'classic'}
-	<section class="section">
-		<header><h1>{tr("Dziennik zdarzeń")}</h1><Help text="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje." /></header>
-		{@render log()}
-	</section>
-{:else}
-	<div class="lk">
-		<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje." />
-		<Back />
-		<Facts items={[
-			['user', 'Logowania w 7 dni', data.week.logins],
-			['wrench', 'Akcje w 7 dni', data.week.actions],
-			['shield', 'Nieudane i odmowy w 7 dni', data.week.refused, data.week.refused ? 'warn' : 'ok']
-		]} />
-		<div class="log">{@render log()}</div>
-	</div>
-{/if}
+<div class="lk">
+	<Head title="Dziennik zdarzeń" text="Kto, co i kiedy zrobił w panelu." help="Wszystko, co ktoś zrobił w panelu: logowania, akcje na maszynie, pliki, terminal, zmiany ustawień i osób. Wpisów nie da się zmienić ani usunąć z panelu. Po roku panel sam je kasuje." />
+	<Back />
+	<Facts items={[
+		['user', 'Logowania w 7 dni', data.week.logins],
+		['wrench', 'Akcje w 7 dni', data.week.actions],
+		['shield', 'Nieudane i odmowy w 7 dni', data.week.refused, data.week.refused ? 'warn' : 'ok']
+	]} />
+	<div class="log">{@render log()}</div>
+</div>
 
 <style>
 	.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: end; }

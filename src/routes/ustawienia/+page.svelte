@@ -25,9 +25,7 @@
 	let { data, form } = $props();
 	let updating = $state(false);
 	const adv = $derived(data.mode === 'advanced');
-	// Modern look: a front page and one section at a time, kept in the address. Links with a # (from alerts and
-	// search) open their section. The classic look has everything on one page.
-	const classic = $derived(data.look === 'classic');
+	// A front page and one section at a time, kept in the address. Links with a # (from alerts and search) open their section.
 	const tab = $derived(settingsTab(page.url.searchParams.get('zakladka')) ?? (data.ghMessage ? 'konto' : ''));
 	const section = $derived(SETTINGS_TABS.find(([id]) => id === tab));
 	const HEADS = /** @type {Record<string, string>} */ ({
@@ -41,10 +39,10 @@
 		zaawansowane: 'Co kto robił w panelu i jak często panel sprawdza dane.'
 	});
 	// Forms come back to the section they were sent from.
-	const at = $derived(classic || !tab ? '' : `&zakladka=${tab}`);
+	const at = $derived(!tab ? '' : `&zakladka=${tab}`);
 	afterNavigate(() => {
 		const t = settingsTab(page.url.hash.slice(1));
-		if (!classic && t && t !== tab) goto(`/ustawienia?zakladka=${t}${page.url.hash}`, { replaceState: true });
+		if (t && t !== tab) goto(`/ustawienia?zakladka=${t}${page.url.hash}`, { replaceState: true });
 	});
 	// After "update and restart" the panel is down for a while, sometimes for less than a second: wait until
 	// another run of it answers, then reload.
@@ -73,17 +71,10 @@
 
 <svelte:head><title>{tr("Ustawienia · LisekMovie Panel")}</title></svelte:head>
 
-<div class={classic ? undefined : 'lk'}>
-	{#if classic}
-		<section class="section">
-			<h1>{tr("Ustawienia")}</h1>
-			<p class="lede">{tr("Wygląd, obserwowane repozytoria, powiadomienia, konto i dziennik zdarzeń.")}</p>
-		</section>
-	{:else}
-		{#if section}<Back /><Head title={section[1]} text={HEADS[tab]} />{:else}<Home home={data.home} off={data.machine.off} />{/if}
-	{/if}
+<div class="lk">
+	{#if section}<Back /><Head title={section[1]} text={HEADS[tab]} />{:else}<Home home={data.home} off={data.machine.off} />{/if}
 
-	{#if classic || tab === 'wyglad'}
+	{#if tab === 'wyglad'}
 		<section class="section" id="wyglad">
 			<header><h2>{tr("Wygląd")}</h2><Help text="Te ustawienia są zapisane w tej przeglądarce (ciasteczko). Na telefonie zmienisz je też w menu „Więcej”. Język „Automatyczny” bierze się z ustawień systemu i przeglądarki." /></header>
 			<div class="card look">
@@ -112,14 +103,6 @@
 					</div>
 				</div>
 				<div class="opt">
-					<span class="lbl">{tr("Układ stron")}</span>
-					<div class="choices" role="group" aria-label={tr("Układ stron")}>
-						{#each [['modern', 'Nowy widok', 'Najpierw odpowiedź, potem liczby i wykresy', 'dashboard'], ['classic', 'Klasyczny widok', 'Poprzedni wygląd wszystkich stron', 'compact']] as [id, label, text, icon]}
-							<button class="choice" class:on={data.look === id} aria-pressed={data.look === id} onclick={() => setPref({ look: id }, data)}><Icon name={icon} size={18} /><span><b>{tr(label)}</b><span class="xs">{tr(text)}</span></span></button>
-						{/each}
-					</div>
-				</div>
-				<div class="opt">
 					<span class="lbl">{tr("Gęstość")}</span>
 					{#if adv}
 						<div class="choices" role="group" aria-label={tr("Gęstość widoku")}>
@@ -140,7 +123,7 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'repozytoria'}
+	{#if tab === 'repozytoria'}
 		<section class="section" id="github">
 			<header><h2>{tr("GitHub")}</h2></header>
 			<div class="card">
@@ -165,7 +148,7 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'repozytoria'}
+	{#if tab === 'repozytoria'}
 		<section class="section">
 			<header><h2>{tr("Repozytoria")}</h2><Help text="Lista repozytoriów, które panel obserwuje. Usunięcie z listy nic nie zmienia na GitHubie, panel po prostu przestaje je pokazywać." /></header>
 			{#if form?.repoError}<p class="err" role="alert">{tr(form.repoError)}</p>{/if}
@@ -206,7 +189,7 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'zaawansowane'}
+	{#if tab === 'zaawansowane'}
 		<section class="section">
 			<header><h2>{tr("Progi i odświeżanie")}</h2></header>
 			{#if form?.setError}<p class="err" role="alert">{tr(form.setError)}</p>{/if}
@@ -220,7 +203,7 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'powiadomienia'}
+	{#if tab === 'powiadomienia'}
 		<section class="section" id="powiadomienia">
 			<header><h2>{tr("Powiadomienia")}</h2><Help text="Panel może sam dać znać, gdy coś się stanie: testy przestały przechodzić, znowu działają, wyszła nowa wersja. Wiadomość przychodzi na Discorda, na e-mail albo do innego programu (webhook). Adresy są przechowywane tylko na serwerze panelu." /></header>
 			{#if form?.notifyOk}<p class="ok" role="status">{tr(form.notifyOk)}</p>{/if}
@@ -264,11 +247,11 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'kopie'}
+	{#if tab === 'kopie'}
 		<PanelBackups backups={data.backups} {form} {at} hasPassword={data.account.hasPassword} onrestart={waitForRestart} />
 	{/if}
 
-	{#if classic || tab === 'kopie'}
+	{#if tab === 'kopie'}
 		<section class="section" id="aktualizacja">
 			<header><h2>{tr("Aktualizacja panelu")}</h2><Help text="Panel sam sprawdza co kilka godzin, czy na GitHubie jest jego nowsza wersja. Aktualizacja pobiera zmiany, buduje panel od nowa i uruchamia go ponownie. Twoje konto, ustawienia i dziennik zostają." /></header>
 			<div class="card">
@@ -326,7 +309,7 @@
 		</section>
 	{/if}
 
-	{#if classic || tab === 'maszyna'}
+	{#if tab === 'maszyna'}
 		{@const m = data.machine}
 		<section class="card" id="maszyna">
 			<Line icon="server" level={!m.configured ? 'info' : m.ok ? 'ok' : 'warn'} title={m.name || 'Maszyna'} text={!m.configured ? 'Panel nie jest jeszcze połączony z maszyną. Pomoc prowadzi krok po kroku.' : m.ok ? 'połączona' : m.error || 'Sprawdzam połączenie.'}>
@@ -341,17 +324,15 @@
 		<Lock off={m.off} />
 	{/if}
 
-	{#if classic || tab === 'konto'}
-		{#if classic}<h2>{tr('Konto i bezpieczeństwo')}</h2>{/if}
+	{#if tab === 'konto'}
 		<Account {data} {form} {at} />
 	{/if}
 
-	{#if classic || tab === 'osoby'}
-		{#if classic}<h2>{tr('Osoby i role')}</h2>{/if}
+	{#if tab === 'osoby'}
 		<People {data} {form} {at} />
 	{/if}
 
-	{#if classic || tab === 'zaawansowane'}
+	{#if tab === 'zaawansowane'}
 		<section class="section">
 			<header><h2>{tr("Dziennik zdarzeń")}</h2><Help text="Kto i kiedy logował się do panelu albo coś w nim zmieniał. Służy do kontroli bezpieczeństwa." /><a class="btn ghost small" href="/dziennik">{tr("Cały dziennik, filtry i eksport")}</a></header>
 			<div class="card flat scroll tbl audit">

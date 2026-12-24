@@ -1,7 +1,5 @@
 <script>
 	import MachineFacts from '#lib/components/MachineFacts.svelte';
-	import { getContext } from 'svelte';
-	const modern = /** @type {() => boolean} */ (getContext('machineLayout'));
 
 	import { useTr, dateLocale } from '#lib/i18n.js';
 	import Help from '#lib/components/Help.svelte';
@@ -88,7 +86,7 @@
 {:else}
 	<section class="section">
 		<header><h1>{tr("Sieć i bezpieczeństwo")}</h1><Help text="Jak maszyna łączy się z siecią i z internetem, co jest na niej otwarte dla innych urządzeń i kto się na nią logował." /></header>
-	{#if modern() && data.configured}
+	{#if data.configured}
 		<MachineFacts items={[
 			['network','Interfejsy',net?.addr ? ifaces.length : null],
 			['shield','Do poprawy',sec?.todo ? todo.length : null],

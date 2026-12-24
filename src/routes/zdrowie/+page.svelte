@@ -23,7 +23,7 @@
 	);
 	/** @param {any} a */
 	const alertText = (a) => (!a ? '—' : a.unknown === 'permission' ? 'brak dostępu' : a.unknown ? 'wyłączone' : a.total ? `${a.critical + a.high} ważnych / ${a.total}` : 'brak');
-	// Modern look: cards for the apps, one list of things to do for everything (the same thing in several repos is one row).
+	// Cards for the apps, one list of things to do for everything (the same thing in several repos is one row).
 	const apps = $derived(data.repos.filter((/** @type {any} */ r) => r.kind !== 'plugin'));
 	const checked = $derived(data.repos.filter((/** @type {any} */ r) => r.health?.score != null));
 	const average = $derived(checked.length ? Math.round(checked.reduce((/** @type {number} */ n, /** @type {any} */ r) => n + r.health.score, 0) / checked.length) : null);
@@ -89,65 +89,40 @@
 		</table>
 {/snippet}
 
-{#if data.look === 'classic'}
-	<section class="section">
-		<header><h1>{tr("Zdrowie repozytoriów")}</h1><Help text="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut." /></header>
-		<Verdict hero v={verdict} />
-	</section>
-
-	<section class="section">
-		<div class="card flat scroll tbl">
-			{@render table()}
-		</div>
-	</section>
-
-	<section class="section">
-		<header><h2>{tr("Do zrobienia")}</h2></header>
-		<div class="grid">
-			{#each data.repos as r (r.full_name)}
-				<div class="card" id="h-{r.label}">
-					<div class="hd"><Icon name={r.icon} size={18} /><b>{tr(r.label)}</b>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}<a class="btn ghost" href="/app/{r.full_name}">{tr("Szczegóły")}<Icon name="chevron" size={15} /></a></div>
-					{@render items(r)}
-				</div>
-			{/each}
-		</div>
-	</section>
-{:else}
-	<div class="lk">
-		<Head title="Zdrowie repozytoriów" text="Bezpieczeństwo, aktualne biblioteki i dokumenty każdej aplikacji." help="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut."><CheckNow /></Head>
-		<Facts items={[
-			['gauge', 'Średnia ocena', average == null ? '—' : `${average} na 100`, bad ? 'bad' : warn ? 'warn' : 'ok'],
-			['shield', 'Alerty bezpieczeństwa', alertSum, alertLevel],
-			['list', 'Do zrobienia', todo.length]
-		]} />
-		<Verdict hero v={{ ...verdict, next: undefined }} />
-		<div class="lk-h"><h2>{tr("Ocena")}</h2><Help text="100 = nic do poprawy. Ważny alert bezpieczeństwa odejmuje dużo, brak drobnego pliku mało." /></div>
-		<div class="lk-3">
-			{#each apps as r (r.full_name)}
-				<section class="card lk-card" id="h-{r.label}">
-					<div class="lk-t"><Icon name={r.icon} /><h3>{tr(r.label)}</h3>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}</div>
-					{#if r.health}
-						<Ring pct={r.health.score ?? 0} value={String(r.health.score ?? '—')} note="na 100 punktów" level={r.health.level} />
-						<div class="lk-pair"><span>{tr("Alerty bezpieczeństwa")}</span><span>{#if r.health.alerts?.url && r.health.alerts.total}<a href={r.health.alerts.url} target="_blank" rel="noopener">{tr(alertText(r.health.alerts))}</a>{:else}{tr(alertText(r.health.alerts))}{/if}</span></div>
-						<div class="lk-pair"><span>{tr("Aktualizacje bibliotek")}</span><span>{tr(r.health.depPrs ? `czeka ${r.health.depPrs}` : 'nic nie czeka')}</span></div>
-						<div class="lk-pair"><span>{tr("Licencja")}</span><span>{tr(r.license ?? '—')}</span></div>
-						{#if adv}<div class="lk-pair"><span>{tr("GitHub %")}</span><span>{tr(r.health.percent ?? '—')}</span></div>{/if}
-					{:else}<p class="mute small">{tr("Jeszcze sprawdzam…")}</p>{/if}
-					<div class="lk-links"><a href="/app/{r.full_name}">{tr("Szczegóły")}</a></div>
-				</section>
-			{/each}
-		</div>
-		<div class="lk-h"><h2>{tr("Co poprawi ocenę")}</h2><span class="small mute">{tr("od najważniejszej")}</span></div>
-		<section class="card">
-			<ul class="lk-list">
-				{#each todo as t}
-					<li class="lvl-{t.level}"><span class="lk-tile"><Icon name={t.level in { ok: 1, warn: 1, bad: 1 } ? t.level : 'info'} size={18} /></span><div class="b"><b>{tr(t.title)}</b><span class="d">{tr(t.text)}</span><span class="d who">{tr("Dotyczy:")} {t.apps.map((/** @type {string} */ a) => tr(a)).join(', ')}</span></div></li>
-				{:else}<li><p class="lk-empty"><Icon name="ok" size={18} />{tr("Nic do poprawy.")}</p></li>{/each}
-			</ul>
-		</section>
-		<details class="card"><summary>{tr("Wszystkie repozytoria w jednej tabeli")}</summary><div class="scroll">{@render table()}</div></details>
+<div class="lk">
+	<Head title="Zdrowie repozytoriów" text="Bezpieczeństwo, aktualne biblioteki i dokumenty każdej aplikacji." help="Zdrowie to rzeczy poza samym kodem: czy używane biblioteki nie mają znanych dziur, czy GitHub proponuje ich aktualizacje, czy jest licencja i opis. Panel sprawdza to co 10 minut."><CheckNow /></Head>
+	<Facts items={[
+		['gauge', 'Średnia ocena', average == null ? '—' : `${average} na 100`, bad ? 'bad' : warn ? 'warn' : 'ok'],
+		['shield', 'Alerty bezpieczeństwa', alertSum, alertLevel],
+		['list', 'Do zrobienia', todo.length]
+	]} />
+	<Verdict hero v={{ ...verdict, next: undefined }} />
+	<div class="lk-h"><h2>{tr("Ocena")}</h2><Help text="100 = nic do poprawy. Ważny alert bezpieczeństwa odejmuje dużo, brak drobnego pliku mało." /></div>
+	<div class="lk-3">
+		{#each apps as r (r.full_name)}
+			<section class="card lk-card" id="h-{r.label}">
+				<div class="lk-t"><Icon name={r.icon} /><h3>{tr(r.label)}</h3>{#if r.health}<Status s={r.health.level} text={r.health.level === 'ok' ? 'w formie' : r.health.level === 'bad' ? 'pilne' : 'do poprawy'} />{/if}</div>
+				{#if r.health}
+					<Ring pct={r.health.score ?? 0} value={String(r.health.score ?? '—')} note="na 100 punktów" level={r.health.level} />
+					<div class="lk-pair"><span>{tr("Alerty bezpieczeństwa")}</span><span>{#if r.health.alerts?.url && r.health.alerts.total}<a href={r.health.alerts.url} target="_blank" rel="noopener">{tr(alertText(r.health.alerts))}</a>{:else}{tr(alertText(r.health.alerts))}{/if}</span></div>
+					<div class="lk-pair"><span>{tr("Aktualizacje bibliotek")}</span><span>{tr(r.health.depPrs ? `czeka ${r.health.depPrs}` : 'nic nie czeka')}</span></div>
+					<div class="lk-pair"><span>{tr("Licencja")}</span><span>{tr(r.license ?? '—')}</span></div>
+					{#if adv}<div class="lk-pair"><span>{tr("GitHub %")}</span><span>{tr(r.health.percent ?? '—')}</span></div>{/if}
+				{:else}<p class="mute small">{tr("Jeszcze sprawdzam…")}</p>{/if}
+				<div class="lk-links"><a href="/app/{r.full_name}">{tr("Szczegóły")}</a></div>
+			</section>
+		{/each}
 	</div>
-{/if}
+	<div class="lk-h"><h2>{tr("Co poprawi ocenę")}</h2><span class="small mute">{tr("od najważniejszej")}</span></div>
+	<section class="card">
+		<ul class="lk-list">
+			{#each todo as t}
+				<li class="lvl-{t.level}"><span class="lk-tile"><Icon name={t.level in { ok: 1, warn: 1, bad: 1 } ? t.level : 'info'} size={18} /></span><div class="b"><b>{tr(t.title)}</b><span class="d">{tr(t.text)}</span><span class="d who">{tr("Dotyczy:")} {t.apps.map((/** @type {string} */ a) => tr(a)).join(', ')}</span></div></li>
+			{:else}<li><p class="lk-empty"><Icon name="ok" size={18} />{tr("Nic do poprawy.")}</p></li>{/each}
+		</ul>
+	</section>
+	<details class="card"><summary>{tr("Wszystkie repozytoria w jednej tabeli")}</summary><div class="scroll">{@render table()}</div></details>
+</div>
 
 <style>
 	.tbl { padding: 0; }

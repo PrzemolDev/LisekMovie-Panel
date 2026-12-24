@@ -1,6 +1,6 @@
 /*
- * Building blocks of the modern look (the style of the Maszyna page). Classes start with "lk";
- * the classic look does not use them. Colours and sizes come from the tokens in app.css.
+ * Building blocks of the pages (the style of the Maszyna page). Classes start with "lk".
+ * Colours and sizes come from the tokens in app.css.
  */
 .lk { display: flex; flex-direction: column; gap: 14px; }
 .lk .card { box-shadow: none; }
