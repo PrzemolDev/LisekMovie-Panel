@@ -148,7 +148,13 @@ The panel can tell you when tests start failing, recover, or a new version is re
 - **Discord** (simplest): in your Discord server open **Server Settings → Integrations → Webhooks → New Webhook**, choose a channel, click **Copy Webhook URL** and paste it into the panel. Click **Zapisz** (save), then **Wyślij wiadomość testową** (send a test message).
 - **E-mail**: set `SMTP_URL` in `.env` (your mail server; Gmail needs an "app password"), restart the panel and enter your address in the panel.
 - **Webhook**: any HTTPS address; the panel signs each message with HMAC (`X-LisekMovie-Signature`).
-- **Quiet hours**: e.g. 22:00–08:00. Nothing arrives during that time; you get one summary in the morning.
+- **Quiet hours**: e.g. 22:00–08:00. Less important messages wait and come as one summary in the morning. Failures of the server or the machine come at once, unless you untick that.
+- **Mention and silence (Discord)**: enter the Discord user IDs of the people to mention (@) when something fails (Discord → User Settings → Advanced → **Developer Mode**, then right-click the name → **Copy User ID**). Everything else arrives without a sound.
+- **Weekly report**: one message with the server's uptime, failures, free space, copies and new versions. Choose the day and hour; **Wyślij raport tygodnia teraz** sends one at once.
+- **Alarm when the whole machine goes down**: a panel that runs on the server's machine cannot report that machine's failure. Every 5 minutes it opens an address of an outside service, which writes to Discord when the signal stops:
+  1. Make a free account at [healthchecks.io](https://healthchecks.io) and add a check: Period 5 minutes, Grace Time 10 minutes.
+  2. In **Integrations** add **Discord** and choose the same channel.
+  3. Copy the check's address into **Alarm, gdy padnie cała maszyna** and save. The panel says at once whether the signal got through.
 
 Webhook addresses work like passwords: whoever knows one can post to your channel. The panel keeps them to itself and never shows them in full.
 

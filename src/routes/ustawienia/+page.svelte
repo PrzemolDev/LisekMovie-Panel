@@ -59,6 +59,7 @@
 		};
 		setTimeout(tick, 1500);
 	}
+	const WEEKDAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 	const LABELS = /** @type {Record<string, [string, string]>} */ ({
 		pollSeconds: ['Co ile sekund sprawdzać GitHuba', 'Gdy nic się nie dzieje. Mniej = świeższe dane, ale więcej zapytań.'],
 		pollBusySeconds: ['Co ile sekund, gdy testy trwają', 'Gdy coś się buduje, panel sprawdza częściej, żeby szybko pokazać wynik.'],
@@ -242,11 +243,48 @@
 					<legend>{tr("Ciche godziny")} <Help text="W tym czasie panel nic nie wysyła. Wszystko, co się wydarzy, przyjdzie w jednej wiadomości po końcu cichych godzin. Godziny według czasu polskiego." /></legend>
 					<label class="chk"><input type="checkbox" name="quiet_on" checked={data.notify.quiet.on} /> {tr("włączone")}</label>
 					<div class="row">{tr("od")} <input name="quiet_from" aria-label={tr("Ciche godziny od")} type="number" min="0" max="23" value={data.notify.quiet.from} style="width:5em" /> {tr("do")} <input name="quiet_to" aria-label={tr("Ciche godziny do")} type="number" min="0" max="23" value={data.notify.quiet.to} style="width:5em" /> {tr("(pełne godziny)")}</div>
+					<label class="chk"><input type="checkbox" name="urgent_always" checked={data.notify.urgentAlways} /> {tr("awarie serwera i maszyny wysyłaj od razu, także w ciche godziny")}</label>
+				</fieldset>
+
+				<fieldset>
+					<legend>{tr("Ważne i mniej ważne na Discordzie")} <Help text="Awaria to na przykład: serwer nie działa, brak połączenia z maszyną albo dysk zgłasza uszkodzenie. Tylko wtedy panel oznacza wybrane osoby." /></legend>
+					<label for="mention">{tr("Kogo oznaczyć przy awarii (numer ID)")} <Help text="Na Discordzie: Ustawienia użytkownika → Zaawansowane → włącz Tryb dewelopera. Potem kliknij prawym przyciskiem swoją nazwę i wybierz „Kopiuj ID użytkownika”. Kilka osób: numery oddziel spacją." /></label>
+					<input id="mention" name="mention" value={data.notify.mention} inputmode="numeric" placeholder={tr("np. 123456789012345678")} autocomplete="off" />
+					<label class="chk"><input type="checkbox" name="silent" checked={data.notify.silent} /> {tr("pozostałe wiadomości bez dźwięku")}</label>
+				</fieldset>
+
+				<fieldset>
+					<legend>{tr("Raport tygodnia")} <Help text="Jedna wiadomość w tygodniu: jak długo działał serwer, co się psuło, ile zostało miejsca, czy są kopie i jakie wyszły wersje. Wyłączysz go na liście „O czym powiadamiać”." /></legend>
+					<div class="row">
+						<select name="weekly_day" aria-label={tr("Dzień raportu")}>
+							{#each [1, 2, 3, 4, 5, 6, 0] as d}<option value={d} selected={data.notify.weekly.day === d}>{tr(WEEKDAYS[d])}</option>{/each}
+						</select>
+						{tr("o godzinie")} <input name="weekly_hour" aria-label={tr("Godzina raportu")} type="number" min="0" max="23" value={data.notify.weekly.hour} style="width:5em" />
+					</div>
+				</fieldset>
+
+				<fieldset>
+					<legend>{tr("Alarm, gdy padnie cała maszyna")} <Help text="Gdy panel stoi na tej samej maszynie co serwer, to po jej awarii sam nic nie wyśle. Dlatego co 5 minut daje znak życia usłudze w internecie, a ona pisze na Discord, gdy znaki ustaną. Usługa widzi tylko, że panel żyje." /></legend>
+					<label for="heartbeat">{tr("Adres sygnału „żyję”")}</label>
+					<input id="heartbeat" name="heartbeat" placeholder={tr(data.notify.heartbeat || 'https://hc-ping.com/…')} autocomplete="off" />
+					{#if data.notify.heartbeat}
+						<label class="chk small"><input type="checkbox" name="heartbeat_clear" /> {tr("usuń ten adres")}</label>
+						{#if data.notify.heartbeatLast.error}<p class="small warn">{tr("Ostatni sygnał nie doszedł:")} {tr(data.notify.heartbeatLast.error)}</p>
+						{:else if data.notify.heartbeatLast.at}<p class="small ok">{tr("Ostatni sygnał doszedł")} {tr(ago(data.notify.heartbeatLast.at))}</p>{/if}
+					{:else}
+						<ol class="small">
+							<li>{tr("Załóż darmowe konto na")} <a href="https://healthchecks.io" target="_blank" rel="noreferrer">healthchecks.io</a>.</li>
+							<li>{tr("Dodaj tam „check”: Period 5 minut, Grace Time 10 minut.")}</li>
+							<li>{tr("W Integrations dodaj Discord i wybierz ten sam kanał.")}</li>
+							<li>{tr("Skopiuj adres z checka, wklej go wyżej i zapisz.")}</li>
+						</ol>
+					{/if}
 				</fieldset>
 
 				<div class="row"><button class="primary">{tr("Zapisz powiadomienia")}</button></div>
 			</form>
 			<form method="POST" action="?/notifyTest{at}" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />{tr("Wyślij wiadomość testową")}</button></form>
+			<form method="POST" action="?/weeklyNow{at}" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />{tr("Wyślij raport tygodnia teraz")}</button></form>
 		</section>
 	{/if}
 

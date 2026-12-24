@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, KINDS } from '#lib/server/defaults.js';
 import { BackupError, KIND_TEXT } from '#lib/server/backups.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
 import { allowLink, oauthConfig } from '#lib/server/oauth.js';
-import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings } from '#lib/server/notify.js';
+import { EVENT_KINDS, isDiscordUrl, isHttpsUrl, mask, notifySettings, parseMentions } from '#lib/server/notify.js';
 import { checkTotp, hashInvite, hashPassword, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, totpFor, verifyPassword } from '#lib/server/auth.js';
 import { IDLE, accountEvents, endSessions, idleMinutes, securityEvent, sessionsOf, setIdle } from '#lib/server/sessions.js';
 import { settingsHome } from '#lib/server/settings-home.js';
@@ -60,7 +60,7 @@ export function load({ locals, url }) {
 		update: { ...app().updater.get(), why: app().updater.get().block ? explainBlock(/** @type {any} */ (app().updater.get().block)) : null },
 		notify: (() => {
 			const n = notifySettings(db);
-			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
+			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, mention: n.mention.join(' '), urgentAlways: n.urgentAlways, silent: n.silent, weekly: n.weekly, heartbeat: mask(n.heartbeat), heartbeatLast: app().heartbeat.last(), tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
 		})(),
 		account: (() => {
 			const u = /** @type {any} */ (db.prepare('SELECT name, pw_hash, totp_secret, created_at FROM users WHERE id = ?').get(locals.user?.id ?? -1));
@@ -443,14 +443,18 @@ export const actions = {
 		const { db } = app();
 		const f = await request.formData();
 		const n = notifySettings(db);
-		/** @param {'discord'|'webhook'|'webhookSecret'} k */
+		/** @param {'discord'|'webhook'|'webhookSecret'|'heartbeat'} k */
 		const secret = (k) => (f.get(k + '_clear') ? '' : str(f, k) || n[k]);
 		const discord = secret('discord');
 		const webhook = secret('webhook');
 		const email = str(f, 'email');
+		const heartbeat = secret('heartbeat');
+		const mention = parseMentions(str(f, 'mention'));
 		if (discord && !isDiscordUrl(discord)) return fail(400, { notifyError: 'To nie wygląda na adres webhooka Discorda (https://discord.com/api/webhooks/…).' });
 		if (webhook && !isHttpsUrl(webhook)) return fail(400, { notifyError: 'Adres webhooka musi zaczynać się od https://.' });
 		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { notifyError: 'Nieprawidłowy adres e-mail.' });
+		if (heartbeat && !isHttpsUrl(heartbeat)) return fail(400, { notifyError: 'Adres sygnału „żyję” musi zaczynać się od https://.' });
+		if (!mention) return fail(400, { notifyError: 'Do oznaczania potrzebny jest numer ID z Discorda (same cyfry, 17 do 20), a nie nazwa. Kilka numerów oddziel spacją.' });
 		const hour = (/** @type {string} */ k, /** @type {number} */ d) => Math.min(23, Math.max(0, Number(f.get(k) ?? d) || 0));
 		setSetting(db, 'notify', {
 			discord,
@@ -459,10 +463,26 @@ export const actions = {
 			email,
 			events: Object.fromEntries(Object.keys(EVENT_KINDS).map((k) => [k, f.get('ev_' + k) === 'on'])),
 			quiet: { on: f.get('quiet_on') === 'on', from: hour('quiet_from', 22), to: hour('quiet_to', 8) },
+			mention,
+			urgentAlways: f.get('urgent_always') === 'on',
+			silent: f.get('silent') === 'on',
+			weekly: { day: Math.min(6, Math.max(0, Math.trunc(Number(f.get('weekly_day') ?? 0)) || 0)), hour: hour('weekly_hour', 18) },
+			heartbeat,
 			tz: n.tz
 		});
-		audit(db, locals.user?.name ?? '?', 'ustawienia powiadomień', [discord && 'Discord', webhook && 'webhook', email && 'e-mail'].filter(Boolean).join(', ') || 'wyłączone', 'ok');
-		return { notifyOk: 'Zapisano.' };
+		audit(db, locals.user?.name ?? '?', 'ustawienia powiadomień', [discord && 'Discord', webhook && 'webhook', email && 'e-mail', heartbeat && 'sygnał „żyję”'].filter(Boolean).join(', ') || 'wyłączone', 'ok');
+		// Said at once whether the address works, not in five minutes.
+		const bad = await app().heartbeat.ping();
+		return bad ? fail(502, { notifyError: `Ustawienia są zapisane, ale sygnał „żyję” nie doszedł: ${bad}.` }) : { notifyOk: 'Zapisano.' };
+	},
+	/** The weekly report now, to see what it looks like. */
+	weeklyNow: async ({ locals }) => {
+		const { db, notifier, weekly } = app();
+		const errors = await notifier.sendNow(await weekly.build());
+		if (errors.none) return fail(400, { notifyError: errors.none });
+		const bad = Object.entries(errors);
+		audit(db, locals.user?.name ?? '?', 'raport tygodnia na żądanie', '', bad.length ? 'błąd' : 'ok');
+		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Raport wysłany.' };
 	},
 	notifyTest: async ({ locals }) => {
 		const errors = await app().notifier.test(locals.user?.name ?? '?');

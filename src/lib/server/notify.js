@@ -19,7 +19,8 @@ export const EVENT_KINDS = {
 	pc_warn: { label: 'Mój komputer: mało miejsca, awaria dysku, przegrzanie', default: true },
 	pc_gone: { label: 'Mój drugi komputer zniknął z sieci (i gdy wraca)', default: true },
 	security: { label: 'Bezpieczeństwo: logowanie z nowego urządzenia, zmiana hasła i kluczy', default: true },
-	token: { label: 'Token GitHuba niedługo wygaśnie', default: true }
+	token: { label: 'Token GitHuba niedługo wygaśnie', default: true },
+	weekly: { label: 'Raport raz w tygodniu', default: true }
 };
 
 export const DEFAULT_NOTIFY = {
@@ -29,13 +30,22 @@ export const DEFAULT_NOTIFY = {
 	email: '',
 	events: Object.fromEntries(Object.entries(EVENT_KINDS).map(([k, v]) => [k, v.default])),
 	quiet: { on: false, from: 22, to: 8 },
+	/** Discord user IDs mentioned when something serious happens. */
+	mention: /** @type {string[]} */ ([]),
+	/** Serious things also come in quiet hours. */
+	urgentAlways: true,
+	/** Everything else comes to Discord without a sound. */
+	silent: true,
+	weekly: { day: 0, hour: 18 },
+	/** Address outside that is told every few minutes that the panel is alive (heartbeat.js). */
+	heartbeat: '',
 	tz: 'Europe/Warsaw'
 };
 
 /** @param {import('node:sqlite').DatabaseSync} db */
 export const notifySettings = (db) => {
 	const s = getSetting(db, 'notify', {});
-	return { ...DEFAULT_NOTIFY, ...s, events: { ...DEFAULT_NOTIFY.events, ...(s.events ?? {}) }, quiet: { ...DEFAULT_NOTIFY.quiet, ...(s.quiet ?? {}) } };
+	return { ...DEFAULT_NOTIFY, ...s, events: { ...DEFAULT_NOTIFY.events, ...(s.events ?? {}) }, quiet: { ...DEFAULT_NOTIFY.quiet, ...(s.quiet ?? {}) }, weekly: { ...DEFAULT_NOTIFY.weekly, ...(s.weekly ?? {}) } };
 };
 
 /** A Discord webhook address, nothing else. @param {string} u */
@@ -48,6 +58,18 @@ export const isHttpsUrl = (u) => {
 		return false;
 	}
 };
+
+/** Failures of the machine or the server: they mention people and do not wait for the morning. */
+const SERIOUS = new Set(['host_down', 'host_service', 'host_warn', 'pc_warn']);
+export const isUrgent = (/** @type {{ kind: string, level: string }} */ e) => SERIOUS.has(e.kind) && e.level === 'bad';
+/** "It works again" after such a failure. */
+const isRelief = (/** @type {{ kind: string, level: string }} */ e) => (e.kind === 'host_down' || e.kind === 'host_service') && e.level === 'ok';
+
+/** Discord user IDs from a text field; null when something else is there. @param {string} s */
+export function parseMentions(s) {
+	const ids = [...new Set(s.split(/[\s,;]+/).filter(Boolean).map((x) => x.replace(/^<@!?(\d+)>$/, '$1')))];
+	return ids.length <= 10 && ids.every((x) => /^\d{17,20}$/.test(x)) ? ids : null;
+}
 
 /** Show only the start of a secret address. @param {string} u */
 export const mask = (u) => (u ? u.slice(0, Math.min(36, Math.floor(u.length / 2))) + '…' : '');
@@ -112,6 +134,8 @@ export function isQuiet(q, tz, now = new Date()) {
 	return q.from < q.to ? h >= q.from && h < q.to : h >= q.from || h < q.to;
 }
 
+/** Discord's SUPPRESS_NOTIFICATIONS: the message comes without a sound. */
+const SILENT = 1 << 12;
 const COLOR = { bad: 0xff5f5f, ok: 0x3ecf8e, warn: 0xf0a83c, info: 0xbda24d };
 
 /**
@@ -121,8 +145,14 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 	/** @type {Record<string, string>} */
 	const lastError = {};
 
-	/** @param {any[]} events @param {ReturnType<typeof notifySettings>} cfg */
+	/** Serious events go in a message of their own, so the rest can stay without a sound. @param {any[]} events @param {ReturnType<typeof notifySettings>} cfg */
 	async function send(events, cfg) {
+		await sendOne(events.filter(isUrgent), cfg, true);
+		await sendOne(events.filter((e) => !isUrgent(e)), cfg, false);
+	}
+
+	/** @param {any[]} events @param {ReturnType<typeof notifySettings>} cfg @param {boolean} urgent */
+	async function sendOne(events, cfg, urgent) {
 		if (!events.length) return;
 		const digest = events.length > 1;
 		const title = digest ? `LisekMovie: ${events.length} ${A.plural(events.length, 'zdarzenie', 'zdarzenia', 'zdarzeń')}` : events[0].title;
@@ -135,6 +165,10 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 					username: 'LisekMovie Panel',
 					// The LisekMovie fox from the public Desktop repo; DISCORD_AVATAR_URL in .env picks another picture, an empty value keeps Discord's own.
 					...(DISCORD_AVATAR ? { avatar_url: DISCORD_AVATAR } : {}),
+					...(urgent && cfg.mention.length ? { content: cfg.mention.map((/** @type {string} */ id) => `<@${id}>`).join(' ') } : {}),
+					// Only the chosen people can be mentioned, whatever a commit title or a file name says.
+					allowed_mentions: { parse: [], users: urgent ? cfg.mention : [] },
+					...(!urgent && cfg.silent ? { flags: SILENT } : {}),
 					embeds: events.slice(0, 10).map((e) => ({ title: e.title.slice(0, 256), description: e.text.slice(0, 2000), ...(e.url ? { url: e.url } : {}), color: COLOR[/** @type {keyof typeof COLOR} */ (e.level)] ?? COLOR.info, footer: { text: e.label } }))
 				})
 			);
@@ -186,7 +220,10 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 		const enabled = cfg.discord || cfg.webhook || cfg.email;
 		if (!enabled) return;
 		if (isQuiet(cfg.quiet, cfg.tz)) {
-			if (events.length) setSetting(db, 'notify_queue', [...queue, ...events].slice(-50));
+			const now = cfg.urgentAlways ? events.filter((e) => isUrgent(e) || isRelief(e)) : [];
+			const later = events.filter((e) => !now.includes(e));
+			if (later.length) setSetting(db, 'notify_queue', [...queue, ...later].slice(-50));
+			await send(now, cfg);
 			return;
 		}
 		const all = [...queue, ...events];
@@ -203,6 +240,13 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 			deliver(events).catch((e) => log('notify: ' + e.message));
 		},
 		lastError: () => ({ ...lastError }),
+		/** One message now, whatever the quiet hours and the chosen kinds say: someone asked for it. @param {any} event */
+		async sendNow(event) {
+			const cfg = notifySettings(db);
+			if (!cfg.discord && !cfg.webhook && !(cfg.email && mailer)) return { none: 'Nie ma dokąd wysłać wiadomości. Najpierw wpisz adres Discorda, webhooka albo e-mail i zapisz.' };
+			await send([event], cfg);
+			return { ...lastError };
+		},
 		/** Send a test message to every configured channel. @param {string} who */
 		async test(who) {
 			const cfg = notifySettings(db);
@@ -214,6 +258,8 @@ export function createNotifier({ db, collector, fetchImpl = fetch, mailer, log =
 				lastError.email = 'panel nie ma skrzynki do wysyłania (SMTP_URL w pliku .env)';
 			}
 			await send([{ kind: 'release', repo: '', label: 'Panel', title: '🔔 Test powiadomień z LisekMovie Panel', text: `Jeśli to widzisz, powiadomienia działają. Wysłał: ${who}.`, url: 'https://github.com/LisekMovieApp', level: 'info' }], cfg);
+			// How a failure will look, with the mention. Only when someone is to be mentioned: otherwise it says nothing new.
+			if (cfg.discord && cfg.mention.length) await send([{ kind: 'host_service', repo: '', label: 'Panel', title: '🔔 Tak będzie wyglądać awaria', text: 'To tylko próba. Przy prawdziwej awarii panel oznaczy te same osoby.', url: '', level: 'bad' }], { ...cfg, webhook: '', email: '' });
 			audit(db, who, 'test powiadomień', '', Object.keys(lastError).length ? 'błąd: ' + JSON.stringify(lastError) : 'ok');
 			return { ...lastError };
 		}

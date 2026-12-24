@@ -13,8 +13,10 @@ import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
 import { createTokenStore } from './token-store.js';
 import { createMailer, createNotifier } from './notify.js';
+import { createHeartbeat } from './heartbeat.js';
+import { createWeekly, weeklyReport } from './weekly.js';
 import { createServerProbe } from './lisekserver.js';
-import { createHostMonitor } from './host.js';
+import { createHostMonitor, hostReport } from './host.js';
 import { createTerminals } from './terminal.js';
 import { createPcs } from './pc.js';
 import { createPcAccess } from './pc-access.js';
@@ -115,6 +117,28 @@ function init() {
 	const delayed = createDelayed({ audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
+	const heartbeat = createHeartbeat({ db });
+	const weekly = createWeekly({
+		db,
+		notify: (ev) => notifier.push(ev),
+		async build() {
+			const h = host.get();
+			const files = h.ok && h.status?.rootHelper ? await host.call('db-backups').then((r) => (Array.isArray(r?.files) ? r.files : undefined), () => undefined) : undefined;
+			const week = Date.now() - 7 * 864e5;
+			return weeklyReport({
+				db,
+				disks: !h.configured || h.off ? undefined : h.ok ? hostReport(h.status, h).disks : null,
+				dbBackup: files && (Math.max(0, ...files.map((/** @type {any} */ f) => (f.mtime || 0) * 1000)) || null),
+				panelCopy: backups.list()[0]?.at ?? null,
+				releases: (collector.get()?.repos ?? []).flatMap((/** @type {any} */ r) => (r.releases ?? []).filter((/** @type {any} */ x) => !x.draft && !x.helper && Date.parse(x.date) > week).map((/** @type {any} */ x) => ({ label: r.label, tag: x.tag })))
+			});
+		}
+	});
+	if (process.env.PANEL_NO_COLLECTOR !== '1') {
+		heartbeat.start();
+		weekly.start();
+	}
+
 	// First run: no account yet. A one-time code printed in the console protects the
 	// account wizard, so nobody else on the network can create the first account.
 	/** @type {string|null} */
@@ -138,6 +162,8 @@ function init() {
 		backups,
 		tokens,
 		notifier,
+		heartbeat,
+		weekly,
 		lisek,
 		host,
 		pcs,
