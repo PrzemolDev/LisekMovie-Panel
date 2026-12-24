@@ -19,6 +19,7 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import AddDialog from './AddDialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
+	import LibraryCheck from './LibraryCheck.svelte';
 	import Uploads from '#lib/components/Uploads.svelte';
 	import Viewer from './Viewer.svelte';
 
@@ -56,7 +57,7 @@
 	const SORTS = /** @type {const} */ ([['name', 'Nazwa A-Z'], ['new', 'Najnowsze'], ['old', 'Najstarsze'], ['big', 'Największe']]);
 	let sort = $state('name');
 	let search = $state('');
-	let inTrash = $state(false);
+	let inTrash = $state(false), inCheck = $state(false);
 	let shown = $state(200);
 	const all = $derived((list?.entries ?? []).map((/** @type {string} */ l) => {
 		const [t, size, mtime, owner, mode, ...n] = l.split('\t');
@@ -86,7 +87,7 @@
 	const dir = $derived(data.dir);
 	$effect(() => {
 		dir;
-		search = ''; picked = []; at = null; menu = null; shown = 200; inTrash = false;
+		search = ''; picked = []; at = null; menu = null; shown = 200; inTrash = false; inCheck = false;
 	});
 	/** @param {string} id @param {MouseEvent} ev */
 	function openMenu(id, ev) {
@@ -229,7 +230,7 @@
 
 		<article class="card">
 			<nav class="places" aria-label={tr('Miejsca na maszynie')}>
-				{#each roots as r}<a class="btn" class:on={!inTrash && cur?.path === r.path} aria-current={!inTrash && cur?.path === r.path ? 'true' : undefined} href={href(r.path)} onclick={() => (inTrash = false)}><Icon name={rootIcon(r)} size={16} />{tr(r.label)}</a>{/each}
+				{#each roots as r}<a class="btn" class:on={!inTrash && cur?.path === r.path} aria-current={!inTrash && cur?.path === r.path ? 'true' : undefined} href={href(r.path)} onclick={() => { inTrash = false; inCheck = false; }}><Icon name={rootIcon(r)} size={16} />{tr(r.label)}{#if roots.some((x) => x !== r && x.label === r.label)}<span class="small mute">{r.path}</span>{/if}</a>{/each}
 				<button class:on={inTrash} aria-pressed={inTrash} onclick={() => (inTrash = !inTrash)}><Icon name="trash" size={16} />{tr('Kosz')}{#if trash.length}{' '}({trash.length}){/if}</button>
 			</nav>
 
@@ -253,10 +254,13 @@
 						{/each}
 					</ul>
 				{/if}
+			{:else if inCheck && cur}
+				{#key cur.path}<LibraryCheck root={cur} {href} back={() => (inCheck = false)} />{/key}
 			{:else if data.dir}
 				<div class="tools">
 					<input type="search" aria-label={tr('Szukaj w folderze')} placeholder={tr('Szukaj w folderze')} bind:value={search} />
 					<label class="sort"><Icon name="sort" size={16} /><span class="sr">{tr('Sortowanie')}</span><select bind:value={sort}>{#each SORTS as [id, label]}<option value={id}>{tr(label)}</option>{/each}</select></label>
+					{#if cur?.kind === 'media' && cur.type === 'movies'}<button onclick={() => (inCheck = true)}><Icon name="search" size={16} />{tr('Sprawdź filmy')}</button>{/if}
 					{#if canChange}<button disabled={!!opWhy} title={opWhy ? tr(opWhy) : undefined} onclick={() => open('mkdir', [])}><Icon name="plus" size={16} />{tr('Nowy folder')}</button>
 						<span class="mw"><button class="icon" aria-label={tr('Więcej dla tego folderu')} aria-expanded={menu === ''} onclick={(e) => openMenu('', e)}><Icon name="more" size={18} /></button>
 							{#if menu === ''}<div class="menu">

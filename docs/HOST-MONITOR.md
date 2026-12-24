@@ -286,8 +286,30 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
 
 - The page (`Files.svelte`) opens with a drop
   field for files and whole folders. Before anything is sent, a window proposes the library and a name the
-  server's scanner understands (`src/lib/media-names.js`: `Title (Year)/`, `Show/Season 01/Show S01E02`),
-  reuses folders that exist, and leaves out films that are already there. "Another folder" keeps names.
+  server's scanner understands (`src/lib/media-names.js`), reuses folders that exist, and leaves out films that
+  are already there. "Another folder" keeps names. The layout:
+
+  ```text
+  Films/
+    Shrek/                                            plain name, or the name of the series
+      Shrek_2 (2004) [imdbid-tt0298148]/
+        Shrek 2 (2004) [imdbid-tt0298148].mkv
+        poster.jpg  backdrop.jpg  logo.png
+  Series/
+    Show/Season 01/Show S01E02.mkv
+  ```
+- **The film's number** in square brackets comes from the file's own name, or is looked up by title and year in
+  Wikidata (`src/lib/server/film-id.js`: free, no key, knows Polish titles; only the title is sent). It is filled
+  in by itself only when the title matches and the year fits one film; otherwise the person chooses from a list or
+  uploads without it. `PANEL_FILM_API` points it at another address (used by the tests).
+- **Poster and banner**: the server downloads `poster.jpg`, `backdrop.jpg` and `logo.png` into the film's folder
+  once it recognises the film. Pictures chosen together with a film are uploaded under those names (converted to
+  JPEG or PNG), but the server may replace them. After an upload the page waits until the folder is complete, or
+  says what is missing.
+- **Check the films** (`LibraryCheck.svelte`, `checkLibrary`) reads every folder of a film library through `fs-ls`,
+  four at a time, and lists what is wrong or missing: no film file, an unfinished or packed one, no year, no number,
+  a number that differs between folder and file or repeats, a name that does not match, a loose film, no outer
+  folder, no poster or banner. It changes nothing.
 - Uploads (`src/lib/uploads.svelte.js`) live in the browser tab, not in the page: they go on while other panel
   pages are open, can be paused, retry after a lost connection and, after a reload, continue when the same file
   is chosen again (`?have=SIZE` asks the helper how much it has). Each library is scanned once, after its last

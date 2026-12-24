@@ -5,7 +5,7 @@
 	import { useTr } from '#lib/i18n.js';
 	import { bytes, plural } from '#lib/format.js';
 	import { ext, kindOf } from '#lib/file-kinds.js';
-	import { parseName, planFiles, resolvePlace, safeName } from '#lib/media-names.js';
+	import { PICTURES, idTag, parseName, planFiles, resolvePlace, safeName, takeIds } from '#lib/media-names.js';
 	import { enqueue, up } from '#lib/uploads.svelte.js';
 	import Help from '#lib/components/Help.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -17,15 +17,44 @@
 	const tr = useTr();
 	/** @type {HTMLDialogElement|undefined} */
 	let dlg = $state();
-	onMount(() => dlg?.showModal());
+	onMount(() => { dlg?.showModal(); shapes(); });
 
 	const targets = $derived(roots.filter((r) => r.exists && r.kind !== 'backup'));
 	const NAMED = ['movies', 'tv_shows'];
 	const named = $derived(targets.filter((r) => r.kind === 'media' && NAMED.includes(r.type)));
 	// svelte-ignore state_referenced_locally
 	let rows = $state(planFiles(files.map((f) => ({ path: f.path, size: f.file.size }))));
+	/** Two folders of one library have one name: the path tells them apart. @param {any} r */
+	const twins = (r) => named.filter((x) => x.label === r.label).length > 1;
 	const isEpisode = (/** @type {string} */ nice) => parseName(nice).type === 'episode';
 	const videos = $derived(rows.filter((r) => r.kind === 'video'));
+
+	// ---- pictures: one whose name says nothing is told by its shape; the server wants JPEG (PNG for a logo) ----
+	async function shapes() {
+		for (const r of rows.filter((x) => x.kind === 'pic' && !x.role)) {
+			const b = await createImageBitmap(files[r.i].file).catch(() => null);
+			if (!b) continue;
+			const role = b.height > b.width * 1.2 && b.width >= 300 ? 'poster' : b.width > b.height * 1.5 && b.width >= 900 ? 'backdrop' : null;
+			b.close();
+			if (role && !rows.some((x) => x.kind === 'pic' && x.of === r.of && x.role === role)) {
+				r.role = role;
+				r.on = true;
+			}
+		}
+	}
+	/** @param {File} file @param {'poster'|'backdrop'|'logo'} role */
+	async function picture(file, role) {
+		const type = role === 'logo' ? 'image/png' : 'image/jpeg';
+		if (kindOf(file.name) === 'image' && (role === 'logo' ? ext(file.name) === 'png' : /^jpe?g$/.test(ext(file.name)))) return file;
+		const b = await createImageBitmap(file), c = document.createElement('canvas');
+		c.width = b.width;
+		c.height = b.height;
+		c.getContext('2d')?.drawImage(b, 0, 0);
+		b.close();
+		const out = await new Promise((ok) => c.toBlob(ok, type, 0.92));
+		if (!out) throw new Error('picture');
+		return new File([out], PICTURES[role], { type, lastModified: file.lastModified });
+	}
 
 	// ---- where to: a movie or series library with tidy names, or any folder with the names left alone ----
 	const here = () => roots.filter((r) => dir === r.path || dir.startsWith(r.path + '/')).sort((a, b) => b.path.length - a.path.length)[0];
@@ -55,22 +84,71 @@
 		if (!seen.has(d)) seen.set(d, readFolder(d).then((r) => r.entries));
 		return /** @type {Promise<any[]>} */ (seen.get(d));
 	};
-	/** @type {Record<number, { sub: string, base: string, there: boolean }>} */
+	/** @type {Record<number, { sub: string, base: string, group: string, there: boolean, names: string[], near: string|null, for: string }>} */
 	let places = $state({});
+	/** The outer folder typed by the person, instead of the proposed one. @type {Record<number, string>} */
+	let groups = $state({});
+
+	// ---- the film's number for the square brackets: written in a name already, or asked by title and year ----
+	/** @typedef {{ imdb: string, title: string, year: number|null }} Found */
+	/** @type {Record<number, { key: string, busy: boolean, films: Found[], error?: string }>} */
+	let looked = $state({});
+	/** The number chosen for a film: "imdbid-tt0133093", or "" for none. @type {Record<number, string>} */
+	let ids = $state({});
+	/** Numbers the person chose or that the file came with: a new name does not change them. */
+	const pinned = new Set();
+	const films = $derived(keep ? [] : videos.filter((v) => !isEpisode(v.nice) && root?.type === 'movies'));
+	const titles = $derived(films.filter((v) => v.on).map((v) => `${v.i}:${v.nice}`).join('\n'));
+	const wrote = (/** @type {string} */ path) => idTag(Object.assign({}, ...path.split('/').map((p) => takeIds(p).ids)));
+	$effect(() => {
+		titles;
+		const list = films.filter((v) => v.on).map((v) => ({ i: v.i, path: v.path, nice: v.nice }));
+		const t = setTimeout(() => {
+			/** @type {{ i: number, key: string, title: string, year: number|null }[]} */
+			const todo = [];
+			for (const v of list) {
+				const p = parseName(v.nice);
+				if (p.type !== 'movie' || !p.title) continue;
+				const key = `${p.title.toLowerCase()}|${p.year ?? ''}`, own = idTag(takeIds(v.nice).ids) || wrote(v.path);
+				if (looked[v.i]?.key === key) continue;
+				if (own && !pinned.has(v.i)) { ids[v.i] = own; pinned.add(v.i); }
+				looked[v.i] = { key, busy: !pinned.has(v.i), films: looked[v.i]?.films ?? [] };
+				if (!pinned.has(v.i)) todo.push({ i: v.i, key, title: p.title, year: p.year });
+			}
+			for (let n = 0; n < 3; n++) (async () => {
+				for (let v; (v = todo.shift()); ) {
+					const r = await fetch(`/maszyna/pliki/numer?q=${encodeURIComponent(v.title)}&y=${v.year ?? ''}`).then((x) => x.json()).catch(() => null);
+					if (looked[v.i]?.key !== v.key) continue; // renamed meanwhile: a newer question is on its way
+					looked[v.i] = { key: v.key, busy: false, films: r?.films ?? [], error: r?.films ? r.error : 'Nie udało się zapytać o numer filmu.' };
+					if (!pinned.has(v.i)) ids[v.i] = r?.sure ? `imdbid-${r.sure}` : '';
+				}
+			})();
+		}, 400);
+		return () => clearTimeout(t);
+	});
+	/** @param {any} r @param {string} id */
+	function choose(r, id) {
+		pinned.add(r.i);
+		ids[r.i] = id;
+		const f = looked[r.i]?.films.find((x) => `imdbid-${x.imdb}` === id), p = parseName(r.nice);
+		if (f?.year && p.type === 'movie' && !p.year) r.nice = `${p.title} (${f.year})`;
+	}
+	const idOf = (/** @type {{ i: number, nice: string }} */ v) => (isEpisode(v.nice) || root?.type !== 'movies' ? '' : ids[v.i] ?? '');
+	const placeKey = (/** @type {{ i: number, nice: string }} */ v) => `${v.nice}|${idOf(v)}|${groups[v.i] ?? ''}`;
 	/** Rows the person ticked or unticked: the panel leaves them alone. */
 	const touched = new Set();
-	const nices = $derived(keep ? '' : videos.map((v) => `${v.i}:${v.nice}`).join('\n'));
+	const nices = $derived(keep ? '' : videos.map((v) => `${v.i}:${placeKey(v)}`).join('\n'));
 	$effect(() => {
 		if (keep || !target) return;
 		nices;
-		const at = target, list = rows.filter((r) => r.kind === 'video').map((r) => ({ i: r.i, nice: r.nice }));
+		const at = target, list = rows.filter((r) => r.kind === 'video').map((r) => ({ i: r.i, nice: r.nice, id: idOf(r), group: groups[r.i], key: placeKey(r) }));
 		let live = true;
 		const t = setTimeout(async () => {
 			for (const v of list) {
 				if (!safeName(v.nice)) continue;
-				const p = await resolvePlace(at, v.nice, ls);
+				const p = await resolvePlace(at, v.nice, ls, v.id, v.group);
 				if (!live) return;
-				places[v.i] = p;
+				places[v.i] = { ...p, for: v.key };
 				const row = rows.find((r) => r.i === v.i);
 				if (row && !touched.has(v.i) && !/\bsample\b/i.test(row.path)) row.on = !p.there;
 			}
@@ -80,29 +158,41 @@
 
 	const JUNK = /(^|\/)(\.[^/]*|thumbs\.db|desktop\.ini)$/i;
 	const nice = (/** @type {number|null} */ i) => rows.find((r) => r.i === i);
-	const goes = $derived(keep ? rows.filter((r) => !JUNK.test(r.path)) : rows.filter((r) => (r.kind === 'video' ? r.on && safeName(r.nice) : r.kind === 'subs' && r.on && nice(r.of)?.on)));
-	const skipped = $derived(keep ? 0 : rows.filter((r) => r.kind === 'other' || (r.kind === 'subs' && r.of == null)).length);
+	const goes = $derived(keep ? rows.filter((r) => !JUNK.test(r.path)) : rows.filter((r) => (r.kind === 'video' ? r.on && safeName(r.nice) : r.kind === 'subs' ? r.on && nice(r.of)?.on : r.kind === 'pic' && picOn(r))));
+	/** A picture goes with its film, unless the folder on the server has one already. @param {any} r */
+	const picOn = (r) => r.on && r.role && nice(r.of)?.on && root?.type === 'movies' && !places[r.of]?.names.includes(PICTURES[/** @type {'poster'|'backdrop'|'logo'} */ (r.role)]);
+	const skipped = $derived(keep ? 0 : rows.filter((r) => r.kind === 'other' || (r.kind === 'subs' && r.of == null) || (r.kind === 'pic' && !r.role)).length);
 	const size = $derived(goes.reduce((n, r) => n + r.size, 0));
 	const free = $derived(root?.free ?? null);
 	const full = $derived(free != null && size > free - 1073741824);
 	const tooBig = $derived(goes.find((r) => r.size > max));
 	const base = (/** @type {string} */ p) => p.split('/').pop() ?? p;
 
-	function start() {
-		if (!root || !goes.length) return;
-		enqueue(goes.map((r) => {
-			const file = files[r.i].file, name = base(r.path);
+	let starting = $state(false);
+	async function start() {
+		if (!root || !goes.length || starting) return;
+		starting = true;
+		const WORD = { poster: 'Plakat', backdrop: 'Baner', logo: 'Logo' };
+		/** @type {Map<number, File>} */
+		const pics = new Map();
+		for (const r of goes) if (!keep && r.kind === 'pic' && r.role) {
+			const f = await picture(files[r.i].file, r.role).catch(() => null); // a broken picture stays at home, the film goes
+			if (f) pics.set(r.i, f);
+		}
+		enqueue(goes.filter((r) => keep || r.kind !== 'pic' || pics.has(r.i)).map((r) => {
+			const file = pics.get(r.i) ?? files[r.i].file, name = base(r.path);
 			if (keep) {
 				const under = [folder.slice(root.path.length), r.path.split('/').slice(0, -1).join('/')].join('/').split('/').filter(Boolean).join('/');
 				return { title: name, library: root.kind === 'media' ? root.label : null, root: root.path, sub: under, name, file };
 			}
-			const v = r.kind === 'subs' ? /** @type {any} */ (nice(r.of)) : r;
+			const v = r.kind === 'video' ? r : /** @type {any} */ (nice(r.of));
 			const p = places[v.i] ?? { sub: '', base: safeName(v.nice) };
-			return { title: r.kind === 'subs' ? `Napisy: ${p.base}` : p.base, library: root.label, root: root.path, sub: p.sub, name: `${p.base}${r.tail}.${ext(name)}`, file };
+			if (r.kind === 'pic' && r.role) return { title: `${WORD[r.role]}: ${v.nice}`, library: root.label, root: root.path, sub: p.sub, name: PICTURES[r.role], file };
+			return { title: r.kind === 'subs' ? `Napisy: ${v.nice}` : v.nice, library: root.label, root: root.path, sub: p.sub, name: `${p.base}${r.tail}.${ext(name)}`, file, film: r.kind === 'video' && root.type === 'movies' && !isEpisode(v.nice) };
 		}));
 		dlg?.close();
 	}
-	const ready = $derived(goes.length && !full && !tooBig && root && (keep || goes.every((r) => r.kind !== 'video' || places[r.i]?.base === safeName(r.nice))));
+	const ready = $derived(goes.length && !full && !tooBig && root && (keep || goes.every((r) => r.kind !== 'video' || (places[r.i]?.for === placeKey(r) && !(films.includes(r) && !(looked[r.i] && !looked[r.i].busy))))));
 	const word = $derived(plural(rows.length, 'plik', 'pliki', 'plików'));
 </script>
 
@@ -113,7 +203,7 @@
 
 	<h3>{tr('Gdzie je wrzucić?')}<Help text="Do biblioteki filmów i seriali panel nadaje nazwy, które serwer na pewno rozpozna, i układa pliki w folderach. „Inny folder” wrzuca pliki bez zmian tam, gdzie wskażesz." /></h3>
 	<div class="where">
-		{#each named as r}<button type="button" class:on={target === r.path} aria-pressed={target === r.path} onclick={() => (target = r.path)}><Icon name={r.type === 'tv_shows' ? 'tv' : 'film'} size={16} />{tr(r.label)}</button>{/each}
+		{#each named as r}<button type="button" class:on={target === r.path} aria-pressed={target === r.path} onclick={() => (target = r.path)}><Icon name={r.type === 'tv_shows' ? 'tv' : 'film'} size={16} />{tr(r.label)}{#if twins(r)}<span class="small mute">{r.path}</span>{/if}</button>{/each}
 		<button type="button" class:on={keep} aria-pressed={keep} onclick={() => (target = 'other')}><Icon name="folder" size={16} />{tr('Inny folder, bez zmiany nazw')}</button>
 	</div>
 
@@ -136,12 +226,33 @@
 							{:else if !isEpisode(r.nice) && root?.type === 'tv_shows'}{' · '}<b class="warn"><Icon name="warn" size={14} />{tr('dopisz numer odcinka, np. S01E02')}</b>
 							{:else if !isEpisode(r.nice) && !/\(\d{4}\)/.test(r.nice)} · <b class="warn"><Icon name="warn" size={14} />{tr('dopisz rok, np. (2024), żeby serwer nie pomylił filmu')}</b>
 							{:else if p}{' · '}{tr('folder')} „{p.sub}”{/if}</span>
+						{#if r.on && films.includes(r) && p && !p.there && p.group}
+							<label class="small meta outer">{tr('Folder główny:')}<input value={groups[r.i] ?? p.group} maxlength="180" onchange={(e) => (groups[r.i] = e.currentTarget.value.trim())} />
+								{#if p.near && !groups[r.i]}<button type="button" class="ghost" onclick={() => (groups[r.i] = p.near ?? '')}>{tr(`Daj do „${p.near}”`)}</button>{/if}</label>
+						{/if}
+						{#if r.on && films.includes(r) && !p?.there}
+							{@const l = looked[r.i]}
+							{#if !l || l.busy}<span class="small meta"><Icon name="spinner" size={14} class="spin" />{tr('Szukam numeru filmu…')}</span>
+							{:else if ids[r.i] && !l.films.length}<span class="small meta"><Icon name="ok" size={14} />{tr('Numer filmu:')} <span class="from">{ids[r.i]}</span></span>
+							{:else if l.films.length}
+								<label class="small meta num">{#if ids[r.i]}<Icon name="ok" size={14} />{:else}<b class="warn"><Icon name="warn" size={14} /></b>{/if}{tr(ids[r.i] ? 'Numer filmu:' : 'Wybierz, który to film:')}
+									<select value={ids[r.i] ?? ''} onchange={(e) => choose(r, e.currentTarget.value)}>
+										<option value="">{tr('bez numeru')}</option>
+										{#each l.films as f (f.imdb)}<option value={`imdbid-${f.imdb}`}>{f.title}{f.year ? ` (${f.year})` : ''} · {f.imdb}</option>{/each}
+									</select></label>
+							{:else}<span class="small meta"><b class="warn"><Icon name="warn" size={14} />{tr(l.error ?? 'Nie znam numeru tego filmu.')}</b> {tr('Możesz dopisać go do nazwy, np. [imdbid-tt0133093], albo wgrać bez numeru.')}</span>{/if}
+						{/if}
 						{#each rows.filter((s) => s.kind === 'subs' && s.of === r.i) as s (s.i)}<span class="small meta"><Icon name="text" size={14} />{tr('Napisy trafią obok filmu:')} <span class="from">{base(s.path)}</span></span>{/each}
+						{#each rows.filter((s) => s.kind === 'pic' && s.of === r.i && s.role) as s (s.i)}
+							{@const has = p?.names.includes(PICTURES[/** @type {'poster'|'backdrop'|'logo'} */ (s.role)])}
+							{#if root?.type === 'movies' && !isEpisode(r.nice)}<label class="small meta"><input type="checkbox" bind:checked={s.on} disabled={has} />{tr(s.role === 'poster' ? 'Plakat:' : s.role === 'logo' ? 'Logo:' : 'Baner:')} <span class="from">{base(s.path)} → {PICTURES[/** @type {'poster'|'backdrop'|'logo'} */ (s.role)]}</span>{#if has}{tr('(już jest w folderze)')}{/if}</label>{/if}
+						{/each}
 					</div>
 				</li>
 			{/each}
 		</ul>
-		{#if skipped}<p class="note"><Icon name="info" size={16} />{tr(`Pominięte pliki: ${skipped} (na przykład plakaty i opisy). Serwer pobierze własne.`)}</p>{/if}
+		{#if skipped}<p class="note"><Icon name="info" size={16} />{tr(`Pominięte pliki: ${skipped} (na przykład opisy i próbki).`)}</p>{/if}
+		{#if films.some((v) => v.on)}<p class="note"><Icon name="image" size={16} />{tr('Plakat i baner serwer pobierze sam, gdy rozpozna film. Twoje obrazki też wgram, ale serwer może je zamienić na swoje. Potem panel sprawdzi, czy folder jest kompletny.')}</p>{/if}
 	{/if}
 
 	<p class="sum" class:warn={full || !!tooBig} aria-live="polite"><Icon name={full || tooBig ? 'warn' : 'disk'} size={16} />
@@ -151,7 +262,7 @@
 		{:else}{tr(`Potrzeba ${bytes(size)}`)}{#if free != null}{tr(`, wolne jest ${bytes(free)}`)}{/if}.{#if up.items.some((i) => i.state === 'send')} {tr('Dołączy do kolejki.')}{/if}{/if}</p>
 	<div class="row end">
 		<button type="button" onclick={() => dlg?.close()}>{tr('Anuluj')}</button>
-		<button type="button" class="primary" disabled={!ready} onclick={start}><Icon name="upload" size={16} />{tr(goes.length ? `Wgraj (${goes.length})` : 'Wgraj')}</button>
+		<button type="button" class="primary" disabled={!ready || starting} onclick={start}><Icon name="upload" size={16} />{tr(goes.length ? `Wgraj (${goes.length})` : 'Wgraj')}</button>
 	</div>
 </dialog>
 
@@ -173,6 +284,10 @@
 	.from { font: 12px/1.5 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
 	.meta { color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 	.warn { color: var(--warn-ink); }
+	.num select { width: auto; max-width: 100%; margin: 0; }
+	label.meta { margin: 0; }
+	.outer input { flex: 1 1 160px; width: auto; margin: 0; font-weight: 400; }
+	label.meta input[type=checkbox] { width: auto; margin: 0; }
 	b.warn { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; }
 	.plain { margin-top: 12px; max-height: 180px; overflow-y: auto; }
 	.plain li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
