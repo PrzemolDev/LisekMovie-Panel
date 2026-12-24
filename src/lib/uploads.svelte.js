@@ -11,7 +11,7 @@ const RETRY = [2, 5, 10, 20, 30, 60];
  * wait: in the queue, send: going, retry: the connection broke and it will try again, bad: stopped by an error,
  * check: on the machine and the server is asked about it, ok: finished.
  * @typedef {{ id: number, title: string, library: string|null, root: string, dir: string, sub: string, name: string, file: File, size: number, sent: number,
- *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number, base: string, over: boolean }} Item
+ *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number, base: string, over: boolean, film: boolean }} Item
  */
 
 /** @type {{ items: Item[], paused: boolean, speed: number, finished: number, left: any[] }} */
@@ -86,14 +86,14 @@ const MACHINE = '/maszyna/pliki';
 /** The page these files belong to: Pliki of the server machine, or of one of the owner's computers. @param {{ base?: string, dir: string, name: string }} i @param {string} q */
 const address = (i, q) => `${i.base ?? MACHINE}/wyslij?dir=${encodeURIComponent(i.dir)}&name=${encodeURIComponent(i.name)}&${q}`;
 
-/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean, base?: string, over?: boolean }[]} list */
+/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean, base?: string, over?: boolean, film?: boolean }[]} list film: check the folder for its pictures afterwards */
 export function enqueue(list) {
 	for (const f of list) {
 		const dir = f.sub ? `${f.root}/${f.sub}` : f.root;
-		const base = f.base ?? MACHINE, over = !!f.over;
-		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0, base, over });
+		const base = f.base ?? MACHINE, over = !!f.over, film = !!f.film;
+		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0, base, over, film });
 		const key = keyOf(f.file);
-		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now(), base, over }]);
+		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now(), base, over, film }]);
 	}
 	findLeft();
 	pump();
@@ -270,6 +270,20 @@ async function pump() {
 const next = () => up.items.find((i) => i.state === 'wait');
 
 let following = false;
+/** Is everything in a film's folder? The server puts the poster and the backdrop there itself, soon after it finds the film. @param {Item} i */
+async function complete(i) {
+	const r = await fetch(`/maszyna/pliki/lista?p=${encodeURIComponent(i.dir)}`).then((x) => x.json()).catch(() => null);
+	if (!r?.entries) return true;
+	const names = r.entries.map((/** @type {any} */ e) => e.name);
+	const poster = names.includes('poster.jpg'), banner = names.includes('backdrop.jpg');
+	if (!(poster && banner) && Date.now() - i.since < 240000) {
+		i.msg = 'Film już widać. Serwer pobiera plakat i baner.';
+		return false;
+	}
+	i.msg = poster && banner ? 'Folder kompletny: film, plakat i baner.' : poster ? 'Film widać, ale w folderze nie ma banera.' : banner ? 'Film widać, ale w folderze nie ma plakatu.' : 'Film widać, ale w folderze nie ma plakatu ani banera.';
+	return true;
+}
+
 /** Ask every few seconds whether the server already shows the uploaded films, for up to 15 minutes. */
 async function follow() {
 	if (following) return;
@@ -277,10 +291,15 @@ async function follow() {
 	for (let i; (i = up.items.filter((x) => x.state === 'check')).length; ) {
 		await new Promise((r) => setTimeout(r, 4000));
 		for (const it of i) {
+			if (it.seen) {
+				if (await complete(it)) it.state = 'ok';
+				continue;
+			}
 			const r = await fetch(`/maszyna/pliki/stan?p=${encodeURIComponent(it.path)}`).then((x) => x.json()).catch(() => null);
 			if (r?.title) {
 				it.seen = true;
-				it.state = 'ok';
+				it.since = Date.now();
+				if (!it.film || (await complete(it))) it.state = 'ok';
 			} else if (r?.unknown) {
 				it.state = 'ok';
 				it.msg ||= 'Wgrany. Serwer doda go przy odświeżaniu biblioteki.';

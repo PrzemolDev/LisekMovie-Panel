@@ -2,6 +2,7 @@
 // folder, with real ffmpeg. Only the network (ssh), sudo and the server's database are small stand-ins.
 // Run after `npm run build`: npm run test:files   (Linux, needs ffmpeg). Screenshots: test-results/files/.
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,9 @@ sql=$(cat)
 case "$sql" in
 	*"INSERT INTO scan_jobs"*) echo scan >> '${at('scans')}'; echo '{"ok": true, "library": "Filmy", "created": true}' ;;
 	*library_type*) echo '[{"name":"Filmy","type":"movies","paths":["${movies}"]},{"name":"Seriale","type":"tv_shows","paths":["${shows}"]}]' ;;
-	*"FROM media_items"*) [ -s '${at('scans')}' ] && echo '[{"title":"x"}]' || echo '[]' ;;
+	*"FROM media_items"*) [ -s '${at('scans')}' ] || { echo '[]'; exit; }
+		find '${movies}' -mindepth 3 -name '*.mkv' -printf '%h\\n' | while read -r d; do for n in poster backdrop; do [ -e "$d/$n.jpg" ] || echo x > "$d/$n.jpg"; done; done
+		echo '[{"title":"x"}]' ;;
 	*) echo '[]' ;;
 esac
 `);
@@ -70,11 +73,17 @@ spawnSync('chmod', ['-R', 'a+rwX', at('media'), uploads, at('kopie'), at('home')
 writeFileSync(at('scans'), '');
 chmodSync(at('scans'), 0o666);
 
+const wiki = createServer((req, res) => {
+	const q = new URL(req.url ?? '', 'http://x').searchParams, projector = /nocny projektor/i.test(q.get('srsearch') ?? '');
+	const film = (/** @type {string} */ title, /** @type {number} */ year, /** @type {string} */ imdb) => ({ labels: { pl: { value: title } }, claims: { P345: [{ mainsnak: { datavalue: { value: imdb } } }], P577: [{ mainsnak: { datavalue: { value: { time: `+${year}-05-01T00:00:00Z` } } } }] } });
+	res.setHeader('content-type', 'application/json');
+	res.end(JSON.stringify(q.get('action') === 'query' ? { query: { search: projector ? [{ title: 'Q1' }, { title: 'Q2' }] : [] } } : { entities: { Q1: film('Nocny projektor', 2021, 'tt7654321'), Q2: film('Nocny projektor', 1987, 'tt0000087') } }));
+}).listen(5982, '127.0.0.1');
 const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
 	spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['ignore', 'ignore', 'inherit'],
-		env: { ...process.env, PATH: at('bin') + delimiter + process.env.PATH, DATA_DIR: at('data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'FILES12345', BODY_SIZE_LIMIT: '40M', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', LISEK_HOST_SSH: 'lisek@192.168.1.20' }
+		env: { ...process.env, PATH: at('bin') + delimiter + process.env.PATH, DATA_DIR: at('data'), GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'FILES12345', BODY_SIZE_LIMIT: '40M', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', LISEK_HOST_SSH: 'lisek@192.168.1.20', PANEL_FILM_API: 'http://127.0.0.1:5982/' }
 	})
 ];
 /** @type {import('playwright').Page|null} */
@@ -190,13 +199,17 @@ try {
 	// ---- adding films: names, library, what is already there ----
 	const input = p.locator('.dropzone input[type=file]').first();
 	const film = chosen('nocny_projektor.2021.PL.1080p.BluRay.x264.mkv', big);
-	await input.setInputFiles([film, chosen('polnocny.mkv', 'x'), chosen('nocny_projektor.2021.PL.1080p.BluRay.x264.srt', 'napisy'), chosen('Północny.Szlak.2023.720p.mkv', 'y'), chosen('plakat.jpg', 'z')]);
+	await input.setInputFiles([film, chosen('polnocny.mkv', 'x'), chosen('nocny_projektor.2021.PL.1080p.BluRay.x264.srt', 'napisy'), chosen('Północny.Szlak.2023.720p.mkv', 'y'), chosen('nocny_projektor.2021.PL.1080p.BluRay.x264-poster.png', readFileSync(join(movies, 'Północny Szlak (2023)', 'poster.jpg')))]);
 	await view.getByText('już jest na serwerze').waitFor();
-	const names = await view.locator('.plan input:not([type=checkbox])').evaluateAll((els) => els.map((e) => /** @type {HTMLInputElement} */ (e).value));
+	const names = await view.locator('.plan .body > input').evaluateAll((els) => els.map((e) => /** @type {HTMLInputElement} */ (e).value));
 	assert.deepEqual(names, ['Nocny projektor (2021)', 'Polnocny', 'Północny Szlak (2023)']);
-	assert.deepEqual(await view.locator('.plan input[type=checkbox]').evaluateAll((els) => els.map((e) => /** @type {HTMLInputElement} */ (e).checked)), [true, true, false], 'a film that is there is not ticked');
+	assert.deepEqual(await view.locator('.plan .tick input').evaluateAll((els) => els.map((e) => /** @type {HTMLInputElement} */ (e).checked)), [true, true, false], 'a film that is there is not ticked');
+	await view.getByLabel('Numer filmu:').waitFor();
+	assert.equal(await view.getByLabel('Numer filmu:').inputValue(), 'imdbid-tt7654321', 'the number comes by title and year');
+	assert.equal(await view.getByLabel('Folder główny:').first().inputValue(), 'Nocny projektor');
+	await view.getByText('Nie znam numeru tego filmu.').waitFor();
 	await shot('5-okno-dodawania');
-	await view.locator('.plan input[type=checkbox]').nth(1).uncheck();
+	await view.locator('.plan .tick input').nth(1).uncheck();
 	writeFileSync(at('slow'), '');
 	await view.getByRole('button', { name: /^Wgraj/ }).click();
 	await p.waitForFunction(() => /[1-9]\d?%/.test(document.querySelector('.st b')?.textContent ?? ''));
@@ -216,10 +229,12 @@ try {
 	await p.waitForTimeout(700);
 	rmSync(at('offline'));
 	await dock.getByRole('link').click();
-	const place = join(movies, 'Nocny projektor (2021)');
+	const place = join(movies, 'Nocny projektor', 'Nocny_projektor (2021) [imdbid-tt7654321]'), named = 'Nocny projektor (2021) [imdbid-tt7654321]';
 	await gone(() => existsSync(join(shows, 'Lisia Nora', 'Sezon 1', 'Lisia Nora S01E02.mkv')), 'the queued episode arrives in the folder that was there');
-	assert.equal(sha(readFileSync(join(place, 'Nocny projektor (2021).mkv'))), sha(big), 'paused, broken and resumed: byte for byte the same');
-	assert.equal(readFileSync(join(place, 'Nocny projektor (2021).srt'), 'utf8'), 'napisy');
+	assert.equal(sha(readFileSync(join(place, `${named}.mkv`))), sha(big), 'paused, broken and resumed: byte for byte the same');
+	assert.equal(readFileSync(join(place, `${named}.srt`), 'utf8'), 'napisy');
+	await gone(() => existsSync(join(place, 'poster.jpg')) && readFileSync(join(place, 'poster.jpg')).subarray(0, 2).toString('hex') === 'ffd8', 'the poster is beside the film, under the name the server looks for');
+	await p.getByText('Folder kompletny: film, plakat i baner.').first().waitFor({ timeout: 30000 });
 	await p.getByText('Widać na serwerze').first().waitFor({ timeout: 15000 });
 	assert.equal(readFileSync(at('scans'), 'utf8').trim().split('\n').length, 2, 'one scan for each library');
 	await shot('7-wgrane', true);
@@ -229,7 +244,7 @@ try {
 	const second = chosen('Bursztynowa.Mgła.2020.mkv', big);
 	await input.setInputFiles(second);
 	await view.getByRole('button', { name: 'Wgraj (1)' }).click();
-	const folder = join(movies, 'Bursztynowa Mgła (2020)');
+	const folder = join(movies, 'Bursztynowa Mgła', 'Bursztynowa_Mgła (2020)');
 	await gone(() => existsSync(folder) && readdirSync(folder).some((n) => n.startsWith('.lisek-upload') && statSync(join(folder, n)).size >= 32 * 1024 * 1024), 'the first part arrives');
 	await p.reload();
 	await p.getByText('Niedokończone wgrywanie').waitFor();
@@ -238,6 +253,20 @@ try {
 	assert.equal(sha(readFileSync(join(folder, 'Bursztynowa Mgła (2020).mkv'))), sha(big));
 	rmSync(at('slow'));
 	step('resumes after a reload');
+
+	// ---- the check of the library ----
+	await p.getByRole('button', { name: 'Sprawdź filmy' }).click();
+	await p.getByText(/^Do poprawy: \d+ z \d+ filmów$/).waitFor();
+	const item = (/** @type {string} */ name) => p.locator('li').filter({ has: p.getByText(name, { exact: true }) });
+	assert.match(await item('Rudy.Ogon.2024.1080p.mkv').innerText(), /Film leży luzem/);
+	assert.match(await item('Północny Szlak (2023)').innerText(), /folderu z samą nazwą[^]*Brakuje numeru filmu[^]*backdrop\.jpg/);
+	assert.equal(await item('Nocny_projektor (2021) [imdbid-tt7654321]').count(), 0, 'a good folder is not on the list');
+	await p.getByRole('button', { name: /^Wszystkie/ }).click();
+	assert.match(await item('Nocny_projektor (2021) [imdbid-tt7654321]').innerText(), /logo\.png/);
+	await p.getByRole('button', { name: /^Do poprawy/ }).click();
+	await shot('7b-sprawdzanie', true);
+	await p.getByRole('button', { name: 'Wróć do plików' }).click();
+	step('the check says what is wrong');
 
 	// ---- a whole folder, names left alone ----
 	mkdirSync(at('chosen', 'Zdjęcia', 'Góry'), { recursive: true });
@@ -266,7 +295,7 @@ try {
 	await view.locator('input[name=name]').fill('Rudy Ogon (2024).mkv');
 	await view.getByRole('button', { name: 'Zmień nazwę' }).click();
 	await row('Rudy Ogon (2024).mkv').locator('input').check();
-	await row('Bursztynowa Mgła (2020)').locator('input').check();
+	await row('Bursztynowa Mgła').locator('input').check();
 	await p.locator('.bulk').getByRole('button', { name: 'Do kosza' }).click();
 	await view.getByRole('checkbox').check();
 	await view.locator('input[name=totp]').fill(totp.generate({ timestamp: Date.now() + 30000 }));

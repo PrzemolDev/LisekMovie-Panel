@@ -10,5 +10,5 @@ export async function GET({ url, locals }) {
 	if (!p || !rootOf((await fsRoots()).roots, p)) error(400, 'Zła ścieżka');
 	const r = await machineRead(`fs-ls ${pathArg(p)}`, { ttlMs: 5000 });
 	if (r.error) return json({ error: r.error, entries: [] });
-	return json({ entries: (r.entries ?? []).map((/** @type {string} */ l) => { const [t, size, , , , ...n] = l.split('\t'); return { dir: t === 'd', size: Number(size), name: n.join('\t') }; }) });
+	return json({ canRead: r.serverRead !== false, cut: !!r.truncated, entries: (r.entries ?? []).map((/** @type {string} */ l) => { const [t, size, , , , ...n] = l.split('\t'); return { dir: t === 'd', size: Number(size), name: n.join('\t') }; }) });
 }
