@@ -65,3 +65,9 @@ test('second check: after 5 wrong codes even the right one has to wait', async (
 	for (let i = 0; i < 5; i++) assert.match(checkReauth(db, me, 'abcdef') ?? '', /Zły albo już użyty/);
 	assert.match(checkReauth(db, me, code) ?? '', /Za dużo złych kodów/);
 });
+
+test('database: waits for another program that is writing', () => {
+	const db = openDb(':memory:');
+	assert.equal(/** @type {any} */ (db.prepare('PRAGMA busy_timeout').get()).timeout, 5000);
+	db.close();
+});

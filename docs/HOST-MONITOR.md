@@ -334,7 +334,7 @@ passkeys needs just the passkey). One session per person; it ends after
 
 Logging: start, end (with the reason) and every typed line go to the audit log; the whole session
 (screen output and keys) is recorded in `data/terminal/*.jsonl` and can be downloaded as plain text
-(**Zapisy sesji**, audit-logged). When the screen ends with a password prompt (`password:`, `hasło:`),
+(**Zapisy sesji**, audit-logged). Recordings older than 90 days are deleted automatically. When the screen ends with a password prompt (`password:`, `hasło:`),
 the next line is sent to the machine but never written to the audit log or the recording.
 
 Made for people who have never used a terminal (`src/lib/terminal-guide.js`):

@@ -4,10 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTerminals, plainText, terminalSettings, typeKeys } from '../src/lib/server/terminal.js';
+import { RECORDING_DAYS, createTerminals, plainText, terminalSettings, typeKeys } from '../src/lib/server/terminal.js';
 import { accept, hints } from '../src/lib/terminal-hints.js';
 import { GAPS, TASKS, danger, explain, explainError, fill, findTasks, gaps, screenState, shellWord } from '../src/lib/terminal-guide.js';
 
@@ -162,4 +162,24 @@ test('guide: plain words find a task', () => {
 	assert.ok(findTasks('temperatura').some((t) => t[1] === 'sensors'));
 	assert.ok(findTasks('restart').length || findTasks('uruchom ponownie').some((t) => /restart/.test(t[1])));
 	assert.deepEqual(findTasks('ls'), []);
+});
+
+test('recordings: old ones are deleted at the start, newer ones and other files stay', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'lmp-term-'));
+	try {
+		const at = (/** @type {string} */ f) => join(dir, 'terminal', f);
+		mkdirSync(join(dir, 'terminal'));
+		const t = Date.now();
+		for (const [f, days] of /** @type {[string, number][]} */ ([['20260101-100000-Ala.jsonl', RECORDING_DAYS + 1], ['20260102-100000-Ala.jsonl', RECORDING_DAYS - 1], ['notatki.txt', RECORDING_DAYS + 1]])) {
+			writeFileSync(at(f), '');
+			utimesSync(at(f), new Date(t - days * 864e5), new Date(t - days * 864e5));
+		}
+		const T = createTerminals({ dataDir: dir, config: /** @type {any} */ ({}), audit: () => {}, now: () => t });
+		T.stop();
+		assert.equal(existsSync(at('20260101-100000-Ala.jsonl')), false);
+		assert.equal(existsSync(at('20260102-100000-Ala.jsonl')), true);
+		assert.equal(existsSync(at('notatki.txt')), true, 'not a recording');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

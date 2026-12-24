@@ -4,7 +4,7 @@
 // data/terminal/ (what was typed and what came back) and every typed line goes to the audit log.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { sshArgs } from './host.js';
 
@@ -14,6 +14,10 @@ import { sshArgs } from './host.js';
 export const PASSWORD_PROMPT = /(password|passphrase|hasło)[^\n]{0,80}:\s*$/i;
 
 export const TERM_OUT_KEEP = 256 * 1024;
+
+/** Recordings hold everything the screen showed, so they are not kept for ever. */
+export const RECORDING_DAYS = 90;
+const RECORDING = /^\d{8}-\d{6}-[A-Za-z0-9._-]+\.jsonl$/;
 
 /** @param {NodeJS.ProcessEnv} env */
 export function terminalSettings(env = process.env) {
@@ -79,6 +83,23 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 	/** @type {Map<string, Session>} */
 	const sessions = new Map();
 	const target = () => config.name || config.target;
+
+	/** Deletes recordings last written to more than RECORDING_DAYS ago; other files in the folder stay. */
+	function tidy() {
+		if (!existsSync(dir)) return;
+		for (const f of readdirSync(dir)) {
+			if (!RECORDING.test(f)) continue;
+			// One file that cannot be deleted must not stop the panel.
+			try {
+				if (now() - statSync(join(dir, f)).mtimeMs > RECORDING_DAYS * 864e5) rmSync(join(dir, f));
+			} catch (e) {
+				console.error('[terminal]', /** @type {Error} */ (e).message);
+			}
+		}
+	}
+	tidy();
+	const daily = setInterval(tidy, 864e5);
+	daily.unref?.();
 
 	const timer = setInterval(() => {
 		const st = local ?? terminalSettings(env);
@@ -214,7 +235,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 		recordings() {
 			if (!existsSync(dir)) return [];
 			return readdirSync(dir)
-				.filter((f) => /^\d{8}-\d{6}-[A-Za-z0-9._-]+\.jsonl$/.test(f))
+				.filter((f) => RECORDING.test(f))
 				.sort()
 				.reverse()
 				.slice(0, 30)
@@ -222,7 +243,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 		},
 		/** A recording as plain text (what the screen showed; typed text appears through the shell's echo). @param {string} file */
 		recording(file) {
-			if (!/^\d{8}-\d{6}-[A-Za-z0-9._-]+\.jsonl$/.test(file) || !existsSync(join(dir, file))) return null;
+			if (!RECORDING.test(file) || !existsSync(join(dir, file))) return null;
 			let out = '';
 			for (const ln of readFileSync(join(dir, file), 'utf8').split('\n')) {
 				if (!ln) continue;
@@ -237,6 +258,7 @@ export function createTerminals({ dataDir, config, audit, spawnImpl = spawn, env
 		},
 		stop() {
 			clearInterval(timer);
+			clearInterval(daily);
 			this.closeAll('panel zatrzymany');
 		}
 	};

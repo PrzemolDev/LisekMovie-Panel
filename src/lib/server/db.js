@@ -97,6 +97,8 @@ export function openDb(file) {
 	const db = new DatabaseSync(file);
 	// Accounts and 2FA secrets: other people with an account on this computer must not read them (no effect on Windows).
 	if (file !== ':memory:') try { chmodSync(file, 0o600); } catch {}
+	// Another program may be writing (npm run rescue, an update): wait for it instead of failing at once.
+	db.exec('PRAGMA busy_timeout = 5000;');
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 	db.exec(SCHEMA);
 	db.exec(METRICS_SCHEMA);
