@@ -296,12 +296,17 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
         Shrek 2 (2004) [imdbid-tt0298148].mkv
         poster.jpg  backdrop.jpg  logo.png
   Series/
-    Show/Season 01/Show S01E02.mkv
+    The_Show (2011) [tmdbid-1399]/                    one folder for a series, no outer one
+      poster.jpg  backdrop.jpg  logo.png  season01-poster.jpg
+      Season 01/The Show S01E02.mkv
   ```
 - **The film's number** in square brackets comes from the file's own name, or is looked up by title and year in
   Wikidata (`src/lib/server/film-id.js`: free, no key, knows Polish titles; only the title is sent). It is filled
   in by itself only when the title matches and the year fits one film; otherwise the person chooses from a list or
   uploads without it. `PANEL_FILM_API` points it at another address (used by the tests).
+- **Series** get a number the same way, once for all chosen episodes (TMDB, or TheTVDB when TMDB is not known). An
+  episode goes into the folder its series has already, found by any of its numbers or by the title, also in another
+  series library.
 - **Poster and banner**: the server downloads `poster.jpg`, `backdrop.jpg` and `logo.png` into the film's folder
   once it recognises the film. Pictures chosen together with a film are uploaded under those names (converted to
   JPEG or PNG), but the server may replace them. After an upload the page waits until the folder is complete, or
@@ -310,6 +315,9 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
   four at a time, and lists what is wrong or missing: no film file, an unfinished or packed one, no year, no number,
   a number that differs between folder and file or repeats, a name that does not match, a loose film, no outer
   folder, no poster or banner. It changes nothing.
+- **Check the series** (`src/lib/show-check.js`) does the same for a library of series: number, year, pictures,
+  season folders, files without an episode number or with another season's, duplicates, empty seasons and gaps in
+  the numbers. It does not know how many episodes a series has. Numbers that go on through the seasons are fine.
 - Uploads (`src/lib/uploads.svelte.js`) live in the browser tab, not in the page: they go on while other panel
   pages are open, can be paused, retry after a lost connection and, after a reload, continue when the same file
   is chosen again (`?have=SIZE` asks the helper how much it has). Each library is scanned once, after its last

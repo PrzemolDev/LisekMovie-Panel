@@ -1,6 +1,6 @@
 // Which library a file belongs to and what to call it, so that the LisekMovie server recognises it.
 // Follows the server's own rules (lisek-library/src/naming, docs/NAZEWNICTWO.md): the number of a film in square
-// brackets, poster.jpg and backdrop.jpg beside the film, and "Show S01E02" in "Season 01".
+// brackets, poster.jpg and backdrop.jpg beside the film, and "Show S01E02" in "Show (2020) [tmdbid-1]/Season 01".
 import { SUBS, ext, kindOf, stem } from './file-kinds.js';
 
 const TAG = /[[{(]\s*(imdb|tmdb|themoviedb|tvdb\d?|thetvdb|anidb\d?|anilist|mal|myanimelist)(?:[\s._-]*id)?\s*[-=:_\s]\s*(tt\d{5,10}|\d{1,10})\s*[\]})]/gi;
@@ -23,6 +23,25 @@ export function takeIds(name) {
 export const idTag = (ids) => (ids.imdb ? `imdbid-${ids.imdb}` : ids.tmdb ? `tmdbid-${ids.tmdb}` : ids.tvdb ? `tvdbid-${ids.tvdb}` : '');
 /** A title for comparing: no letter case, accents, spaces or punctuation. @param {string} s */
 export const foldTitle = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ł/g, 'l').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, '');
+
+/** "Show (2020)" is "Show" and 2020. A year without brackets stays: it may be the title ("Space 1999"). @param {string} s @returns {{ name: string, year: number|null }} */
+export function showName(s) {
+	const m = /^(.*?)[\s_]*\((\d{4})\)\s*(?:[[{].*)?$/.exec(takeIds(s).rest);
+	return { name: (m?.[1] ? m[1] : takeIds(s).rest).replace(/_/g, ' ').trim(), year: m?.[1] ? Number(m[2]) : null };
+}
+/** The season a folder stands for (0 for specials), or null; the server knows more languages. @param {string} name @returns {number|null} */
+export function seasonOf(name) {
+	const n = takeIds(name).rest.replace(/[\s._-]+/g, ' ').trim().toLowerCase();
+	if (/^(specials?|odcinki specjalne|ovas?)$/.test(n)) return 0;
+	const m = /^(?:seasons?|series|serie|sezon|saison|staffel|temporada|stagione|s) ?(\d{1,4})(?: .*)?$/.exec(n) ?? /^(\d{1,3}) ?(?:st|nd|rd|th)? ?(?:season|sezon|staffel)(?: .*)?$/.exec(n) ?? /^(\d{1,3})$/.exec(n);
+	return m ? Number(m[1]) : null;
+}
+/** An episode's number in a name without a season ("05 - Pilot", "Odcinek 5"): enough inside a season's folder. @param {string} name without the extension @returns {number|null} */
+export function bareEpisode(name) {
+	const n = takeIds(name).rest;
+	const m = /(?:^|[^\p{L}\p{N}])(?:e|ep|episode|odcinek|odc)[\s._#-]*(\d{1,4})(?![\p{L}\p{N}])/iu.exec(n) ?? /^(\d{1,3})(?=$|[\s._-]+[^\d\s._-])/.exec(n) ?? /[\s_][-–][\s_]+(\d{1,3})(?=$|[\s_[(])/.exec(n);
+	return m ? Number(m[1]) : null;
+}
 
 const JUNK = new Set('2160p 1080p 1080i 720p 480p 576p 4k 8k uhd hdr hdr10 hdr10plus dolbyvision dv sdr bluray blu-ray bdrip brrip bdremux remux webdl web-dl webrip web hdtv pdtv dsr dvdrip dvdscr dvd hdcam hdts cam telesync x264 x265 h264 h265 hevc avc xvid divx aac aac2 ac3 eac3 dd5 ddp5 dts dtshd atmos truehd flac proper repack extended unrated uncut remastered imax limited internal retail multi dubbed subbed 10bit'.split(' '));
 const LANG = new Set(['lektor', 'lektorpl', 'napisy', 'napisypl', 'dubbing', 'dubbingpl', 'pl', 'plsub', 'pldub']);
@@ -52,8 +71,8 @@ const two = (/** @type {number|string} */ n) => String(Number(n)).padStart(2, '0
  */
 export function parseName(name, thisYear = new Date().getFullYear()) {
 	const n = spaces(takeIds(name).rest);
-	const se = /\bs(\d{1,2})\s?e(\d{1,4})(?:[\s-]?e(\d{1,4}))?\b/i.exec(n) ?? /\b(\d{1,2})x(\d{1,3})\b/i.exec(n) ?? /\bseason\s?(\d{1,2})\b.*?\bepisode\s?(\d{1,4})\b/i.exec(n) ?? /\bsezon\s?(\d{1,2})\b.*?\bodcinek\s?(\d{1,4})\b/i.exec(n);
-	if (se) return { type: 'episode', show: title(n.slice(0, se.index)), season: Number(se[1]), episode: Number(se[2]), ...(se[3] ? { last: Number(se[3]) } : {}) };
+	const se = /\bs(\d{1,2})[\s-]?e(\d{1,4})[a-d]?(?:(?:[\s-]?|\s-\s)e(\d{1,4})|-(\d{1,3}))?\b/i.exec(n) ?? /\b(\d{1,2})x(\d{1,3})\b/i.exec(n) ?? /\bseason\s?(\d{1,2})\b.*?\bepisode\s?(\d{1,4})\b/i.exec(n) ?? /\bsezon\s?(\d{1,2})\b.*?\bodcinek\s?(\d{1,4})\b/i.exec(n);
+	if (se) return { type: 'episode', show: title(n.slice(0, se.index)), season: Number(se[1]), episode: Number(se[2]), ...(Number(se[3] ?? se[4]) > Number(se[2]) ? { last: Number(se[3] ?? se[4]) } : {}) };
 	const ok = (/** @type {string} */ y) => Number(y) >= 1888 && Number(y) <= thisYear + 2;
 	const paren = /[([](\d{4})[)\]]/.exec(n);
 	if (paren && ok(paren[1]) && paren.index > 0) return { type: 'movie', title: title(n.slice(0, paren.index)), year: Number(paren[1]) };
@@ -65,22 +84,29 @@ export function parseName(name, thisYear = new Date().getFullYear()) {
 /** The nice name shown and edited in the window: "Title (2024)" or "Show S01E02". @param {ReturnType<typeof parseName>} p */
 export const niceName = (p) => (p.type === 'episode' ? `${p.show || 'Serial'} S${two(p.season)}E${two(p.episode)}${p.last ? `-E${two(p.last)}` : ''}` : p.year ? `${p.title} (${p.year})` : p.title);
 
+/** "Tytul_filmu (2001) [imdbid-tt0126029]". @param {string} name @param {number|null} year @param {string} tag */
+export const folderName = (name, year, tag) => `${safeName(name).replace(/ /g, '_')}${year ? ` (${year})` : ''}${tag ? ` [${tag}]` : ''}`;
+
 /**
  * Where a nice name lives inside its library. A film has a folder with its plain name, or the name of its series
  * ("Shrek" for all parts), in it a folder "Tytul_filmu (2001) [imdbid-tt0126029]" and in that one the film,
  * "Tytul filmu (2001) [imdbid-tt0126029].mkv", with its pictures. The number keeps the server from taking it for
- * another film.
- * @param {string} nice @param {string} [id] "imdbid-tt0133093" @param {string} [group] the outer folder
+ * another film. A series has one folder, "Tytul_serialu (2011) [tmdbid-1399]", with its pictures and "Season 01".
+ * @param {string} nice @param {string} [id] "imdbid-tt0133093" @param {string} [group] the outer folder; of an episode: the series' folder
+ * @param {number|null} [year] when the series began
  * @returns {{ sub: string, base: string, group: string }} base: the file's name without the extension
  */
-export function placeFor(nice, id = '', group = '') {
+export function placeFor(nice, id = '', group = '', year = null) {
 	const own = takeIds(nice), tag = idTag(own.ids) || id;
 	const base = safeName(own.rest), m = /^(.+?)\s+S(\d{1,2})E\d{1,4}/i.exec(base);
-	if (m) return { sub: `${safeName(m[1].replace(/[\s-]+$/, ''))}/Season ${two(m[2])}`, base, group: '' };
+	if (m) {
+		const show = showName(m[1].replace(/[\s-]+$/, '')), at = safeName(group) || folderName(show.name, show.year ?? year, tag);
+		return { sub: `${at}/Season ${two(m[2])}`, base, group: at };
+	}
 	if (!base) return { sub: '', base, group: '' };
-	const y = /^(.+?)(\s*\(\d{4}\))?$/.exec(base), name = y?.[1] ?? base, end = `${y?.[2] ?? ''}${tag ? ` [${tag}]` : ''}`;
+	const y = /^(.+?)(?:\s*\((\d{4})\))?$/.exec(base), name = y?.[1] ?? base;
 	const outer = safeName(group) || name;
-	return { sub: `${outer}/${name.replace(/ /g, '_')}${end}`, base: base + (tag ? ` [${tag}]` : ''), group: outer };
+	return { sub: `${outer}/${folderName(name, y?.[2] ? Number(y[2]) : null, tag)}`, base: base + (tag ? ` [${tag}]` : ''), group: outer };
 }
 
 const words = (/** @type {string} */ s) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').map(foldTitle);
@@ -93,14 +119,16 @@ export function groupsFor(title, names) {
 /**
  * The folder for a nice name among what is already there: existing folders are reused whatever their letter case
  * ("Sezon 1" for "Season 01"), and `there` says that this film or episode is already in the library.
- * @typedef {{ sub: string, base: string, group: string, there: boolean, names: string[], near: string|null }} Place
- *   names: what the folder already holds, near: another outer folder that may be the right one
+ * @typedef {{ sub: string, base: string, group: string, there: boolean, names: string[], near: string|null, known?: boolean }} Place
+ *   names: what the folder with the pictures already holds, near: another outer folder that may be the right one,
+ *   known: the series has a folder already
+ * @typedef {{ ids?: Record<string, string>, year?: number|null }} About what is known of a series: its numbers in every service
  * @param {string} root @param {string} nice @param {(dir: string) => Promise<{ dir: boolean, name: string }[]>} ls
- * @param {string} [id] the film's number @param {string} [group] the outer folder the person typed
+ * @param {string} [id] the film's number @param {string} [group] the outer folder the person typed @param {About} [about]
  * @returns {Promise<Place>}
  */
-export async function resolvePlace(root, nice, ls, id = '', group = '') {
-	return parseName(nice).type === 'movie' ? filmPlace(root, nice, ls, id, group) : showPlace(root, nice, ls);
+export async function resolvePlace(root, nice, ls, id = '', group = '', about = {}) {
+	return parseName(nice).type === 'movie' ? filmPlace(root, nice, ls, id, group) : showPlace(root, nice, ls, id, group, about);
 }
 const low = (/** @type {string} */ s) => s.normalize('NFC').toLowerCase();
 const isVideo = (/** @type {{ dir: boolean, name: string }} */ e) => !e.dir && kindOf(e.name) === 'video';
@@ -141,27 +169,33 @@ async function filmPlace(root, nice, ls, id, group) {
 	return { ...p, there: false, names: [], near: near.find((g) => !sameName(g, p.group)) ?? null };
 }
 
-/** @type {(root: string, nice: string, ls: (dir: string) => Promise<{ dir: boolean, name: string }[]>) => Promise<Place>} */
-async function showPlace(root, nice, ls) {
-	const { sub, base } = placeFor(nice), want = parseName(base);
-	const noYear = (/** @type {string} */ s) => s.replace(/\s*\(\d{4}\)$/, '');
-	const season = (/** @type {string} */ s) => /^(?:season|sezon|s)\s*0*(\d+)$/i.exec(s)?.[1];
-	let at = root, here = await ls(root);
-	const out = [];
-	for (const [i, part] of sub.split('/').entries()) {
-		const dirs = here.filter((e) => e.dir);
-		const hit = dirs.find((e) => low(e.name) === low(part)) ?? (i === 0 ? dirs.find((e) => low(noYear(takeIds(e.name).rest)) === low(noYear(part))) : dirs.find((e) => season(e.name) && season(e.name) === season(part)));
-		if (!hit) return { sub: [...out, ...sub.split('/').slice(i)].join('/'), base, group: '', there: false, names: [], near: null };
-		out.push(hit.name);
-		at += '/' + hit.name;
-		here = await ls(at);
-	}
-	const there = here.some((e) => {
-		if (!isVideo(e) || want.type !== 'episode') return false;
+/**
+ * The folder a series has already, among the folders of a library: the same number (of any service: "Gra_o_tron
+ * [tmdbid-1399]" for "Game of Thrones"), or the same title when neither the year nor a number says otherwise.
+ * @param {string} show @param {string[]} dirs @param {About} [about] @returns {string|undefined}
+ */
+export function showFolder(show, dirs, { ids = {}, year = null } = {}) {
+	const want = showName(show), began = want.year ?? year;
+	const has = (/** @type {string} */ d, /** @type {boolean} */ same) => { const o = takeIds(d).ids; return Object.keys(ids).some((k) => o[k] && (o[k] === ids[k]) === same); };
+	return dirs.find((d) => has(d, true)) ?? dirs.find((d) => { const n = showName(d); return foldTitle(n.name) === foldTitle(want.name) && !has(d, false) && !(began && n.year && Math.abs(began - n.year) > 1); });
+}
+
+/** @type {(root: string, nice: string, ls: (dir: string) => Promise<{ dir: boolean, name: string }[]>, id: string, group: string, about: About) => Promise<Place>} */
+async function showPlace(root, nice, ls, id, group, about) {
+	const own = takeIds(nice).ids, plan = placeFor(nice, id, group, about.year), want = parseName(plan.base);
+	if (want.type !== 'episode') return { ...plan, there: false, names: [], near: null };
+	const ids = { ...about.ids, ...takeIds(`[${id}]`).ids, ...own };
+	const dirs = (await ls(root)).filter((e) => e.dir).map((e) => e.name), typed = safeName(group);
+	const at = typed ? dirs.find((d) => low(d) === low(typed)) : showFolder(want.show, dirs, { ids, year: about.year });
+	if (!at) return { ...plan, there: false, names: [], near: null };
+	const inside = await ls(`${root}/${at}`), names = inside.filter((e) => !e.dir).map((e) => e.name);
+	const season = inside.find((e) => e.dir && seasonOf(e.name) === want.season)?.name;
+	const there = [...inside, ...(season ? await ls(`${root}/${at}/${season}`) : [])].some((e) => {
+		if (!isVideo(e)) return false;
 		const p = parseName(stem(e.name));
-		return p.type === 'episode' && p.season === want.season && p.episode === want.episode;
+		return p.type === 'episode' && p.season === want.season && p.episode <= want.episode && want.episode <= (p.last ?? p.episode);
 	});
-	return { sub: out.join('/'), base, group: '', there, names: here.filter((e) => !e.dir).map((e) => e.name), near: null };
+	return { sub: `${at}/${season ?? `Season ${two(want.season)}`}`, base: plan.base, group: at, there, names, near: null, known: true };
 }
 
 /** The names the server looks for beside a film. */
@@ -205,8 +239,10 @@ export function planFiles(files) {
 		if (k !== 'video') return { i, ...f, kind: SUBS.has(ext(name)) ? 'subs' : 'other', nice: '', tail: '', of: null, on: false };
 		let p = parseName(stem(name));
 		// "film.mkv" in "Title (2020)", or "S01E02.mkv" in "Show/Season 01": the folder knows better.
-		const up = dir.split('/').filter((d) => d && !/^(season|sezon|s)\s?\d+$/i.test(d)).pop() ?? '';
-		if (p.type === 'episode' && !p.show && up) p = { ...p, show: title(up) };
+		const ups = dir.split('/').filter(Boolean), up = ups.filter((d) => seasonOf(d) == null).pop() ?? '';
+		const season = seasonOf(ups.at(-1) ?? ''), bare = p.type === 'movie' && up && season != null ? bareEpisode(stem(name)) : null;
+		if (bare != null && season != null) p = { type: 'episode', show: '', season, episode: bare };
+		if (p.type === 'episode' && !p.show && up) p = { ...p, show: title(showName(up).name) };
 		if (p.type === 'movie' && !p.year && up) {
 			const q = parseName(up);
 			if (q.type === 'movie' && q.year && q.title) p = q;
@@ -219,9 +255,10 @@ export function planFiles(files) {
 		const near = rows.filter((v) => v.kind === 'video' && v.on && (at(v.path).dir === dir || dir.startsWith(at(v.path).dir)));
 		const best = near.filter((v) => s.startsWith(stem(at(v.path).name).toLowerCase())).sort((a, b) => b.path.length - a.path.length)[0] ?? (near.length === 1 ? near[0] : null);
 		if (!best) continue;
+		if (pic && parseName(best.nice).type === 'episode') continue;
 		if (pic) {
-			// A series keeps its pictures elsewhere, and frames cut from the film are no poster.
-			if (parseName(best.nice).type !== 'movie' || /\b(sample|screens?|screenshots?|proof|klatki)\b/i.test(r.path)) continue;
+			// Frames cut from the film are no poster.
+			if (/\b(sample|screens?|screenshots?|proof|klatki)\b/i.test(r.path)) continue;
 			r.role = pictureRole(name);
 			if (r.role && rows.some((x) => x !== r && x.kind === 'pic' && x.of === best.i && x.role === r.role)) continue;
 			r.kind = 'pic';
@@ -235,6 +272,16 @@ export function planFiles(files) {
 		// Keep a language mark such as ".pl" or ".pol.forced".
 		r.tail = (s.startsWith(vs) ? s.slice(vs.length) : '').match(/^(\.[a-z]{2,8}){1,2}$/)?.[0] ?? '';
 	}
+	// The pictures of a series lie in its folder, above the seasons. Only a clear name counts: a season's poster and
+	// a frame of an episode are something else.
+	for (const r of rows) {
+		const { dir, name } = at(r.path), role = pictureRole(name);
+		if (r.kind !== 'other' || !role || /^season|s\d+e\d+/i.test(name)) continue;
+		const eps = rows.filter((v) => { const p = v.kind === 'video' && v.on ? parseName(v.nice) : null, d = at(v.path).dir; return p?.type === 'episode' && (d === dir || seasonOf(d.split('/').pop() ?? '') != null && d.split('/').slice(0, -1).join('/') === dir); });
+		const shows = new Set(eps.map((v) => { const p = parseName(v.nice); return p.type === 'episode' ? foldTitle(p.show) : ''; }));
+		if (shows.size !== 1 || rows.some((x) => x.kind === 'pic' && x.of === eps[0].i && x.role === role)) continue;
+		Object.assign(r, { kind: 'pic', role, of: eps[0].i, on: true });
+	}
 	// Two files that would get one name (CD1/CD2, two versions): the later ones keep their own names.
 	const seen = new Set();
 	for (const r of rows) if (r.kind === 'video') {
@@ -246,13 +293,13 @@ export function planFiles(files) {
 
 // ---- the check of a film library ----
 /** Folders the server leaves out (lisek-library/src/scanner.rs), and folders that only go with a film. */
-const EXTRAS = new Set(['extras', 'behind the scenes', 'deleted scenes', 'featurettes', 'interviews', 'scenes', 'shorts', 'trailers', 'samples', 'sample', 'featurette', 'trailer', 'deleted', 'bonus', 'subs', 'subtitles', 'napisy', 'screens', 'lost+found']);
+export const EXTRAS = new Set(['extras', 'behind the scenes', 'deleted scenes', 'featurettes', 'interviews', 'scenes', 'shorts', 'trailers', 'samples', 'sample', 'featurette', 'trailer', 'deleted', 'bonus', 'subs', 'subtitles', 'napisy', 'screens', 'lost+found']);
 const EXTRA_FILE = /[-._](?:trailer|sample|behindthescenes|deleted|deletedscene|featurette|interview|scene|short|extra|other)\d*$|^(?:sample|trailer)\d*$|^sample[-._]/i;
 /** @typedef {{ dir: boolean, name: string, size: number }} Entry */
 /** bad: the film will not play or show, warn: worth correcting, info: good to know. @typedef {{ level: 'bad'|'warn'|'info', kind: string, text: string }} Flaw */
 /** @typedef {{ path: string, name: string, should: string, title: string, year: number|null, ids: Record<string, string>, flaws: Flaw[] }} Checked */
 
-const isFilm = (/** @type {Entry} */ e) => !e.dir && kindOf(e.name) === 'video' && !EXTRA_FILE.test(stem(e.name));
+export const isFilm = (/** @type {Entry} */ e) => !e.dir && kindOf(e.name) === 'video' && !EXTRA_FILE.test(stem(e.name));
 /** The groups the page can filter by. */
 export const FLAWS = /** @type {Record<string, string>} */ ({ film: 'Plik z filmem', loose: 'Film bez folderu', year: 'Rok', group: 'Układ folderów', id: 'Numer filmu', name: 'Nazwa pliku', poster: 'Plakat', backdrop: 'Baner', logo: 'Logo', more: 'Kilka filmów', twice: 'Powtórzony film', read: 'Odczyt' });
 
@@ -299,14 +346,33 @@ export function checkFilm(path, entries, { canRead = true, outer = true } = {}) 
 	}
 	if (films.length > 1) say('info', 'more', `W folderze jest kilka filmów (${films.length}). Serwer pokaże każdy osobno.`);
 
+	pictureFlaws(files, say);
+	const should = placeFor(year ? `${p.title} (${year})` : p.title, idTag(ids)).sub.split('/').pop() ?? name;
+	return { path, name, should, title: p.title, year, ids, flaws };
+}
+
+/** The pictures of a film or a series. @param {{ name: string }[]} files @param {(level: Flaw['level'], kind: string, text: string) => void} say */
+export function pictureFlaws(files, say) {
 	for (const [role, what] of /** @type {[Role, string][]} */ ([['poster', 'Brakuje plakatu: pliku „poster.jpg”.'], ['backdrop', 'Brakuje banera (tła): pliku „backdrop.jpg”.']])) {
 		if (files.some((e) => e.name === PICTURES[role])) continue;
-		const other = files.find((e) => pictureRole(e.name) === role);
+		const other = files.find((e) => pictureRole(e.name) === role && !/^season/i.test(e.name));
 		say('warn', role, other ? `Obrazek nazywa się „${other.name}”, a serwer szuka „${PICTURES[role]}”.` : what);
 	}
 	if (!files.some((e) => e.name === PICTURES.logo)) say('info', 'logo', 'Nie ma logo tytułu („logo.png”). To tylko dodatek.');
-	const should = placeFor(year ? `${p.title} (${year})` : p.title, idTag(ids)).sub.split('/').pop() ?? name;
-	return { path, name, should, title: p.title, year, ids, flaws };
+}
+
+/** Folders worth looking into. @param {Entry[]} es */
+export const innerDirs = (es) => es.filter((e) => e.dir && !/^[.$@#]/.test(e.name) && !EXTRAS.has(e.name.toLowerCase()) && !/^(video_ts|bdmv|certificate)$/i.test(e.name));
+/** Four at a time: every folder is one question to the machine. @template T @param {T[]} list @param {(x: T) => Promise<unknown>} work @param {(done: number, all: number) => void} seen @param {() => boolean} stop */
+export async function inTurn(list, work, seen, stop) {
+	let next = 0, done = 0;
+	seen(0, list.length);
+	await Promise.all(Array.from({ length: 4 }, async () => {
+		while (next < list.length && !stop()) {
+			await work(list[next++]);
+			seen(++done, list.length);
+		}
+	}));
 }
 
 /**
@@ -321,7 +387,6 @@ export async function checkLibrary(root, ls, seen = () => {}, stop = () => false
 	if (top.error) return { films: [], error: top.error, cut: false };
 	/** @type {Checked[]} */
 	const films = [];
-	const inner = (/** @type {Entry[]} */ es) => es.filter((e) => e.dir && !/^[.$@#]/.test(e.name) && !EXTRAS.has(e.name.toLowerCase()) && !/^(video_ts|bdmv|certificate)$/i.test(e.name));
 	for (const e of top.entries.filter(isFilm)) {
 		const nice = niceName(parseName(stem(e.name))), c = checkFilm(`${root}/${stem(e.name)}`, []);
 		films.push({ ...c, path: root, name: e.name, should: placeFor(nice, idTag(c.ids)).sub, title: c.title, flaws: [{ level: 'warn', kind: 'loose', text: 'Film leży luzem. Powinien mieć własny folder, a w nim plakat i baner.' }] });
@@ -333,23 +398,14 @@ export async function checkLibrary(root, ls, seen = () => {}, stop = () => false
 			films.push({ ...checkFilm(path, []), flaws: [{ level: 'bad', kind: 'read', text: r.error }] });
 			return 1;
 		}
-		const has = r.entries.some(isFilm), dirs = deep < 3 ? inner(r.entries) : [];
+		const has = r.entries.some(isFilm), dirs = deep < 3 ? innerDirs(r.entries) : [];
 		let found = 0;
 		for (const d of dirs) found += await visit(`${path}/${d.name}`, !has, deep + 1);
 		if (!has && (found || !sure)) return found;
 		films.push(checkFilm(path, r.entries, { canRead: r.canRead, outer: deep > 1 || !/[([]/.test(path.split('/').pop() ?? '') }));
 		return found + 1;
 	}
-	const dirs = inner(top.entries);
-	let next = 0, done = 0;
-	seen(0, dirs.length);
-	// A few at a time: every folder is one question to the machine.
-	await Promise.all(Array.from({ length: 4 }, async () => {
-		while (next < dirs.length && !stop()) {
-			await visit(`${root}/${dirs[next++].name}`, true, 1);
-			seen(++done, dirs.length);
-		}
-	}));
+	await inTurn(innerDirs(top.entries), (d) => visit(`${root}/${d.name}`, true, 1), seen, stop);
 	for (const f of films) {
 		const twin = films.find((o) => o !== f && Object.keys(f.ids).some((k) => o.ids[k] === f.ids[k]));
 		if (twin) f.flaws.push({ level: 'warn', kind: 'twice', text: `Ten sam numer filmu ma też „${twin.name}”.` });
