@@ -260,7 +260,7 @@
 				<div class="tools">
 					<input type="search" aria-label={tr('Szukaj w folderze')} placeholder={tr('Szukaj w folderze')} bind:value={search} />
 					<label class="sort"><Icon name="sort" size={16} /><span class="sr">{tr('Sortowanie')}</span><select bind:value={sort}>{#each SORTS as [id, label]}<option value={id}>{tr(label)}</option>{/each}</select></label>
-					{#if cur?.kind === 'media' && cur.type === 'movies'}<button onclick={() => (inCheck = true)}><Icon name="search" size={16} />{tr('Sprawdź filmy')}</button>{/if}
+					{#if cur?.kind === 'media' && ['movies', 'tv_shows'].includes(cur.type)}<button onclick={() => (inCheck = true)}><Icon name="search" size={16} />{tr(cur.type === 'movies' ? 'Sprawdź filmy' : 'Sprawdź seriale')}</button>{/if}
 					{#if canChange}<button disabled={!!opWhy} title={opWhy ? tr(opWhy) : undefined} onclick={() => open('mkdir', [])}><Icon name="plus" size={16} />{tr('Nowy folder')}</button>
 						<span class="mw"><button class="icon" aria-label={tr('Więcej dla tego folderu')} aria-expanded={menu === ''} onclick={(e) => openMenu('', e)}><Icon name="more" size={18} /></button>
 							{#if menu === ''}<div class="menu">

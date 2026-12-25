@@ -1,9 +1,10 @@
 // Names proposed for uploaded films, where they go, and what is said about names already in a library.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkFilm, checkLibrary, groupsFor, nameHint, niceName, parseName, pictureRole, placeFor, planFiles, resolvePlace, takeIds } from '../src/lib/media-names.js';
+import { checkFilm, checkLibrary, groupsFor, nameHint, niceName, parseName, pictureRole, placeFor, planFiles, resolvePlace, seasonOf, showFolder, takeIds } from '../src/lib/media-names.js';
 import { kindOf, playsDirectly, toVtt } from '../src/lib/file-kinds.js';
 import { parseRange } from '../src/lib/server/file-view.js';
+import { checkShow, checkShows, runs } from '../src/lib/show-check.js';
 import { findFilms, sureFilm } from '../src/lib/server/film-id.js';
 
 test('names of films and episodes as people download them', () => {
@@ -19,7 +20,10 @@ test('names of films and episodes as people download them', () => {
 		'Nocny.Projektor.S02E05.1080p.WEB-DL': 'Nocny Projektor S02E05',
 		'nocny projektor 1x07': 'Nocny projektor S01E07',
 		'Serial.S01E01E02.HDTV': 'Serial S01E01-E02',
-		'Sezon 2 Odcinek 3': 'Serial S02E03'
+		'Sezon 2 Odcinek 3': 'Serial S02E03',
+		'Lis S01E05-06.Koniec': 'Lis S01E05-E06',
+		'Lis S01E05b 720p': 'Lis S01E05',
+		'Lis S01E05-1080p': 'Lis S01E05'
 	};
 	for (const [from, to] of Object.entries(cases)) assert.equal(niceName(parseName(from, 2026)), to, from);
 });
@@ -27,7 +31,7 @@ test('names of films and episodes as people download them', () => {
 test('folders the server understands, safe on every system', () => {
 	assert.deepEqual(placeFor('Rudy Ogon (2024)', 'imdbid-tt1234567'), { sub: 'Rudy Ogon/Rudy_Ogon (2024) [imdbid-tt1234567]', base: 'Rudy Ogon (2024) [imdbid-tt1234567]', group: 'Rudy Ogon' });
 	assert.equal(placeFor('Rudy Ogon 2 (2025) {tmdb-55}', '', 'Rudy Ogon').sub, 'Rudy Ogon/Rudy_Ogon_2 (2025) [tmdbid-55]', 'a number typed in the name counts');
-	assert.deepEqual(placeFor('Nocny Projektor S02E05'), { sub: 'Nocny Projektor/Season 02', base: 'Nocny Projektor S02E05', group: '' });
+	assert.deepEqual(placeFor('Nocny Projektor S02E05'), { sub: 'Nocny_Projektor/Season 02', base: 'Nocny Projektor S02E05', group: 'Nocny_Projektor' });
 	assert.deepEqual(placeFor('../a/b: c?'), { sub: 'a b c/a_b_c', base: 'a b c', group: 'a b c' });
 });
 
@@ -190,4 +194,59 @@ test('byte ranges', () => {
 	assert.deepEqual(parseRange('bytes=10-500', 100), { from: 10, to: 99 });
 	assert.deepEqual(parseRange('bytes=-10', 100), { from: 90, to: 99 });
 	assert.equal(parseRange('bytes=100-', 100), 'bad');
+});
+
+test('a series: its folder, its number, its pictures', async () => {
+	assert.equal(placeFor('Gra o tron S01E02', 'tmdbid-1399', '', 2011).sub, 'Gra_o_tron (2011) [tmdbid-1399]/Season 01');
+	assert.equal(placeFor('Gra o tron (2011) S01E02', '', '').sub, 'Gra_o_tron (2011)/Season 01');
+	assert.deepEqual(['Season 01', 'Sezon 2', 'S03', '4', 'Specials', '2nd season', 'Extras', 'Space 1999'].map(seasonOf), [1, 2, 3, 4, 0, 2, null, null]);
+	const dirs = ['Gra_o_tron (2011) [tmdbid-1399]', 'Fargo (1996)', 'Alf (1986) [tvdbid-78020]'];
+	assert.equal(showFolder('Game of Thrones', dirs, { ids: { tmdb: '1399', tvdb: '121361' } }), dirs[0], 'by the number');
+	assert.equal(showFolder('Gra o Tron', dirs), dirs[0], 'by the title');
+	assert.equal(showFolder('Fargo', dirs, { year: 2014 }), undefined, 'another series of this name');
+	assert.equal(showFolder('Alf', dirs, { ids: { tmdb: '4658', tvdb: '78020' }, year: 1986 }), dirs[2]);
+	assert.equal(showFolder('Alf', dirs, { ids: { tvdb: '73041' } }), undefined, 'the same title, another number');
+	/** @type {Record<string, { dir: boolean, name: string }[]>} */
+	const disk = { '/s': dirs.map((name) => ({ dir: true, name })), [`/s/${dirs[0]}`]: [{ dir: true, name: 'Season 01' }, { dir: false, name: 'poster.jpg' }], [`/s/${dirs[0]}/Season 01`]: [{ dir: false, name: 'GoT S01E02-E03.mkv' }] };
+	const ls = async (/** @type {string} */ d) => disk[d] ?? [];
+	const at = await resolvePlace('/s', 'Game of Thrones S01E03', ls, 'tmdbid-1399');
+	assert.deepEqual([at.sub, at.there, at.known, at.names], [`${dirs[0]}/Season 01`, true, true, ['poster.jpg']]);
+	assert.equal((await resolvePlace('/s', 'Game of Thrones S02E01', ls, 'tmdbid-1399')).sub, `${dirs[0]}/Season 02`);
+	assert.equal((await resolvePlace('/s', 'Nowy S01E01', ls, 'tmdbid-5', '', { year: 2020 })).sub, 'Nowy (2020) [tmdbid-5]/Season 01');
+	assert.equal((await resolvePlace('/s', 'Nowy S01E01', ls, '', 'fargo (1996)')).sub, 'Fargo (1996)/Season 01', 'the folder the person typed');
+	const rows = planFiles(['Lisia_Nora (2020) [tmdbid-7]/poster.jpg', 'Lisia_Nora (2020) [tmdbid-7]/season01-poster.jpg', 'Lisia_Nora (2020) [tmdbid-7]/Season 01/01 - Pilot.mkv', 'Lisia_Nora (2020) [tmdbid-7]/Season 01/S01E02.mkv', 'Lisia_Nora (2020) [tmdbid-7]/Season 01/S01E02-poster.jpg'].map((path) => ({ path, size: 1 })));
+	assert.deepEqual(rows.map((r) => [r.kind, r.nice, r.of]), [['pic', '', 2], ['other', '', null], ['video', 'Lisia Nora S01E01', null], ['video', 'Lisia Nora S01E02', null], ['other', '', null]]);
+});
+
+test('the check of a series says what is wrong or missing', async () => {
+	const PICS = [...FULL, 'season01-poster.jpg', 'season02-poster.jpg'];
+	const eps = (/** @type {number} */ s, /** @type {number[]} */ list) => list.map((e) => `Lis S0${s}E${String(e).padStart(2, '0')}.mkv`);
+	const look = (/** @type {string} */ name, /** @type {string[]} */ files, /** @type {Record<string, string[]>} */ dirs) => checkShow(`/s/${name}`, files.map((n) => entry(n)), Object.entries(dirs).map(([n, f]) => ({ name: n, entries: f.map((x) => entry(x)) })));
+	const say = (/** @type {Parameters<typeof look>} */ ...a) => look(...a).flaws.map((x) => `${x.level} ${x.kind}`);
+	const good = 'Lis (2020) [tmdbid-7]';
+	assert.deepEqual(say(good, PICS, { 'Season 01': eps(1, [1, 2, 3]), 'Season 02': eps(2, [4, 5]) }), [], 'numbers may go on through the seasons');
+	assert.match(look(good, PICS, { 'Season 01': eps(1, [1, 4, 5, 7]) }).flaws[0].text, /Sezon 1: brakuje odcinków 2, 3, 6\./);
+	assert.deepEqual(say(good, PICS, { 'Season 01': ['Lis S01E01-E03.mkv', 'Lis 1x04.mkv', '05 - Koniec.mkv'] }), []);
+	assert.deepEqual(say(good, PICS, { 'Season 01': ['Lis S01E01.mkv', 'Lis S01E01 HD.mkv', 'wywiad z lisem.mkv'] }), ['bad number', 'warn twice']);
+	assert.deepEqual(say(good, PICS, { 'Season 01': eps(1, [1]), 'Season 02': [] }), ['warn film']);
+	assert.deepEqual(say(good, FULL, { 'Season 00': eps(1, [2]), 'Season 01': eps(1, [1, 3]) }), ['warn number', 'info seasonPoster'], 'the file wins over the folder: nothing is missing');
+	assert.deepEqual(say(good, [...PICS, ...eps(1, [1])], {}), ['warn season']);
+	assert.deepEqual(say(good, PICS, {}), ['bad film']);
+	const typo = look('Lis (2020) [tvdbi-447248]', PICS, { 'Season 01': eps(1, [1]) });
+	assert.deepEqual([typo.flaws[0].kind, typo.should], ['id', 'Lis (2020) [tvdbid-447248]']);
+	assert.equal(look('Lisia Nora 2020', PICS, {}).should, 'Lisia_Nora (2020)');
+	assert.equal(runs([1, 2, 3, 5, 7, 8]), '1–3, 5, 7, 8');
+	/** @type {Record<string, string[]>} */
+	const disk = { '/s': ['Razem/', `${good}/`, 'luzem S01E01.mkv'], [`/s/${good}`]: ['Season 01/', ...PICS], [`/s/${good}/Season 01`]: eps(1, [1]), '/s/Razem': ['Sowa (2001) [tmdbid-7]/'], '/s/Razem/Sowa (2001) [tmdbid-7]': ['Season 01/', ...PICS], '/s/Razem/Sowa (2001) [tmdbid-7]/Season 01': ['Sowa S01E01.mkv'] };
+	const r = await checkShows('/s', async (d) => ({ entries: (disk[d] ?? []).map((n) => entry(n)) }));
+	assert.deepEqual(r.films.map((f) => [f.name, f.flaws.map((x) => x.kind).join()]), [[good, 'twice'], ['luzem S01E01.mkv', 'loose'], ['Sowa (2001) [tmdbid-7]', 'twice']]);
+});
+
+test('the number of a series: the only one with this title is enough', async () => {
+	const claims = (/** @type {Record<string, any>} */ c) => Object.fromEntries(Object.entries(c).map(([k, value]) => [k, [{ mainsnak: { datavalue: { value } } }]]));
+	const entities = { Q1: { labels: { pl: { value: 'Lis' } }, claims: claims({ P4983: '7', P4835: 'lists/lis', P345: 'tt0000007', P580: { time: '+2020-01-01T00:00:00Z' } }) }, Q2: { labels: { pl: { value: 'Lis i spółka' } }, claims: claims({ P4835: '9' }) }, Q3: { labels: { pl: { value: 'Lis' } }, claims: claims({ P345: 'tt0000008' }) } };
+	const get = /** @type {any} */ (async (/** @type {string} */ url) => ({ ok: true, json: async () => (new URL(url).searchParams.get('action') === 'query' ? { query: { search: Object.keys(entities).map((title) => ({ title })) } } : { entities }) }));
+	const list = await findFilms('Lis', null, get, 'series');
+	assert.deepEqual(list.map((f) => [f.tmdb, f.tvdb, f.year]), [['7', null, 2020], [null, '9', null]]);
+	assert.equal(sureFilm(list, null, 'series')?.tmdb, '7');
 });

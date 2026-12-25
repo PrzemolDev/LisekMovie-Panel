@@ -11,7 +11,7 @@ const RETRY = [2, 5, 10, 20, 30, 60];
  * wait: in the queue, send: going, retry: the connection broke and it will try again, bad: stopped by an error,
  * check: on the machine and the server is asked about it, ok: finished.
  * @typedef {{ id: number, title: string, library: string|null, root: string, dir: string, sub: string, name: string, file: File, size: number, sent: number,
- *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number, base: string, over: boolean, film: boolean }} Item
+ *   state: 'wait'|'send'|'retry'|'bad'|'check'|'ok', msg: string, seen: boolean, resume: boolean, path: string, since: number, base: string, over: boolean, film: boolean, show: boolean }} Item
  */
 
 /** @type {{ items: Item[], paused: boolean, speed: number, finished: number, left: any[] }} */
@@ -86,14 +86,14 @@ const MACHINE = '/maszyna/pliki';
 /** The page these files belong to: Pliki of the server machine, or of one of the owner's computers. @param {{ base?: string, dir: string, name: string }} i @param {string} q */
 const address = (i, q) => `${i.base ?? MACHINE}/wyslij?dir=${encodeURIComponent(i.dir)}&name=${encodeURIComponent(i.name)}&${q}`;
 
-/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean, base?: string, over?: boolean, film?: boolean }[]} list film: check the folder for its pictures afterwards */
+/** @param {{ title: string, library: string|null, root: string, sub: string, name: string, file: File, resume?: boolean, base?: string, over?: boolean, film?: boolean, show?: boolean }[]} list film: check the folder for its pictures afterwards; show: the series' folder, one above the season */
 export function enqueue(list) {
 	for (const f of list) {
 		const dir = f.sub ? `${f.root}/${f.sub}` : f.root;
-		const base = f.base ?? MACHINE, over = !!f.over, film = !!f.film;
-		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0, base, over, film });
+		const base = f.base ?? MACHINE, over = !!f.over, film = !!f.film, show = !!f.show;
+		up.items.push({ id: ++n, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, file: f.file, size: f.file.size, sent: 0, state: 'wait', msg: '', seen: false, resume: !!f.resume, path: `${dir}/${f.name}`, since: 0, base, over, film, show });
 		const key = keyOf(f.file);
-		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now(), base, over, film }]);
+		remember([...remembered().filter((r) => r.key !== key), { key, title: f.title, library: f.library, root: f.root, sub: f.sub, dir, name: f.name, started: !!f.resume, at: Date.now(), base, over, film, show }]);
 	}
 	findLeft();
 	pump();
@@ -270,17 +270,18 @@ async function pump() {
 const next = () => up.items.find((i) => i.state === 'wait');
 
 let following = false;
-/** Is everything in a film's folder? The server puts the poster and the backdrop there itself, soon after it finds the film. @param {Item} i */
+/** Is everything in the folder of a film or a series? The server puts the poster and the backdrop there itself, soon after it finds the film. @param {Item} i */
 async function complete(i) {
-	const r = await fetch(`/maszyna/pliki/lista?p=${encodeURIComponent(i.dir)}`).then((x) => x.json()).catch(() => null);
+	const r = await fetch(`/maszyna/pliki/lista?p=${encodeURIComponent(i.show ? i.dir.split('/').slice(0, -1).join('/') : i.dir)}`).then((x) => x.json()).catch(() => null);
 	if (!r?.entries) return true;
 	const names = r.entries.map((/** @type {any} */ e) => e.name);
 	const poster = names.includes('poster.jpg'), banner = names.includes('backdrop.jpg');
 	if (!(poster && banner) && Date.now() - i.since < 240000) {
-		i.msg = 'Film już widać. Serwer pobiera plakat i baner.';
+		i.msg = i.show ? 'Odcinek już widać. Serwer pobiera plakat i baner serialu.' : 'Film już widać. Serwer pobiera plakat i baner.';
 		return false;
 	}
-	i.msg = poster && banner ? 'Folder kompletny: film, plakat i baner.' : poster ? 'Film widać, ale w folderze nie ma banera.' : banner ? 'Film widać, ale w folderze nie ma plakatu.' : 'Film widać, ale w folderze nie ma plakatu ani banera.';
+	if (i.show) i.msg = poster && banner ? 'Folder serialu ma plakat i baner.' : poster ? 'Odcinek widać, ale w folderze serialu nie ma banera.' : banner ? 'Odcinek widać, ale w folderze serialu nie ma plakatu.' : 'Odcinek widać, ale w folderze serialu nie ma plakatu ani banera.';
+	else i.msg = poster && banner ? 'Folder kompletny: film, plakat i baner.' : poster ? 'Film widać, ale w folderze nie ma banera.' : banner ? 'Film widać, ale w folderze nie ma plakatu.' : 'Film widać, ale w folderze nie ma plakatu ani banera.';
 	return true;
 }
 
@@ -299,7 +300,7 @@ async function follow() {
 			if (r?.title) {
 				it.seen = true;
 				it.since = Date.now();
-				if (!it.film || (await complete(it))) it.state = 'ok';
+				if (!(it.film || it.show) || (await complete(it))) it.state = 'ok';
 			} else if (r?.unknown) {
 				it.state = 'ok';
 				it.msg ||= 'Wgrany. Serwer doda go przy odświeżaniu biblioteki.';

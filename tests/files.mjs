@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -16,8 +16,8 @@ chmodSync(dir, 0o777);
 const MOCK = 5981, PANEL = 5990, base = `http://localhost:${PANEL}`, outDir = 'test-results/files';
 mkdirSync(outDir, { recursive: true });
 const at = (/** @type {string[]} */ ...p) => join(dir, ...p);
-const movies = at('media', 'Filmy'), shows = at('media', 'Seriale'), uploads = at('wgrane');
-for (const d of ['data', 'bin', 'home', 'server', 'kopie', 'chosen', 'media/Filmy/Północny Szlak (2023)', 'media/Seriale/Lisia Nora/Sezon 1', 'wgrane']) mkdirSync(at(d), { recursive: true });
+const movies = at('media', 'Filmy'), shows = at('media', 'Seriale'), programmes = at('media', 'Programy'), uploads = at('wgrane');
+for (const d of ['data', 'bin', 'home', 'server', 'kopie', 'chosen', 'media/Filmy/Północny Szlak (2023)', 'media/Seriale/Lisia Nora/Sezon 1', 'media/Programy/Sowa_i_spółka (2001) [tvdbid-5]/Season 01', 'wgrane']) mkdirSync(at(d), { recursive: true });
 writeFileSync(at('data', 'host_key'), 'x');
 writeFileSync(at('server', '.env'), 'DATABASE_URL=postgres://lisek:x@127.0.0.1:5432/lisek\n');
 writeFileSync(at('server', 'install.conf'), `SERVICE_USER=${process.getuid?.() === 0 ? 'nobody' : process.env.USER ?? 'runner'}\n`);
@@ -32,11 +32,11 @@ script('runuser', 'shift 2; [ "$1" = -- ] && shift; exec "$@"\n');
 script('sudo', '[ "$1" = -n ] && shift; exec "$@"\n');
 script('helper', `exec bash '${helper}' "$@"\n`);
 // The server's database: two libraries, and it "sees" a film once a scan was asked for.
-script('psql', `case "$*" in *" -c "*) printf 'Filmy\\t%s\\nSeriale\\t%s\\n' '${movies}' '${shows}'; exit;; esac
+script('psql', `case "$*" in *" -c "*) printf 'Filmy\\t%s\\nSeriale\\t%s\\nProgramy\\t%s\\n' '${movies}' '${shows}' '${programmes}'; exit;; esac
 sql=$(cat)
 case "$sql" in
 	*"INSERT INTO scan_jobs"*) echo scan >> '${at('scans')}'; echo '{"ok": true, "library": "Filmy", "created": true}' ;;
-	*library_type*) echo '[{"name":"Filmy","type":"movies","paths":["${movies}"]},{"name":"Seriale","type":"tv_shows","paths":["${shows}"]}]' ;;
+	*library_type*) echo '[{"name":"Filmy","type":"movies","paths":["${movies}"]},{"name":"Seriale","type":"tv_shows","paths":["${shows}"]},{"name":"Programy","type":"tv_shows","paths":["${programmes}"]}]' ;;
 	*"FROM media_items"*) [ -s '${at('scans')}' ] || { echo '[]'; exit; }
 		find '${movies}' -mindepth 3 -name '*.mkv' -printf '%h\\n' | while read -r d; do for n in poster backdrop; do [ -e "$d/$n.jpg" ] || echo x > "$d/$n.jpg"; done; done
 		echo '[{"title":"x"}]' ;;
@@ -75,9 +75,10 @@ chmodSync(at('scans'), 0o666);
 
 const wiki = createServer((req, res) => {
 	const q = new URL(req.url ?? '', 'http://x').searchParams, projector = /nocny projektor/i.test(q.get('srsearch') ?? '');
+	const nora = /lisia nora/i.test(q.get('srsearch') ?? '') && /P4983/.test(q.get('srsearch') ?? ''), one = (/** @type {any} */ value) => [{ mainsnak: { datavalue: { value } } }];
 	const film = (/** @type {string} */ title, /** @type {number} */ year, /** @type {string} */ imdb) => ({ labels: { pl: { value: title } }, claims: { P345: [{ mainsnak: { datavalue: { value: imdb } } }], P577: [{ mainsnak: { datavalue: { value: { time: `+${year}-05-01T00:00:00Z` } } } }] } });
 	res.setHeader('content-type', 'application/json');
-	res.end(JSON.stringify(q.get('action') === 'query' ? { query: { search: projector ? [{ title: 'Q1' }, { title: 'Q2' }] : [] } } : { entities: { Q1: film('Nocny projektor', 2021, 'tt7654321'), Q2: film('Nocny projektor', 1987, 'tt0000087') } }));
+	res.end(JSON.stringify(q.get('action') === 'query' ? { query: { search: projector ? [{ title: 'Q1' }, { title: 'Q2' }] : nora ? [{ title: 'Q3' }] : [] } } : { entities: { Q1: film('Nocny projektor', 2021, 'tt7654321'), Q2: film('Nocny projektor', 1987, 'tt0000087'), Q3: { labels: { en: { value: 'Arctic Fox' }, pl: { value: 'Lisia Nora' } }, claims: { P4983: one('4242'), P4835: one('777'), P580: one({ time: '+2019-01-01T00:00:00Z' }) } } } }));
 }).listen(5982, '127.0.0.1');
 const procs = [
 	spawn(process.execPath, ['tools/mock-github.mjs', '--port', String(MOCK)], { stdio: 'ignore' }),
@@ -267,6 +268,36 @@ try {
 	await shot('7b-sprawdzanie', true);
 	await p.getByRole('button', { name: 'Wróć do plików' }).click();
 	step('the check says what is wrong');
+
+	// ---- a new series: one question and one folder for all its episodes ----
+	mkdirSync(at('chosen', 'Arctic Fox', 'S02'), { recursive: true });
+	for (const n of ['Lisia.Nora.S02E01.mkv', 'Lisia.Nora.S02E04.mkv']) writeFileSync(at('chosen', 'Arctic Fox', 'S02', n), n);
+	writeFileSync(at('chosen', 'Arctic Fox', 'poster.jpg'), readFileSync(join(movies, 'Północny Szlak (2023)', 'poster.jpg')));
+	renameSync(join(shows, 'Lisia Nora'), join(shows, 'Stara Nora'));
+	await p.locator('.places').getByRole('link', { name: 'Seriale' }).click();
+	await p.waitForTimeout(5200); // the machine's answers are kept for five seconds
+	await p.locator('.dropzone input[type=file]').nth(1).setInputFiles(at('chosen', 'Arctic Fox'));
+	await view.getByLabel('Numer serialu:').waitFor();
+	assert.equal(await view.getByLabel('Numer serialu:').count(), 1, 'asked once for the whole series');
+	assert.equal(await view.getByLabel('Numer serialu:').inputValue(), 'tmdbid-4242');
+	await view.getByText('folder „Lisia_Nora (2019) [tmdbid-4242]/Season 02”').first().waitFor();
+	await shot('7c-serial');
+	await view.getByRole('button', { name: 'Wgraj (3)' }).click();
+	const series = join(shows, 'Lisia_Nora (2019) [tmdbid-4242]');
+	await gone(() => existsSync(join(series, 'poster.jpg')) && existsSync(join(series, 'Season 02', 'Lisia Nora S02E04.mkv')), 'the series has its folder, season and poster');
+	step('a new series gets its folder');
+	await input.setInputFiles(chosen('Sowa.i.spolka.S01E09.mkv', 'x'));
+	await view.getByText('folder „Sowa_i_spółka (2001) [tvdbid-5]/Season 01”').waitFor();
+	assert.ok(await view.getByRole('button', { name: 'Programy' }).evaluate((b) => b.classList.contains('on')), 'the library that has the series already');
+	await view.getByRole('button', { name: 'Anuluj' }).click();
+	await p.waitForTimeout(5200);
+	await p.getByRole('button', { name: 'Sprawdź seriale' }).click();
+	await p.getByText(/^Do poprawy: \d+ z 2 seriali$/).waitFor();
+	assert.match(await item('Lisia_Nora (2019) [tmdbid-4242]').innerText(), /Sezon 2: brakuje odcinków 2, 3\./);
+	assert.match(await item('Stara Nora').innerText(), /nie ma roku[^]*Brakuje numeru serialu[^]*poster\.jpg/);
+	await shot('7d-sprawdzanie-seriali', true);
+	await p.getByRole('button', { name: 'Wróć do plików' }).click();
+	step('the check of the series says what is missing');
 
 	// ---- a whole folder, names left alone ----
 	mkdirSync(at('chosen', 'Zdjęcia', 'Góry'), { recursive: true });
