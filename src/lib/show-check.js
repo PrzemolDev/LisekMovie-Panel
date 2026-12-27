@@ -52,7 +52,7 @@ export function checkShow(path, entries, dirs, { canRead = true } = {}) {
 	const bareYear = show.year ? null : /[\s_.[]((?:19|20)\d{2})\]?\s*$/.exec(rest)?.[1];
 	if (!show.year) say('warn', 'year', bareYear ? `Rok w nazwie folderu zapisz w nawiasie: (${bareYear}).` : 'W nazwie folderu nie ma roku, np. (1999).');
 	const odd = [...rest.matchAll(/[[{]([^\]}]*)[\]}]/g)].map((m) => m[1].trim()).find((t) => t && !/^\d{4}$/.test(t));
-	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru serialu, np. [tmdbid-1399].` : 'Brakuje numeru serialu w nawiasie kwadratowym, np. [tmdbid-1399].');
+	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru serialu, np. [tmdbid-00000] z numerem tego serialu zamiast zer.` : 'Brakuje numeru serialu w nawiasie kwadratowym, np. [tmdbid-00000] z numerem tego serialu zamiast zer.');
 
 	// ---- the episodes, by the number the server will read ----
 	/** @type {Map<number, Map<number, string[]>>} */

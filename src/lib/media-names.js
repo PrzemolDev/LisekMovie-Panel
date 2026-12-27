@@ -7,17 +7,19 @@ const TAG = /[[{(]\s*(imdb|tmdb|themoviedb|tvdb\d?|thetvdb|anidb\d?|anilist|mal|
 const IMDB = /(^|[^\p{L}\p{N}])(tt\d{7,10})(?![\p{L}\p{N}])/giu;
 /**
  * Numbers of metadata services written in a name, the way the server reads them, and the name without them.
+ * Only zeros are the example from the panel's own hints, not a number.
  * @param {string} name @returns {{ ids: Record<string, string>, rest: string }}
  */
 export function takeIds(name) {
 	/** @type {Record<string, string>} */
 	const ids = {};
-	const put = (/** @type {string} */ k, /** @type {string} */ v) => { ids[k] ??= k === 'imdb' ? 'tt' + v.toLowerCase().replace(/^tt/, '').padStart(7, '0') : v.replace(/^0+/, ''); };
+	let found = false;
+	const put = (/** @type {string} */ k, /** @type {string} */ v) => { found = true; if (/[1-9]/.test(v)) ids[k] ??= k === 'imdb' ? 'tt' + v.toLowerCase().replace(/^tt/, '').padStart(7, '0') : v.replace(/^0+/, ''); };
 	const rest = name
 		.replace(TAG, (_, k, v) => { const s = k.toLowerCase(); put(s === 'themoviedb' ? 'tmdb' : s === 'myanimelist' ? 'mal' : s.includes('tvdb') ? 'tvdb' : s.startsWith('anidb') ? 'anidb' : s, v); return ' '; })
 		.replace(IMDB, (_, before, v) => { put('imdb', v); return before; })
 		.replace(/\[\s*\]|\{\s*\}|\(\s*\)/g, ' ');
-	return { ids, rest: Object.keys(ids).length ? rest.replace(/\s{2,}/g, ' ').trim() : name };
+	return { ids, rest: found ? rest.replace(/\s{2,}/g, ' ').trim() : name };
 }
 /** The number as it stands in a folder's name: "imdbid-tt0133093". @param {Record<string, string>} ids */
 export const idTag = (ids) => (ids.imdb ? `imdbid-${ids.imdb}` : ids.tmdb ? `tmdbid-${ids.tmdb}` : ids.tvdb ? `tvdbid-${ids.tvdb}` : '');
@@ -328,7 +330,7 @@ export function checkFilm(path, entries, { canRead = true, outer = true } = {}) 
 	if (!p.year) say('warn', 'year', year ? `W nazwie folderu nie ma roku. W nazwie pliku jest ${year}.` : 'W nazwie folderu nie ma roku, np. (1999).');
 	else if (!/[([]\d{4}[)\]]/.test(rest)) say('warn', 'year', `Rok w nazwie folderu zapisz w nawiasie: (${p.year}).`);
 	const odd = [...rest.matchAll(/[[{]([^\]}]*)[\]}]/g)].map((m) => m[1].trim()).find((t) => t && !/^\d{4}$/.test(t));
-	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru filmu, np. [imdbid-tt0133093].` : 'Brakuje numeru filmu w nawiasie kwadratowym, np. [imdbid-tt0133093].');
+	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru filmu, np. [imdbid-tt0000000] z numerem tego filmu zamiast zer.` : 'Brakuje numeru filmu w nawiasie kwadratowym, np. [imdbid-tt0000000] z numerem tego filmu zamiast zer.');
 
 	const typo = Object.keys(ids).length ? /[[{]\s*([a-z]+)[\s=:-]*(tt\d{5,})\s*[\]}]/i.exec(name) : null;
 	if (typo && typo[1].toLowerCase() !== 'imdbid') say('info', 'id', `W nawiasie jest „${typo[1]}”, a powinno być „imdbid”. Serwer i tak znajdzie numer.`);
