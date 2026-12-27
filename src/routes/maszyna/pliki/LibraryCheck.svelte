@@ -16,7 +16,7 @@
 	const tr = useTr();
 	const shows = $derived(root.type === 'tv_shows'), LABEL = $derived(shows ? SHOW_FLAWS : FLAWS);
 	/** @typedef {import('#lib/media-names.js').Checked} Checked */
-	let result = $state.raw(/** @type {{ films: Checked[], error?: string, cut: boolean }|null} */ (null));
+	let result = $state.raw(/** @type {{ films: Checked[], error?: string, partial: import('#lib/media-names.js').Partial[] }|null} */ (null));
 	let done = $state(0), all = $state(0), filter = $state('todo'), shown = $state(100), gone = false, run = 0;
 	async function check() {
 		const mine = ++run;
@@ -32,6 +32,8 @@
 
 	const ORDER = { bad: 0, warn: 1, info: 2 };
 	const ICON = { bad: 'bad', warn: 'warn', info: 'info' };
+	const WHY = { cut: 'ma ponad 3000 pozycji, panel obejrzał pierwsze 3000', read: 'nie udało się go odczytać', deep: 'ma w środku więcej folderów, niż panel przegląda' };
+	const FEW = 10;
 	const wrong = (/** @type {Checked} */ f) => f.flaws.some((x) => x.level !== 'info');
 	const films = $derived(result?.films ?? []);
 	const todo = $derived(films.filter(wrong));
@@ -61,8 +63,16 @@
 {:else if result.error}
 	<Verdict compact v={{ level: 'bad', title: 'Nie udało się sprawdzić biblioteki', text: result.error }} />
 {:else}
+	{@const what = shows ? plural(films.length, 'serial', 'seriale', 'seriali') : plural(films.length, 'film', 'filmy', 'filmów')}
+	{#if result.partial.length}
+		<Verdict compact v={{ level: 'warn', title: 'Sprawdzono część biblioteki', text: `Obejrzane: ${films.length} ${what}, do poprawy: ${todo.length}. Tych folderów panel nie obejrzał w całości, więc nie wie, czy wszystko jest w nich w porządku.` }} />
+		<ul class="part">
+			{#each result.partial.slice(0, FEW) as p (p.path + p.why)}<li><a href={href(p.path)}>{p.path === root.path ? root.path : p.path.slice(root.path.length + 1)}</a> <span class="small mute">{tr(WHY[p.why])}</span></li>{/each}
+			{#if result.partial.length > FEW}<li class="small mute">{tr(`i jeszcze ${result.partial.length - FEW}`)}</li>{/if}
+		</ul>
+	{:else}
 	<Verdict compact v={!films.length ? { level: 'info', title: shows ? 'W tym folderze nie ma seriali' : 'W tym folderze nie ma filmów', text: '' } : todo.length ? { level: 'warn', title: `Do poprawy: ${todo.length} z ${films.length} ${shows ? plural(films.length, 'serialu', 'seriali', 'seriali') : plural(films.length, 'filmu', 'filmów', 'filmów')}`, text: shows ? 'Panel tylko sprawdza i niczego nie zmienia. Nie wie, ile odcinków ma cały serial, więc szuka tylko dziur w numerach.' : 'Panel tylko sprawdza. Sam niczego nie zmienia ani nie przenosi.' } : { level: 'ok', title: `Wszystko w porządku: ${films.length} ${shows ? plural(films.length, 'serial', 'seriale', 'seriali') : plural(films.length, 'film', 'filmy', 'filmów')}`, text: shows ? 'Każdy serial ma dobrą nazwę, numer, plakat i baner, a w numerach odcinków nie ma dziur.' : 'Każdy film ma dobrą nazwę, numer, plakat i baner.' }} />
-	{#if result.cut}<p class="small mute">{tr('Biblioteka ma ponad 3000 folderów. Panel sprawdził pierwsze 3000.')}</p>{/if}
+	{/if}
 	{#if films.length}
 		<div class="chips" role="group" aria-label={tr('Co pokazać')}>
 			<button class:on={filter === 'todo'} aria-pressed={filter === 'todo'} onclick={() => pick('todo')}>{tr('Do poprawy')} ({todo.length})</button>
@@ -96,6 +106,7 @@
 	.wait { display: flex; gap: 8px; align-items: center; }
 	ul { list-style: none; margin: 10px 0; padding: 0; }
 	li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+	.part li { display: block; padding: 6px 0; }
 	.flaw { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-sm); }
 	.flaw :global(.ico) { flex: none; margin-top: 2px; color: var(--ci); }
 	.should { align-items: center; flex-wrap: wrap; }

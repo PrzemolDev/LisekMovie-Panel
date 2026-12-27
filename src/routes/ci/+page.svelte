@@ -54,14 +54,21 @@
 	});
 	const pages = $derived(Math.max(1, Math.ceil(sorted.length / PER)));
 	const failing = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'bad'));
-	const unfinished = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'warn'));
+	const unread = $derived(data.repoCi.filter((/** @type {any} */ r) => r.unread));
+	const unfinished = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'warn' && !r.unread));
+	const none = $derived(data.repoCi.filter((/** @type {any} */ r) => r.level === 'info' || !r.level));
+	const names = (/** @type {any[]} */ a) => a.map((r) => r.label).join(', ');
 	const verdict = $derived(
 		failing.length
 			? { level: 'bad', title: `Testy nie przechodzą w ${failing.length} z ${data.repoCi.length} aplikacji`, text: failing.map((/** @type {any} */ r) => `${r.label}: ${r.title.toLowerCase()}`).join(' · ') }
 			: unfinished.length
 				? { level: 'warn', title: `Testy niedokończone w ${unfinished.length} z ${data.repoCi.length} aplikacji`, text: `${unfinished.map((/** @type {any} */ r) => r.label).join(', ')}: nic się nie zepsuło, wystarczy uruchomić testy ponownie.` }
+			: unread.length || !data.repoCi.length
+				? { level: 'warn', title: 'Nie wiadomo, czy testy przechodzą', text: unread.length ? `Panel nie mógł odczytać wyników z GitHuba: ${names(unread)}.` : 'Panel nie ma jeszcze danych z GitHuba.' }
 			: data.stats.running
-				? { level: 'run', title: 'Testy przechodzą, część właśnie trwa', text: `${data.stats.running} ${plural(data.stats.running, 'uruchomienie trwa', 'uruchomienia trwają', 'uruchomień trwa')} teraz. Panel sam pokaże wynik.` }
+				? { level: 'run', title: 'Część testów właśnie trwa', text: `${data.stats.running} ${plural(data.stats.running, 'uruchomienie trwa', 'uruchomienia trwają', 'uruchomień trwa')} teraz. Panel sam pokaże wynik.` }
+			: none.length
+				? { level: none.length === data.repoCi.length ? 'info' : 'ok', title: `Testy przeszły w ${data.repoCi.length - none.length} z ${data.repoCi.length} aplikacji`, text: `Bez wyników testów: ${names(none)}.` }
 				: { level: 'ok', title: 'Testy przechodzą we wszystkich aplikacjach', text: 'Ostatnie automatyczne testy na głównych gałęziach przeszły. Nic nie musisz robić.' }
 	);
 	const wfStats = $derived(data.ciStats.workflows.filter((/** @type {any} */ w) => !repo || w.repo === repo));
@@ -186,13 +193,14 @@
 <div class="lk">
 	<Head title="Testy (CI)" text="Automatyczne sprawdzanie każdej zmiany w kodzie." help="CI to automatyczne testy i budowanie programu po każdej zmianie kodu. „Anulowane” nie znaczy „zepsute”: zwykle GitHub nie miał wolnej maszyny albo przyszła nowsza zmiana."><CheckNow /></Head>
 	<Facts items={[
-		['ok', 'Udane (ostatnie)', `${data.stats.ok} z ${data.stats.total}`, 'ok'],
-		['bad', 'Prawdziwe błędy', data.stats.bad, data.stats.bad ? 'bad' : 'ok'],
+		['ok', 'Udane (30 dni)', `${data.stats.ok} z ${data.stats.total}`, 'ok'],
+		['bad', 'Prawdziwe błędy (30 dni)', data.stats.bad, data.stats.bad ? 'bad' : 'ok'],
 		['spinner', 'Trwa teraz', data.stats.running, 'run']
 	]} />
 	<Verdict hero v={verdict}>{#if failing.length || unfinished.length}<a class="btn primary" href="/app/{(failing[0] ?? unfinished[0]).full_name}">{tr("Zobacz przyczynę")}</a>{/if}</Verdict>
 
 	<div class="lk-h"><h2>{tr("Ostatnie 14 dni")}</h2></div>
+	{#if !data.coverage[14].complete}<p class="small warn" role="note"><Icon name="warn" size={16} /> {tr(data.coverage[14].from ? `Te liczby są pełne dopiero od ${data.coverage[14].from}. Starszych testów GitHub jeszcze nie podał: ${data.coverage[14].missing.join(', ')}.` : `Te liczby są niepełne. Panel nie odczytał wszystkich testów: ${data.coverage[14].missing.join(', ')}.`)}</p>{/if}
 	<Metrics bind:selected={metric} items={[
 		{ id: 'all', pick: true, icon: 'ok', level: 'ok', label: 'Udane', value: week.rate == null ? '—' : `${week.rate}%`, note: `${week.ok} z ${week.ok + week.bad} bez anulowanych` },
 		{ id: 'bad', pick: true, icon: 'bad', level: 'bad', label: 'Prawdziwe błędy', value: String(week.bad), note: 'testy albo budowanie' },
@@ -202,7 +210,7 @@
 	]} />
 	<div class="lk-split">
 		{#if metric === 'all'}
-			<CiChart runs={data.runs} />
+			<CiChart daily={data.daily} coverage={data.coverage[30]} />
 		{:else}
 			<Trend title={CHART[metric]} points={days14.map((/** @type {any} */ d) => ({ t: d.t, v: d[metric] }))} fmt={metric === 'avg' || metric === 'wait' ? mmss : String} level={{ bad: 'bad', cancelled: 'warn', wait: 'run' }[metric]} from0={metric !== 'avg'} />
 		{/if}

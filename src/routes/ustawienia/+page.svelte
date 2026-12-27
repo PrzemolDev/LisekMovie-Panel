@@ -7,7 +7,8 @@
 	import Confirm from '#lib/components/Confirm.svelte';
 	import CopyText from '#lib/components/CopyText.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
-	import { ago, when } from '#lib/format.js';
+	import { CHANNEL_TEXT, ago, when } from '#lib/format.js';
+	import { roleBlock } from '#lib/roles.js';
 	import { setPref, ADVANCED_ADDS } from '#lib/prefs.js';
 	import { SETTINGS_TABS, settingsTab } from '#lib/settings-map.js';
 	import Head from '#lib/components/look/Head.svelte';
@@ -16,6 +17,7 @@
 	import Home from '#lib/components/settings/Home.svelte';
 	import Line from '#lib/components/settings/Line.svelte';
 	import Lock from '#lib/components/settings/Lock.svelte';
+	import NotifyHistory from '#lib/components/settings/NotifyHistory.svelte';
 	import People from '#lib/components/settings/People.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -212,7 +214,7 @@
 			<header><h2>{tr("Powiadomienia")}</h2><Help text="Panel może sam dać znać, gdy coś się stanie: testy przestały przechodzić, znowu działają, wyszła nowa wersja. Wiadomość przychodzi na Discorda, na e-mail albo do innego programu (webhook). Adresy są przechowywane tylko na serwerze panelu." /></header>
 			{#if form?.notifyOk}<p class="ok" role="status">{tr(form.notifyOk)}</p>{/if}
 			{#if form?.notifyError}<p class="err" role="alert">{tr(form.notifyError)}</p>{/if}
-			{#each Object.entries(data.notify.errors) as [k, v]}<p class="err small">{tr("Ostatnia próba (")}{tr(k)}{tr(") nie udała się:")} {tr(v)}</p>{/each}
+			{#each Object.entries(data.notify.errors) as [k, v]}<p class="err small">{tr("Ostatnia próba (")}{tr(CHANNEL_TEXT[k] ?? k)}{tr(") nie udała się:")} {tr(v)}</p>{/each}
 			<form method="POST" action="?/notifySave{at}" class="card nform" use:enhance>
 				<label for="discord">{tr("Discord: adres webhooka")} <Help text="Na Discordzie: Ustawienia serwera → Integracje → Webhooki → Nowy webhook → Kopiuj URL. Wklej go tutaj. Wiadomości pojawią się na wybranym kanale." /></label>
 				<input id="discord" name="discord" placeholder={tr(data.notify.discord || 'https://discord.com/api/webhooks/…')} autocomplete="off" />
@@ -285,6 +287,7 @@
 			</form>
 			<form method="POST" action="?/notifyTest{at}" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />{tr("Wyślij wiadomość testową")}</button></form>
 			<form method="POST" action="?/weeklyNow{at}" use:enhance style="margin-top:8px"><button><Icon name="mail" size={16} />{tr("Wyślij raport tygodnia teraz")}</button></form>
+			<NotifyHistory list={data.notify.history} {form} {at} blocked={roleBlock(data.user?.role, 'operator')} />
 		</section>
 	{/if}
 

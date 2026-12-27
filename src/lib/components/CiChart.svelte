@@ -2,9 +2,9 @@
      (arrow keys move between days), and the whole chart is also available as a table. -->
 <script>
 	import { useTr, dateLocale } from '#lib/i18n.js';
-	import { state as runState } from '#lib/format.js';
-	/** @type {{ runs: any[], days?: number }} */
-	let { runs, days: initial = 14 } = $props();
+	/** `daily`: the last 30 days counted on the server, the same numbers as the table below the chart.
+	 * @type {{ daily: { t: number, ok: number, bad: number, cancelled: number }[], coverage?: { complete: boolean, from: string|null }, days?: number }} */
+	let { daily, coverage, days: initial = 14 } = $props();
 	let days = $state(14);
 	$effect(() => {
 		days = initial;
@@ -15,29 +15,7 @@
 		['bad', 'błędy', 'var(--bad)'],
 		['cancelled', 'anulowane', 'var(--warn)']
 	]);
-	const key = (/** @type {Date} */ d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-	const buckets = $derived.by(() => {
-		const today = new Date();
-		today.setHours(0, 0, 0, 0);
-		/** @type {{date: Date, ok: number, bad: number, cancelled: number}[]} */
-		const list = [];
-		/** @type {Map<string, any>} */
-		const by = new Map();
-		for (let i = days - 1; i >= 0; i--) {
-			const d = new Date(today);
-			d.setDate(d.getDate() - i);
-			const b = { date: d, ok: 0, bad: 0, cancelled: 0 };
-			list.push(b);
-			by.set(key(d), b);
-		}
-		for (const r of runs) {
-			const s = runState(r);
-			if (s !== 'ok' && s !== 'bad' && s !== 'cancelled') continue;
-			const b = by.get(key(new Date(r.created)));
-			if (b) b[s]++;
-		}
-		return list;
-	});
+	const buckets = $derived(daily.slice(-days).map((d) => ({ ...d, date: new Date(d.t) })));
 	const max = $derived(Math.max(4, ...buckets.map((b) => b.ok + b.bad + b.cancelled)));
 	const W = 900, H = 200, PL = 26, PB = 20, PT = 8;
 	const bw = $derived((W - PL) / days);
@@ -104,6 +82,7 @@
 		</div>
 	{/if}
 	<p class="axisnote">{tr("Oś pionowa: liczba uruchomień w danym dniu. Najedź, dotknij albo użyj strzałek, żeby zobaczyć liczby.")}</p>
+	{#if days === 30 && coverage && !coverage.complete}<p class="axisnote">{tr(coverage.from ? `Pełne dane są od ${coverage.from}.` : 'Dane z tego okresu są niepełne.')}</p>{/if}
 	<details class="small">
 		<summary>{tr("Pokaż jako tabelę")}</summary>
 		<table>

@@ -6,7 +6,7 @@ import { bareEpisode, folderName, idTag, inTurn, innerDirs, isFilm, parseName, p
 
 /** @typedef {import('./media-names.js').Entry} Entry */
 /** @typedef {import('./media-names.js').Checked & { episodes: number }} Show */
-/** @typedef {{ name: string, entries: Entry[], canRead?: boolean, error?: string }} Dir */
+/** @typedef {{ name: string, entries: Entry[], canRead?: boolean, error?: string, cut?: boolean }} Dir */
 /** The groups the page can filter by. */
 export const SHOW_FLAWS = /** @type {Record<string, string>} */ ({ film: 'Pliki odcinków', loose: 'Odcinek bez folderu', year: 'Rok', season: 'Foldery sezonów', id: 'Numer serialu', number: 'Numery odcinków', gap: 'Brakujące odcinki', twice: 'Powtórzone', poster: 'Plakat', backdrop: 'Baner', logo: 'Logo', seasonPoster: 'Plakaty sezonów', read: 'Odczyt' });
 
@@ -117,17 +117,23 @@ export function checkShow(path, entries, dirs, { canRead = true } = {}) {
  * Look at every series of a library. A folder that only holds folders of series is looked into, not reported.
  * @param {string} root @param {(dir: string) => Promise<{ entries: Entry[], error?: string, canRead?: boolean, cut?: boolean }>} ls
  * @param {(done: number, all: number) => void} [seen] @param {() => boolean} [stop]
- * @returns {Promise<{ films: Show[], error?: string, cut: boolean }>}
+ * @returns {Promise<{ films: Show[], error?: string, partial: import('./media-names.js').Partial[] }>}
  */
 export async function checkShows(root, ls, seen = () => {}, stop = () => false) {
 	const top = await ls(root);
-	if (top.error) return { films: [], error: top.error, cut: false };
+	if (top.error) return { films: [], error: top.error, partial: [] };
+	/** @type {import('./media-names.js').Partial[]} */
+	const partial = top.cut ? [{ path: root, why: 'cut' }] : [];
 	/** @type {Show[]} */
 	const films = top.entries.filter(isFilm).map((e) => ({ path: root, name: e.name, should: '', title: '', year: null, ids: {}, episodes: 1, flaws: [{ level: 'warn', kind: 'loose', text: 'Odcinek leży luzem. Powinien być w folderze serialu i sezonu.' }] }));
 	/** @param {string} path @param {number} deep */
 	async function visit(path, deep) {
 		const r = await ls(path);
-		if (r.error) return void films.push({ ...checkShow(path, [], []), flaws: [{ level: 'bad', kind: 'read', text: r.error }] });
+		if (r.error) {
+			partial.push({ path, why: 'read' });
+			return void films.push({ ...checkShow(path, [], []), flaws: [{ level: 'bad', kind: 'read', text: r.error }] });
+		}
+		if (r.cut) partial.push({ path, why: 'cut' });
 		const inside = innerDirs(r.entries);
 		/** @type {Dir[]} */
 		const dirs = [];
@@ -137,6 +143,10 @@ export async function checkShows(root, ls, seen = () => {}, stop = () => false) 
 			for (const d of inside) await visit(`${path}/${d.name}`, deep + 1);
 			return;
 		}
+		for (const d of dirs) {
+			const why = d.error ? 'read' : d.cut ? 'cut' : !d.entries.some(isFilm) && innerDirs(d.entries).length ? 'deep' : null;
+			if (why) partial.push({ path: `${path}/${d.name}`, why });
+		}
 		films.push(checkShow(path, r.entries, dirs, { canRead: r.canRead }));
 	}
 	await inTurn(innerDirs(top.entries), (d) => visit(`${root}/${d.name}`, 1), seen, stop);
@@ -145,5 +155,5 @@ export async function checkShows(root, ls, seen = () => {}, stop = () => false) 
 		if (twin) f.flaws.push({ level: 'warn', kind: 'twice', text: `Ten sam numer serialu ma też „${twin.name}”.` });
 	}
 	films.sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true }));
-	return { films, cut: !!top.cut };
+	return { films, partial };
 }

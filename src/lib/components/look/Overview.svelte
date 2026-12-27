@@ -15,7 +15,7 @@
 	let { data, action } = $props();
 	const main = $derived(data.repos.filter((/** @type {any} */ r) => r.kind !== 'plugin'));
 	const plugins = $derived(data.repos.filter((/** @type {any} */ r) => r.kind === 'plugin'));
-	const okApps = $derived(data.repos.filter((/** @type {any} */ r) => !r.error && r.ci?.level !== 'bad' && r.ci?.level !== 'warn').length);
+	const okApps = $derived(data.repos.filter((/** @type {any} */ r) => !r.error && r.ci?.level === 'ok').length);
 	const charts = $derived(data.cards.filter((/** @type {any} */ c) => c.chart));
 	const rank = /** @type {Record<string, number>} */ ({ bad: 0, warn: 1 });
 	const todo = $derived([...data.attention].sort((a, b) => (rank[a.level] ?? 2) - (rank[b.level] ?? 2)));
@@ -65,7 +65,7 @@
 			</section>
 		</div>
 
-		<div class="lk-h"><h2>{tr('Aplikacje')}</h2><Help text="Każda karta to jeden program: aktualna wersja, ile zmian czeka na wydanie i wynik ostatnich testów." /><span class="small mute">{tr(`${okApps} z ${data.repos.length} bez problemów`)}</span></div>
+		<div class="lk-h"><h2>{tr('Aplikacje')}</h2><Help text="Każda karta to jeden program: aktualna wersja, ile zmian czeka na wydanie i wynik ostatnich testów." /><span class="small mute">{tr(`${okApps} z ${data.repos.length} z zielonymi testami`)}</span></div>
 		<div class={main.length === 4 || main.length > 6 ? 'lk-4' : 'lk-3'}>{#each main as r (r.full_name)}<AppTile {r} mode={data.mode} />{/each}</div>
 
 		<div class:lk-split={fyi.length && plugins.length} class="even">
