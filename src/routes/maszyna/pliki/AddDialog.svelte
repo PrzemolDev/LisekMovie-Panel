@@ -272,7 +272,7 @@
 										<option value="">{tr('bez numeru')}</option>
 										{#each l.films as f}<option value={f.tag}>{f.title}{f.year ? ` (${f.year})` : ''} · {show ? f.tag : f.imdb}</option>{/each}
 									</select></label>
-							{:else}<span class="small meta"><b class="warn"><Icon name="warn" size={14} />{tr(l.error ?? (show ? 'Nie znam numeru tego serialu.' : 'Nie znam numeru tego filmu.'))}</b> {tr(show ? 'Możesz dopisać go w folderze serialu, np. [tmdbid-1399], albo wgrać bez numeru.' : 'Możesz dopisać go do nazwy, np. [imdbid-tt0133093], albo wgrać bez numeru.')}</span>{/if}
+							{:else}<span class="small meta"><b class="warn"><Icon name="warn" size={14} />{tr(l.error ?? (show ? 'Nie znam numeru tego serialu.' : 'Nie znam numeru tego filmu.'))}</b> {tr(show ? 'Możesz dopisać go w folderze serialu, np. [tmdbid-00000] z numerem tego serialu zamiast zer, albo wgrać bez numeru.' : 'Możesz dopisać go do nazwy, np. [imdbid-tt0000000] z numerem tego filmu zamiast zer, albo wgrać bez numeru.')}</span>{/if}
 						{/if}
 						{#each rows.filter((s) => s.kind === 'subs' && s.of === r.i) as s (s.i)}<span class="small meta"><Icon name="text" size={14} />{tr('Napisy trafią obok filmu:')} <span class="from">{base(s.path)}</span></span>{/each}
 						{#each rows.filter((s) => s.kind === 'pic' && s.of === r.i && s.role) as s (s.i)}

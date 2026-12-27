@@ -85,6 +85,9 @@ test('numbers in names are read as the server reads them', () => {
 	const cases = { 'A (1999) [imdbid-tt0133093]': ['imdb', 'tt0133093'], 'A {tmdb-603}': ['tmdb', '603'], 'A [tmdbid=603]': ['tmdb', '603'], 'A (2009) [tt1337032]': ['imdb', 'tt1337032'], 'A.2009.tt1337032.1080p': ['imdb', 'tt1337032'], 'A [imdbid-1337032]': ['imdb', 'tt1337032'], 'A {tvdb-81189}': ['tvdb', '81189'] };
 	for (const [name, [k, v]] of Object.entries(cases)) assert.deepEqual(takeIds(name).ids, { [k]: v }, name);
 	for (const name of ['Matt1234567', 'tt12', 'Show [1080p]', 'Show (2009)']) assert.deepEqual(takeIds(name), { ids: {}, rest: name });
+	// The example from the panel's own hints, copied as it is, must never pass for a film's number.
+	for (const name of ['Nocny Projektor (2021) [imdbid-tt0000000]', 'Nocny Projektor (2021) [tmdbid-00000]']) assert.deepEqual(takeIds(name), { ids: {}, rest: 'Nocny Projektor (2021)' }, name);
+	assert.match(checkFilm('Nocny Projektor (2021) [imdbid-tt0000000]', []).flaws.find((f) => f.kind === 'id')?.text ?? '', /^Brakuje numeru filmu/);
 	assert.equal(niceName(parseName('Minionki_Wejście_Gru (2022) [imdbid-tt5113044]')), 'Minionki Wejście Gru (2022)');
 });
 
