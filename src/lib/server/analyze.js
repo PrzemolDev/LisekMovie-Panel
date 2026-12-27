@@ -1,6 +1,8 @@
 // Pure functions that turn raw GitHub data into plain-language verdicts.
 // No network or database here, so everything is unit-tested in tests/analyze.test.js.
 
+import { dayKey, lastDays } from './days.js';
+
 /** @typedef {'ok'|'warn'|'bad'|'run'|'info'} Level */
 
 /**
@@ -226,30 +228,60 @@ export function suggestNext(last, code, messages) {
 
 // ---------- repo verdict ----------
 
+/** Runs GitHub starts by itself on the main branch. */
+const AUTOMATIC = new Set(['push', 'schedule', 'merge_group']);
+/** Tests that people only ever start by hand are known by their name: "CI", "Tests", ".github/workflows/test.yml". @param {any} run */
+const namedTests = (run) => [run.name, String(run.path ?? '').split('@')[0].split('/').pop()].some((n) => /(^|[^a-z])(ci|tests?|testy|checks?)([^a-z]|$)/i.test(n ?? ''));
+
+/** The newest run that says something: a skipped one checked nothing. @param {any[]} runs newest first */
+export const newestResult = (runs) => runs.find((r) => state(r) !== 'skipped') ?? null;
+
 /**
- * Workflows that decide whether main is OK. Manual or one-off ones (e.g. building a library once)
- * don't turn the whole app red, and neither does one that last ran days before the rest.
+ * Workflows that decide whether main is OK: the ones GitHub starts by itself, also when somebody started them by
+ * hand the last time, and tests that only run by hand. Other manual jobs (e.g. building a library once, publishing)
+ * don't turn the whole app red, and neither does one that last ran days before the rest, on older code.
  * @param {Record<string, any[]>} byWorkflow name -> runs on main, newest first
  */
 export function countedWorkflows(byWorkflow) {
-	const newest = Object.values(byWorkflow).reduce((a, r) => Math.max(a, new Date(r[0].created).getTime()), 0);
-	return Object.entries(byWorkflow).filter(
-		([, runs]) => ['push', 'schedule', 'merge_group'].includes(runs[0].event) && newest - new Date(runs[0].created).getTime() < 3 * 864e5
-	);
+	const tests = Object.entries(byWorkflow).filter(([, runs]) => runs.some((r) => AUTOMATIC.has(r.event)) || (runs[0].event === 'workflow_dispatch' && namedTests(runs[0])));
+	const newest = tests.map(([, runs]) => runs[0]).sort((a, b) => +new Date(b.created) - +new Date(a.created))[0];
+	return tests.filter(([, [r]]) => +new Date(newest.created) - +new Date(r.created) < 3 * 864e5 || (!!r.sha && r.sha === newest.sha));
+}
+
+/**
+ * When GitHub starts a workflow, read from its own file: after every change ('all'), only after changes of some
+ * files ('some': paths, paths-ignore), or never after a change ('never': by the clock or by hand).
+ * @param {string} yaml @returns {'all'|'some'|'never'}
+ */
+export function startsOn(yaml) {
+	const lines = String(yaml).replace(/\r/g, '').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+	const at = lines.findIndex((l) => /^(on|'on'|"on")\s*:/.test(l));
+	if (at < 0) return 'all';
+	const ind = (/** @type {string} */ l) => l.length - l.trimStart().length;
+	const end = lines.findIndex((l, i) => i > at && ind(l) === 0 && !l.startsWith('-'));
+	const on = lines.slice(at, end < 0 ? undefined : end);
+	const push = on.findIndex((l, i) => i > 0 && /^\s*push\s*:/.test(l));
+	if (push < 0) return /:.*\bpush\b/.test(on[0]) || on.some((l) => /^\s*-\s*push\s*$/.test(l)) ? 'all' : 'never';
+	const rest = on.slice(push + 1), stop = rest.findIndex((l) => ind(l) <= ind(on[push]));
+	const block = [on[push].replace(/^\s*push\s*:/, ''), ...rest.slice(0, stop < 0 ? undefined : stop)];
+	return block.some((l) => /(^|[\s{,])paths(-ignore)?\s*:/.test(l)) ? 'some' : 'all';
 }
 
 /**
  * Overall verdict for one repo's CI on its main branch.
  * @param {Record<string, any[]>} byWorkflow
  * @param {Record<string, any>} details workflow name -> {jobs, cancel} for the latest run, when loaded
- * @returns {{level: Level, title: string, text: string, next: string, noMachine?: boolean}}
+ * @param {boolean} [unread] GitHub did not give the list of runs: nothing may be said about the tests
+ * @returns {{level: Level, title: string, text: string, next: string, noMachine?: boolean, unread?: boolean}}
  */
-export function ciVerdict(byWorkflow, details = {}) {
+export function ciVerdict(byWorkflow, details = {}, unread = false) {
+	if (unread) return { level: 'warn', title: 'Nie wiadomo, czy testy przeszły', text: 'Panel nie mógł odczytać wyników testów z GitHuba.', next: 'Zwykle to chwilowe i panel sam spróbuje jeszcze raz. Jeśli to nie minie, sprawdź, czy token ma prawo „Actions: Read”.', unread: true };
 	const counted = countedWorkflows(byWorkflow);
 	if (!counted.length) {
 		return { level: 'info', title: 'Brak testów', text: 'To repozytorium nie ma ostatnio automatycznych testów na głównej gałęzi.', next: 'Nic nie musisz robić.' };
 	}
-	const latest = counted.map(([name, runs]) => ({ name, run: runs[0], st: state(runs[0]), d: details[name] }));
+	const latest = counted.flatMap(([name, runs]) => { const run = newestResult(runs); return run ? [{ name, run, st: state(run), d: details[name] }] : []; });
+	if (!latest.length) return { level: 'info', title: 'Brak wyniku testów', text: 'GitHub pominął ostatnie testy, więc nie wiadomo, czy program działa.', next: 'Możesz uruchomić testy ręcznie na stronie aplikacji.' };
 	const bad = latest.filter((x) => x.st === 'bad');
 	if (bad.length) {
 		const x = bad[0];
@@ -393,16 +425,36 @@ export function plural(/** @type {number} */ n, /** @type {string} */ one, /** @
 }
 
 /**
+ * How many repositories have a test result, so nobody reads "all passed" when some were not checked.
+ * @param {any[]} repos analysed repo states
+ */
+export function testCount(repos) {
+	/** @type {{ ok: string[], run: string[], none: string[], other: string[] }} */
+	const out = { ok: [], run: [], none: [], other: [] };
+	for (const r of repos) {
+		const l = r.error || r.ci?.unread ? 'none' : r.ci?.level;
+		(l === 'ok' ? out.ok : l === 'run' ? out.run : l === 'bad' || l === 'warn' ? out.other : out.none).push(r.label);
+	}
+	return out;
+}
+
+/**
  * One-line project summary for the top of the page.
  * @param {ReturnType<typeof attention>} items
+ * @param {ReturnType<typeof testCount>} [tests] without it nothing is said about the tests
  */
-export function summary(items) {
+export function summary(items, tests) {
 	const bad = items.filter((i) => i.level === 'bad').length;
 	const warn = items.filter((i) => i.level === 'warn').length;
 	const n = bad + warn;
 	if (bad) return { level: /** @type {Level} */ ('bad'), title: `Stan projektu: ${n} ${plural(n, 'rzecz wymaga', 'rzeczy wymagają', 'rzeczy wymaga')} uwagi`, text: 'Coś się zepsuło. Poniżej lista prostymi słowami, co i co z tym zrobić.' };
 	if (warn) return { level: /** @type {Level} */ ('warn'), title: `Stan projektu: ${n} ${plural(n, 'rzecz wymaga', 'rzeczy wymagają', 'rzeczy wymaga')} uwagi`, text: 'Nic nie jest zepsute, ale warto rzucić okiem.' };
-	return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Wszystkie testy przeszły i nic nie wymaga uwagi. Nic nie musisz robić.' };
+	if (tests && !tests.run.length && !tests.none.length && tests.ok.length) return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Wszystkie testy przeszły i nic nie wymaga uwagi. Nic nie musisz robić.' };
+	if (!tests) return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Nic nie wymaga uwagi. Nic nie musisz robić.' };
+	if (!tests.run.length && !tests.none.length) return { level: /** @type {Level} */ ('info'), title: 'Stan projektu: brak danych', text: 'Panel nie śledzi jeszcze żadnego repozytorium.' };
+	const names = (/** @type {string[]} */ a) => `${a.slice(0, 4).join(', ')}${a.length > 4 ? '…' : ''}`;
+	const parts = [tests.ok.length && `przeszły: ${tests.ok.length}`, tests.run.length && `trwają: ${tests.run.length}`, tests.none.length && `bez wyników: ${tests.none.length} (${names(tests.none)})`].filter(Boolean);
+	return { level: /** @type {Level} */ (tests.run.length ? 'run' : 'info'), title: 'Stan projektu: nic nie wymaga uwagi', text: `Testy w repozytoriach: ${parts.join(', ')}.` };
 }
 
 // ---------- one run in detail ----------
@@ -577,8 +629,9 @@ export function compatMatrix(repos, server) {
  * @param {any[]} runs @param {number} days @param {number} [now]
  */
 export function ciStats(runs, days = 14, now = Date.now()) {
-	const from = now - days * 86400000;
-	const inWindow = runs.filter((r) => new Date(r.created).getTime() >= from);
+	// The same calendar days as the chart (dailyRuns).
+	const window = new Set(lastDays(days, now).map((d) => d.day));
+	const inWindow = runs.filter((r) => window.has(dayKey(new Date(r.created).getTime())));
 	/** @type {Map<string, any>} */
 	const wf = new Map();
 	/** @type {Map<string, any>} */
@@ -628,15 +681,49 @@ export function ciStats(runs, days = 14, now = Date.now()) {
 
 // ---------- ready to release? ----------
 
+/** How long GitHub may take to start tests after a change, and a build after a tag. */
+const START_MINUTES = 15;
+
+/**
+ * Are there passed tests of exactly the newest change? Every counted workflow needs its own result, except one that
+ * by its own file (startsOn) does not start for this change.
+ * @param {any} r repo from the collector @param {any} head newest commit @param {number} now
+ * @returns {{level: Level, label: string, text: string, unknown?: boolean}}
+ */
+function testsCheck(r, head, now) {
+	const label = 'Testy';
+	if (r.runsUnread || r.ci?.unread) return { level: 'warn', unknown: true, label, text: 'Nie udało się odczytać wyników testów z GitHuba, więc nie wiadomo, czy przeszły. Spróbuj za chwilę.' };
+	const all = (r.workflows ?? []).filter((/** @type {any} */ w) => w.counted);
+	if (!all.length) return { level: 'warn', unknown: true, label, text: 'Panel nie widzi testów na głównej gałęzi, więc nic nie potwierdza, że kod działa. Uruchom testy na stronie aplikacji. Jeśli to repozytorium ich nie ma, wydaj wersję na GitHubie.' };
+	if (r.ci?.level === 'bad') return { level: 'bad', label, text: 'Testy na głównej gałęzi nie przechodzą. Najpierw trzeba je naprawić.' };
+	if (r.ci?.level === 'run') return { level: 'run', label, text: 'Testy najnowszej zmiany jeszcze trwają albo nie ruszyły. Poczekaj na wynik.' };
+	if (r.ci?.noMachine) return { level: 'run', label, text: 'Część testów nie ruszyła, bo GitHub nie miał wolnej maszyny. Nic się nie zepsuło. Uruchom je ponownie i poczekaj na wynik.' };
+	if (r.ci?.level === 'warn') return { level: 'bad', label, text: 'Ostatnie testy zostały anulowane, więc nie wiadomo, czy wszystko działa. Uruchom je ponownie.' };
+	if (!head) return { level: 'warn', unknown: true, label, text: 'Panel nie zna najnowszej zmiany w kodzie, więc nie wie, czy testy jej dotyczą.' };
+	const passed = (/** @type {any} */ w) => { const x = w.result === undefined ? w.latest : w.result; return !!x && x.sha === head.sha && (x.conclusion === undefined || state(x) === 'ok'); };
+	const done = all.filter(passed);
+	// When nothing ran for this change, only a file that says "not for such changes" explains it.
+	const missing = all.filter((/** @type {any} */ w) => !passed(w) && (w.starts !== 'some' && (w.starts !== 'never' || !done.length)));
+	const young = !head.date || (now - new Date(head.date).getTime()) / 60000 <= START_MINUTES;
+	if (!missing.length && done.length) return { level: 'ok', label, text: 'Testy najnowszej zmiany przeszły.' };
+	if (young) return { level: 'run', label, text: 'Testy najnowszej zmiany jeszcze trwają albo nie ruszyły. Poczekaj na wynik.' };
+	if (!missing.length) return { level: 'ok', label, text: 'Ostatnie testy przeszły. Dla najnowszej zmiany GitHub ich nie uruchamia, bo tak jest zapisane w pliku testów (np. zmienił się tylko opis).' };
+	return { level: 'bad', label, text: `Testy najnowszej zmiany: przeszły ${done.length} z ${done.length + missing.length}. Brakuje: ${missing.map((/** @type {any} */ w) => w.name).join(', ')}. Uruchom je ręcznie na stronie aplikacji i poczekaj na wynik.` };
+}
+
+/** Does GitHub build this app's releases by itself? Seen by a workflow with that name or a run on a version tag. @param {any} r */
+export const buildsReleases = (r) =>
+	(r.workflows ?? []).some((/** @type {any} */ w) => /release|wydan/i.test(w.name) && !/notes|notatk/i.test(w.name)) || (r.history ?? r.runs ?? []).some((/** @type {any} */ x) => (r.tags ?? []).includes(x.branch));
+
 /**
  * Can this app get a new version now? A short checklist in plain words.
  * The tag to create is the version already written in the code (the release workflow
  * builds the files from it), on the newest commit of the main branch.
  * @param {any} r repo from the collector (versions, ci, ahead, commits, runs, workflows, tags, notes, lastTag, versionIssues)
- * @returns {{ready: boolean, level: Level, title: string, text: string, checks: {level: Level, label: string, text: string}[], tag: string|null, sha: string|null, shaShort: string|null}}
+ * @returns {{ready: boolean, level: Level, title: string, text: string, checks: {level: Level, label: string, text: string, unknown?: boolean}[], tag: string|null, sha: string|null, shaShort: string|null}}
  */
 export function releaseReadiness(r, now = Date.now()) {
-	/** @type {{level: Level, label: string, text: string}[]} */
+	/** @type {{level: Level, label: string, text: string, unknown?: boolean}[]} */
 	const checks = [];
 	const code = r.versions?.code ? String(r.versions.code).replace(/^v/, '') : null;
 	const published = (r.versions?.release ?? r.versions?.tag ?? '').replace(/^v/, '') || null;
@@ -654,32 +741,96 @@ export function releaseReadiness(r, now = Date.now()) {
 	const bumped = !!code && (!published || compareVersions(code, published) > 0);
 	if (bumped && tag && (r.tags ?? []).includes(tag)) checks.push({ level: 'bad', label: 'Tag', text: `Tag ${tag} już istnieje. Ta wersja była już wydana albo jest w trakcie.` });
 
-	const mainRuns = (r.workflows ?? []).filter((/** @type {any} */ w) => w.counted).map((/** @type {any} */ w) => w.latest);
-	// A commit that only touches docs may not start tests at all: after 15 minutes without a run,
-	// the newest finished tests count.
-	const headAge = head?.date ? (now - new Date(head.date).getTime()) / 60000 : 0;
-	const onHead = !head || !mainRuns.length || mainRuns.some((/** @type {any} */ x) => x.sha === head.sha) || headAge > 15;
-	if (!mainRuns.length) checks.push({ level: 'warn', label: 'Testy', text: 'To repo nie ma testów na głównej gałęzi, więc nic nie sprawdza, czy kod działa.' });
-	else if (r.ci?.level === 'bad') checks.push({ level: 'bad', label: 'Testy', text: 'Testy na głównej gałęzi nie przechodzą. Najpierw trzeba je naprawić.' });
-	else if (r.ci?.level === 'run' || (head && !onHead)) checks.push({ level: 'run', label: 'Testy', text: 'Testy najnowszej zmiany jeszcze trwają albo nie ruszyły. Poczekaj na wynik.' });
-	else if (r.ci?.noMachine) checks.push({ level: 'run', label: 'Testy', text: 'Część testów nie ruszyła, bo GitHub nie miał wolnej maszyny. Nic się nie zepsuło. Uruchom je ponownie i poczekaj na wynik.' });
-	else if (r.ci?.level === 'warn') checks.push({ level: 'bad', label: 'Testy', text: 'Ostatnie testy zostały anulowane, więc nie wiadomo, czy wszystko działa. Uruchom je ponownie.' });
-	else checks.push({ level: 'ok', label: 'Testy', text: head && !mainRuns.some((/** @type {any} */ x) => x.sha === head.sha) ? 'Ostatnie testy przeszły. Najnowsza zmiana ich nie uruchomiła (np. zmieniła tylko opis).' : 'Testy najnowszej zmiany przeszły.' });
+	checks.push(testsCheck(r, head, now));
 
+	const unread = (r.errors ?? []).filter((/** @type {string} */ e) => /^(wydania|tagi|wersja|commity|porównanie):/.test(e));
+	if (unread.length) checks.push({ level: 'warn', unknown: true, label: 'Dane z GitHuba', text: `Nie wszystko udało się odczytać (${unread.map((/** @type {string} */ e) => e.split(':')[0]).join(', ')}), więc ta lista może się mylić. Spróbuj za chwilę.` });
+	if (r.notes === null && bumped) checks.push({ level: 'warn', unknown: true, label: 'Notatki wydania', text: 'Nie udało się sprawdzić, czy jest opis zmian. Spróbuj za chwilę.' });
 	if (Array.isArray(r.notes) && tag && bumped) {
 		if (r.notes.includes(`${tag}.md`)) checks.push({ level: 'ok', label: 'Notatki wydania', text: `Jest plik docs/releases/${tag}.md z opisem zmian.` });
 		else checks.push({ level: 'bad', label: 'Notatki wydania', text: `Brakuje pliku docs/releases/${tag}.md z opisem zmian. Wydanie bez niego się nie zbuduje. Poproś Claude'a: „napisz notatki wydania ${tag}”.` });
 	}
 
-	const hasReleaseWorkflow = (r.workflows ?? []).some((/** @type {any} */ w) => /release|wydan/i.test(w.name)) || (r.runs ?? []).some((/** @type {any} */ x) => (r.tags ?? []).includes(x.branch));
-	if (!hasReleaseWorkflow) checks.push({ level: 'warn', label: 'Budowanie wydania', text: 'Panel nie widzi automatycznego budowania wydań. Po utworzeniu tagu pliki mogą się nie pojawić same.' });
+	if (!buildsReleases(r)) checks.push({ level: 'warn', label: 'Budowanie wydania', text: 'Panel nie widzi automatycznego budowania wydań. Po utworzeniu tagu pliki mogą się nie pojawić same.' });
 
 	for (const i of r.versionIssues ?? []) if (i.level === 'warn' && /README/.test(i.text)) checks.push({ level: 'warn', label: 'README', text: i.text });
 
-	const blocking = checks.some((c) => c.level === 'bad' || c.level === 'run' || (c.level === 'info' && c.label === 'Brak nowych zmian')) || !code;
-	const ready = !blocking;
-	const level = ready ? 'ok' : checks.some((c) => c.level === 'bad') ? 'bad' : checks.some((c) => c.level === 'run') ? 'run' : 'info';
-	const title = ready ? `Można wydawać ${tag}` : level === 'bad' ? 'Jeszcze nie, trzeba coś poprawić' : level === 'run' ? 'Jeszcze nie, czekamy na testy' : 'Nie ma czego wydawać';
-	const text = ready ? 'Wszystko gotowe: testy zielone, numer podbity, opis zmian jest.' : checks.filter((c) => c.level === 'bad' || c.level === 'run').map((c) => c.text).join(' ') || checks[0].text;
+	// "unknown": something could not be checked, so it is neither a yes nor a no.
+	const stops = checks.filter((c) => c.level === 'bad' || c.level === 'run' || c.unknown);
+	const ready = !stops.length && !checks.some((c) => c.label === 'Brak nowych zmian') && !!code && !!head;
+	const level = ready ? 'ok' : (/** @type {const} */ (['bad', 'run', 'warn'])).find((l) => stops.some((c) => c.level === l)) ?? 'info';
+	const title = ready ? `Można wydawać ${tag}` : level === 'bad' ? 'Jeszcze nie, trzeba coś poprawić' : level === 'run' ? 'Jeszcze nie, czekamy na testy' : level === 'warn' ? 'Nie wiadomo, czy można wydawać' : 'Nie ma czego wydawać';
+	const notes = checks.some((c) => c.label === 'Notatki wydania' && c.level === 'ok');
+	const text = ready ? (notes ? 'Wszystko gotowe: testy zielone, numer podbity, opis zmian jest.' : 'Wszystko gotowe: testy zielone, numer podbity.') : stops.map((c) => c.text).join(' ') || checks[0].text;
 	return { ready, level, title, text, checks, tag, sha: head?.full ?? null, shaShort: head?.sha ?? null };
+}
+
+// ---------- a release on its way ----------
+
+/** File name without the version, so files of two releases can be compared. @param {string} name @param {string} tag */
+const plainName = (name, tag) => name.split(tag.replace(/^v/, '')).join('{v}');
+
+/**
+ * Where a new version is now: tag, GitHub starting, build, release, files. A tag alone means none of the rest.
+ * @param {any} r repo from the collector
+ * @param {{ tag: string, at: number }|null} started the tag made in the panel, and when
+ * @returns {{ tag: string, level: Level, title: string, text: string, url: string, done: boolean, steps: { label: string, level: Level|'wait' }[] }|null} null: nothing is on its way
+ */
+export function releaseProgress(r, started, now = Date.now()) {
+	const newest = (r.tags ?? []).filter((/** @type {string} */ t) => parseVersion(t)).sort((/** @type {string} */ a, /** @type {string} */ b) => compareVersions(b, a))[0] ?? null;
+	const mine = started && (!newest || compareVersions(started.tag, newest) >= 0) ? started : null;
+	const tag = mine?.tag ?? newest;
+	if (!tag) return null;
+	const all = (r.releases ?? []).filter((/** @type {any} */ x) => parseVersion(x.tag));
+	const rel = all.find((/** @type {any} */ x) => x.tag === tag && !x.draft), draft = all.find((/** @type {any} */ x) => x.tag === tag && x.draft);
+	if (!mine && (rel || all.some((/** @type {any} */ x) => !x.draft && compareVersions(x.tag, tag) > 0))) return null;
+	if (mine && rel && now - mine.at > 864e5) return null;
+	const run = (r.runs ?? []).find((/** @type {any} */ x) => x.branch === tag || (mine && x.event === 'workflow_dispatch' && /release|wydan/i.test(x.name) && !/notes|notatk/i.test(x.name) && +new Date(x.created) >= mine.at));
+	const st = run ? state(run) : null, builds = r.builds ?? buildsReleases(r);
+	const home = r.info?.url ?? r.url, actions = `${home}/actions`;
+	/** @type {{ label: string, level: Level|'wait' }[]} */
+	const steps = [{ label: 'Tag utworzony', level: 'ok' }];
+	/** @param {Level} level @param {string} title @param {string} text @param {string} url @param {boolean} [done] */
+	const end = (level, title, text, url, done = false) => {
+		const names = ['Tag utworzony', 'GitHub zaczął pracę', 'Pliki zbudowane', 'Wydanie opublikowane', 'Pliki sprawdzone'];
+		for (let i = steps.length; i < names.length; i++) steps.push({ label: names[i], level: 'wait' });
+		return { tag, level, title: `${tag}: ${title}`, text, url, done, steps };
+	};
+	if (!rel) {
+		if (!run) {
+			const waiting = builds && mine && now - mine.at < START_MINUTES * 60000;
+			steps.push({ label: 'GitHub zaczął pracę', level: waiting ? 'run' : 'warn' });
+			if (waiting) return end('run', 'czekam, aż GitHub zacznie', 'Tag jest już na GitHubie. Panel czeka, aż GitHub zacznie robić pliki wydania.', actions);
+			if (!builds) return end('warn', 'opublikuj wydanie na GitHubie', 'Tag jest, ale to repozytorium samo nie buduje wydań. Wydanie trzeba dodać na GitHubie.', `${home}/releases`);
+			return end('warn', 'GitHub nie zaczął budowania', 'Tag jest, ale panel nie widzi budowania tej wersji. Zajrzyj do Actions na GitHubie. Drugi raz tagu nie trzeba tworzyć.', actions);
+		}
+		steps.push({ label: 'GitHub zaczął pracę', level: 'ok' });
+		if (st === 'run' || st === 'queued') {
+			steps.push({ label: 'Pliki zbudowane', level: 'run' });
+			return st === 'queued' ? end('run', 'czeka na maszynę GitHuba', 'GitHub przyjął zadanie i czeka na wolną maszynę.', run.url) : end('run', 'GitHub buduje pliki', 'Zwykle trwa to od 15 do 40 minut.', run.url);
+		}
+		if (st !== 'ok') {
+			steps.push({ label: 'Pliki zbudowane', level: st === 'bad' ? 'bad' : 'warn' });
+			return end(st === 'bad' ? 'bad' : 'warn', st === 'bad' ? 'budowanie się nie udało' : 'budowanie przerwano', 'Wydanie nie wyszło. Otwórz przebieg i uruchom ponownie nieudane zadania. Tag zostaje ten sam.', run.url);
+		}
+		steps.push({ label: 'Pliki zbudowane', level: 'ok' });
+		const fresh = !draft && now - +new Date(run.updated ?? run.created) < 5 * 60000;
+		steps.push({ label: 'Wydanie opublikowane', level: fresh ? 'run' : 'warn' });
+		if (fresh) return end('run', 'czekam na wydanie', 'Budowanie skończone. Panel czeka, aż wydanie pojawi się na GitHubie.', `${home}/releases`);
+		return draft ? end('warn', 'wydanie jest szkicem', 'Pliki są gotowe, ale wydania nikt jeszcze nie opublikował. Zrób to na GitHubie.', draft.url ?? `${home}/releases`) : end('warn', 'nie widać wydania', 'Budowanie skończone, ale na GitHubie nie ma wydania dla tego tagu.', `${home}/releases`);
+	}
+	const going = st === 'run' || st === 'queued';
+	steps.push({ label: 'GitHub zaczął pracę', level: 'ok' }, { label: 'Pliki zbudowane', level: going ? 'run' : st === 'bad' ? 'bad' : 'ok' }, { label: 'Wydanie opublikowane', level: 'ok' });
+	const files = rel.assets ?? [], before = all.find((/** @type {any} */ x) => x.tag !== tag && !x.draft);
+	const have = new Set(files.map((/** @type {any} */ a) => plainName(a.name, tag)));
+	const lost = (before?.assets ?? []).map((/** @type {any} */ a) => plainName(a.name, before.tag)).filter((/** @type {string} */ n) => !have.has(n)).map((/** @type {string} */ n) => n.replace('{v}', tag.replace(/^v/, '')));
+	const empty = files.filter((/** @type {any} */ a) => !a.size || (a.state && a.state !== 'uploaded')).map((/** @type {any} */ a) => a.name);
+	if (going) {
+		steps.push({ label: 'Pliki sprawdzone', level: 'run' });
+		return end('run', 'wydanie jest, dochodzą pliki', 'GitHub jeszcze pracuje. Panel sprawdzi pliki, gdy skończy.', run.url);
+	}
+	const wrong = [!files.length && (before?.assets?.length || builds) && 'Wydanie nie ma żadnych plików.', files.length && lost.length && `W porównaniu z ${before.tag} brakuje: ${lost.join(', ')}.`, empty.length && `Puste albo niedokończone: ${empty.join(', ')}.`].filter(Boolean).join(' ');
+	steps.push({ label: 'Pliki sprawdzone', level: wrong ? 'warn' : 'ok' });
+	if (wrong || st === 'bad') return end('warn', 'wydanie jest, ale sprawdź pliki', wrong || 'Część budowania się nie udała.', rel.url, true);
+	return end('ok', 'wydanie gotowe', files.length ? `Opublikowane, plików: ${files.length}.${before ? ` Są te same rodzaje plików co w ${before.tag}.` : ''}` : 'Opublikowane, bez plików do pobrania.', rel.url, true);
 }

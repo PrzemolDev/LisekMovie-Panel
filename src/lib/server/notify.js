@@ -91,7 +91,7 @@ export function detect(repos, seen, settings, now = Date.now()) {
 		for (const w of r.workflows || []) {
 			if (!w.counted) continue;
 			const key = `${r.full_name}|${w.name}`;
-			const x = w.latest;
+			const x = w.result ?? w.latest;
 			const st = A.state(x);
 			const prev = seen.wf[key];
 			if (prev && prev.id === x.id && prev.state === st) continue;

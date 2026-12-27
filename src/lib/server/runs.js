@@ -1,5 +1,6 @@
 // All CI runs across repos in one list, and day-by-day numbers for charts and stat cards.
 import { cancelCause, state } from './analyze.js';
+import { dayKey, lastDays } from './days.js';
 
 /** @param {any} snap collector snapshot */
 export function collectRuns(snap) {
@@ -7,10 +8,11 @@ export function collectRuns(snap) {
 	const runs = [];
 	for (const r of snap.repos ?? []) {
 		if (r.error) continue;
-		for (const x of r.runs ?? []) {
+		const all = r.history ?? r.runs ?? [];
+		for (const x of all) {
 			const st = state(x);
-			const same = r.runs.filter((/** @type {any} */ y) => y.name === x.name);
-			const detail = r.workflows.find((/** @type {any} */ w) => w.latest.id === x.id)?.detail;
+			const same = st === 'cancelled' ? all.filter((/** @type {any} */ y) => y.name === x.name) : [];
+			const detail = r.workflows.find((/** @type {any} */ w) => (w.result ?? w.latest).id === x.id)?.detail;
 			runs.push({
 				...x, repo: r.full_name, label: r.label, state: st, isMain: x.branch === r.info.branch, isTag: r.tags.includes(x.branch),
 				cause: st === 'cancelled' ? (detail?.cancel ?? cancelCause(x, same, null)) : null,
@@ -22,8 +24,19 @@ export function collectRuns(snap) {
 }
 
 const DAY = 86400000;
-/** Local (Warsaw) calendar day key. @param {number} t */
-const dayKey = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' });
+
+/**
+ * Since which day the numbers are full for every app. The collector asks GitHub for the whole window, but GitHub may
+ * not answer or its limit may run low; then the page has to say so instead of showing a part as the whole.
+ * @param {any} snap collector snapshot @param {number} days @returns {{ complete: boolean, from: string|null, missing: string[] }}
+ */
+export function coverage(snap, days, now = Date.now()) {
+	const first = lastDays(days, now)[0].day;
+	const known = (/** @type {any} */ r) => (r.runsUnread || r.historyFrom == null ? null : r.historyFrom === 0 ? '' : dayKey(r.historyFrom + DAY));
+	const cut = (snap.repos ?? []).filter((/** @type {any} */ r) => !r.error).map((/** @type {any} */ r) => ({ label: r.label, from: known(r) })).filter((/** @type {any} */ r) => r.from === null || r.from > first);
+	const froms = cut.map((/** @type {any} */ r) => r.from);
+	return { complete: !cut.length, from: froms.length && !froms.includes(null) ? froms.sort().at(-1) : null, missing: cut.map((/** @type {any} */ r) => r.label) };
+}
 
 /**
  * Runs per day for the last `days` days, oldest first: finished ok/bad/cancelled, average minutes of successful runs
@@ -35,9 +48,8 @@ export function dailyRuns(runs, days = 14, now = Date.now()) {
 	const out = [];
 	/** @type {Map<string, any>} */
 	const by = new Map();
-	for (let i = days - 1; i >= 0; i--) {
-		const t = now - i * DAY;
-		const d = { day: dayKey(t), t, ok: 0, bad: 0, cancelled: 0, minutes: 0, rate: null, avg: null, waited: 0, wait: null };
+	for (const { day, t } of lastDays(days, now)) {
+		const d = { day, t, ok: 0, bad: 0, cancelled: 0, minutes: 0, rate: null, avg: null, waited: 0, wait: null };
 		out.push(d);
 		by.set(d.day, d);
 	}
@@ -74,7 +86,7 @@ export function windowStats(daily, n = 7) {
 export function dailyActivity(repos, days = 14, now = Date.now(), caps = { runs: 50, commits: 20, releases: 15 }) {
 	/** @type {{day: string, t: number, commit: number, ci: number, release: number}[]} */
 	const out = [];
-	for (let i = days - 1; i >= 0; i--) out.push({ day: dayKey(now - i * DAY), t: now - i * DAY, commit: 0, ci: 0, release: 0 });
+	for (const { day, t } of lastDays(days, now)) out.push({ day, t, commit: 0, ci: 0, release: 0 });
 	const by = new Map(out.map((d) => [d.day, d]));
 	let from = '';
 	/** @param {any[]} list @param {number} cap @param {(x: any) => string} at @param {'commit'|'ci'|'release'} kind @param {(x: any) => boolean} [keep] */

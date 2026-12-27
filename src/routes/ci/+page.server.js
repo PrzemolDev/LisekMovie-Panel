@@ -1,6 +1,6 @@
 import { app } from '#lib/server/app.js';
 import { ciStats } from '#lib/server/analyze.js';
-import { collectRuns, dailyRuns } from '#lib/server/runs.js';
+import { collectRuns, coverage, dailyRuns } from '#lib/server/runs.js';
 
 export function load({ url }) {
 	const s = app().collector.get();
@@ -10,7 +10,8 @@ export function load({ url }) {
 		runs: runs.slice(0, 400),
 		ciStats: ciStats(runs, 14),
 		daily: dailyRuns(runs, 30),
-		repoCi: s.repos.filter((/** @type {any} */ r) => !r.error).map((/** @type {any} */ r) => ({ full_name: r.full_name, label: r.label, level: r.ci?.level, title: r.ci?.title ?? '' })),
+		coverage: { 14: coverage(s, 14), 30: coverage(s, 30) },
+		repoCi: s.repos.filter((/** @type {any} */ r) => !r.error).map((/** @type {any} */ r) => ({ full_name: r.full_name, label: r.label, level: r.ci?.level, unread: !!r.ci?.unread, title: r.ci?.title ?? '' })),
 		repos: s.repos.map((/** @type {any} */ r) => ({ full_name: r.full_name, label: r.label })),
 		initialRepo: url.searchParams.get('repo') ?? '',
 		stats: {
