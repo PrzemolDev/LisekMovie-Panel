@@ -97,7 +97,7 @@ export function parseName(name, thisYear = new Date().getFullYear()) {
 /** @param {string} name @param {number} thisYear @returns {ReturnType<typeof parseName>} */
 function parse(name, thisYear) {
 	const n = spaces(takeIds(name).rest);
-	const se = /\bs(\d{1,2})[\s-]?e(\d{1,4})[a-d]?(?:(?:[\s-]?|\s-\s)e(\d{1,4})|-(\d{1,3}))?\b/i.exec(n) ?? /\b(\d{1,2})x(\d{1,3})\b/i.exec(n) ?? /\bseason\s?(\d{1,2})\b.*?\bepisode\s?(\d{1,4})\b/i.exec(n) ?? /\bsezon\s?(\d{1,2})\b.*?\bodc(?:inek)?\s?(\d{1,4})\b/i.exec(n) ?? /\bs(\d{1,2})\s?odc(?:inek)?\s?(\d{1,4})\b/i.exec(n);
+	const se = /\bs(\d{1,2})[\s-]?e(\d{1,4})[a-d]?(?:v\d)?(?:(?:[\s-]?|\s-\s)e(\d{1,4})|-(\d{1,3}))?\b/i.exec(n) ?? /\b(\d{1,2})x(\d{1,3})\b/i.exec(n) ?? /\bseason\s?(\d{1,2})\b.*?\bepisode\s?(\d{1,4})\b/i.exec(n) ?? /\bsezon\s?(\d{1,2})\b.*?\bodc(?:inek)?\s?(\d{1,4})\b/i.exec(n) ?? /\bs(\d{1,2})\s?odc(?:inek)?\s?(\d{1,4})\b/i.exec(n);
 	if (se) return { type: 'episode', show: title(n.slice(0, se.index)), season: Number(se[1]), episode: Number(se[2]), ...(Number(se[3] ?? se[4]) > Number(se[2]) ? { last: Number(se[3] ?? se[4]) } : {}) };
 	const ok = (/** @type {string} */ y) => Number(y) >= 1888 && Number(y) <= thisYear + 2;
 	const day = /^(.*?\p{L}.*?)[\s([-]+(?:(\d{4})[\s-](\d\d)[\s-](\d\d)|(\d\d)[\s-](\d\d)[\s-](\d{4}))(?!\d)/u.exec(n);
@@ -261,11 +261,19 @@ export function pictureRole(name) {
 	return /(poster|plakat|cover|ok[łl]adka|folder)\d*$/.test(n) ? 'poster' : null;
 }
 
+/**
+ * The name without a letter written right behind the episode's number ("S08E01P"). The server reads only a to d
+ * there and leaves a file with any other letter out of the library.
+ * @param {string} name
+ */
+export const freeNumber = (name) => name.replace(/(?<![\p{L}\p{N}])(s\d{1,4}[\s._-]*e\d{1,4})[e-z](?![\p{L}\p{N}])/iu, '$1');
+
 /** What the server could get wrong about a file lying in a library, or null. @param {string} name @param {string} type library type @param {string} [folder] */
 export function nameHint(name, type, folder = '') {
 	if (kindOf(name) !== 'video') return null;
 	const p = parseName(stem(name));
 	if (type === 'movies' && p.type === 'movie' && !p.year && !/[([]\d{4}[)\]]/.test(folder)) return 'Brak roku w nazwie: serwer może pomylić film.';
+	if (type === 'tv_shows' && p.type !== 'episode' && freeNumber(stem(name)) !== stem(name)) return 'Litera zaraz za numerem odcinka: serwer nie odczyta numeru i pominie plik.';
 	if (type === 'tv_shows' && p.type !== 'episode') return 'Brak numeru odcinka (np. S01E02): serwer może go nie rozpoznać.';
 	return null;
 }
@@ -288,7 +296,7 @@ export function planFiles(files) {
 	const rows = files.map((f, i) => {
 		const { dir, name } = at(f.path), k = kindOf(name);
 		if (k !== 'video') return { i, ...f, kind: SUBS.has(ext(name)) ? 'subs' : 'other', nice: '', tail: '', of: null, on: false };
-		let p = parseName(stem(name));
+		let p = parseName(freeNumber(stem(name)));
 		// "film.mkv" in "Title (2020)", or "S01E02.mkv" in "Show/Season 01": the folder knows better.
 		const ups = dir.split('/').filter(Boolean), up = ups.filter((d) => seasonOf(d) == null).pop() ?? '';
 		const season = seasonOf(ups.at(-1) ?? ''), bare = p.type === 'movie' && up && season != null ? bareEpisode(stem(name)) : null;

@@ -1,7 +1,7 @@
 // Names proposed for uploaded films, where they go, and what is said about names already in a library.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkFilm, checkLibrary, groupsFor, nameHint, niceName, parseName, pictureRole, placeFor, planFiles, resolvePlace, seasonOf, showFolder, takeIds } from '../src/lib/media-names.js';
+import { checkFilm, checkLibrary, freeNumber, groupsFor, nameHint, niceName, parseName, pictureRole, placeFor, planFiles, resolvePlace, seasonOf, showFolder, takeIds } from '../src/lib/media-names.js';
 import { kindOf, playsDirectly, toVtt } from '../src/lib/file-kinds.js';
 import { parseRange } from '../src/lib/server/file-view.js';
 import { checkShow, checkShows, runs } from '../src/lib/show-check.js';
@@ -292,4 +292,13 @@ test('a library looked at only in part says which folders, not that all is well'
 		'/s/S (2001) [tmdbid-1]/Season 03': { entries: [dir('w')] }
 	}));
 	assert.deepEqual(s.partial.map((p) => p.why), ['cut', 'read', 'deep']);
+});
+
+test('a letter glued to the episode number: the server skips such a file, the panel says so and proposes a name', () => {
+	for (const l of ['P', 'p', 'x']) assert.match(nameHint(`Włatcy móch S08E01${l}.mkv`, 'tv_shows') ?? '', /Litera zaraz za numerem/);
+	for (const ok of ['Włatcy móch S08E01.mkv', 'Włatcy móch S08E01 P.mkv', 'Włatcy móch S08E01b.mkv', 'Włatcy móch S08E01v2.mkv']) assert.equal(nameHint(ok, 'tv_shows'), null, ok);
+	assert.match(nameHint('Włatcy móch.mkv', 'tv_shows') ?? '', /Brak numeru odcinka/);
+	assert.equal(niceName(parseName(freeNumber('Włatcy móch S08E01P'))), 'Włatcy móch S08E01');
+	assert.equal(freeNumber('Show S01E02E03'), 'Show S01E02E03');
+	assert.equal(planFiles([{ path: 'Włatcy móch S08E01P.mkv', size: 1 }])[0].nice, 'Włatcy móch S08E01');
 });

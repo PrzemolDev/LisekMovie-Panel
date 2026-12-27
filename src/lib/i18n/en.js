@@ -5041,4 +5041,5 @@ export const EN = {
 	"klucz TMDB ustawiony": "TMDB key set",
 	"bez klucza TMDB": "no TMDB key",
 	"Połącz się z maszyną przez SSH i wklej po kolei. Hasła nie widać podczas wpisywania.": "Connect to the machine over SSH and paste these one by one. The password is not shown while you type.",
+	"Litera zaraz za numerem odcinka: serwer nie odczyta numeru i pominie plik.": "A letter right after the episode number: the server cannot read the number and will skip the file.",
 };
