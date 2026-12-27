@@ -109,7 +109,7 @@ test('Overview: says how many repositories were really checked', () => {
 	assert.equal(say([ok]).level, 'ok');
 	const mixed = say([ok, going, none]);
 	assert.doesNotMatch(mixed.text, /Wszystkie testy przeszły/);
-	assert.match(mixed.text, /przeszły: 1.*trwają: 1.*bez wyników: 1 \(iOS\)/);
+	assert.match(mixed.text, /Testy przeszły: 1\. Testy trwają: 1\. Bez wyników testów: iOS\./);
 	assert.notEqual(mixed.level, 'ok');
 	assert.doesNotMatch(say([none]).text, /Wszystkie testy przeszły/);
 	assert.doesNotMatch(say([]).text, /Wszystkie testy przeszły/);

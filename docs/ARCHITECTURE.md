@@ -14,7 +14,7 @@ browser ──HTTPS/HTTP──▶ SvelteKit (pages + form actions + /api/*)
 ## Data flow
 
 1. `src/lib/server/app.js` creates one shared instance of everything on first use: database, GitHub client, collector, login limiter, updater, notifier, server probe.
-2. The **collector** (`collector.js`) asks GitHub about every repository on the list, every `pollSeconds` (faster while runs are in progress). Slow data (releases, tags, version files, README, commits, PRs, issues, health, `compat.json`, release notes) is refreshed only after a push or every 10 minutes; CI runs every cycle.
+2. The **collector** (`collector.js`) asks GitHub about every repository on the list, every `pollSeconds` (faster while runs are in progress). Slow data (releases, tags, version files, README, commits, PRs, issues, health, `compat.json`, release notes) is refreshed only after a push or every 10 minutes; CI runs every cycle. Older runs for the statistics (30 days) are asked for page by page every 6 hours and left out when the hourly limit runs low; the page then says since when its numbers are complete. An answer that did not come is "not known", never "good".
 3. Raw answers are turned into plain-language verdicts by **pure functions** in `analyze.js` (no network, no database, unit-tested). The result is one in-memory **snapshot**.
 4. Pages read the snapshot in their `load` functions. Open pages get a new snapshot over **SSE** (`/api/events`) and re-run `load`.
 5. Write actions are SvelteKit form actions. They re-check permissions and state on the server, call GitHub with the write token and write an audit entry.
@@ -45,17 +45,18 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/diagnose.js`, `repair.js`, `cleanup.js` | Diagnostics checks, the repairs behind their buttons (plan, consent, run, check again), disk cleanup shared with the Dysk page. |
 | `src/lib/server/incidents.js` | History of failures on the machine, fed by every look of the monitor. |
 | `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
-| `src/lib/server/notify.js` | Event detection, Discord / webhook (HMAC) / e-mail, quiet hours with a queue. |
+| `src/lib/server/notify.js`, `deliveries.js` | Event detection, Discord / webhook (HMAC) / e-mail. Every event is one row per channel in the `deliveries` table: `wait` → `sending` → `sent` or `failed`, with tries again, quiet hours and the history in Settings. Events are saved in the same transaction as "already announced". |
+| `src/lib/server/days.js` | Calendar days in the owner's time zone, for every chart and table. |
 | `src/lib/server/update.js` | "Is there a newer panel?" for Git installs; exit code 75 asks the launcher to update. Also what blocks an update and the copy made before clearing it. |
 | `src/lib/server/backups.js` | Copies of the panel's own database (daily, by hand, before a restore), bringing one back, and the encrypted `.lmpanel` file for another computer. A new database is staged in `data/restore/` and put in place before the next start opens it. |
-| `src/lib/server/own-alerts.js` | Alerts about the panel itself: a GitHub token that is about to expire, a daily copy that failed. |
+| `src/lib/server/own-alerts.js` | Alerts about the panel itself: a GitHub token that is about to expire, a daily copy that failed, notifications that do not get through. |
 | `src/lib/server/token-store.js`, `token-check.js` | The GitHub token pasted in the wizard (`/setup/github`) or Settings: tested, written to `.env`, used at once. Not in Docker, where `.env` is outside the container. |
 | `src/lib/server/defaults.js` | Starting repository list and settings (both editable in the panel). |
 | `src/lib/glossary.js`, `format.js`, `notes.js` | Shared by server and browser: glossary and help texts, Polish formatting, release notes to safe blocks. |
 | `src/lib/components/` | UI pieces: `Help` (the **?** tooltip), `Verdict`, `Status`, `Confirm`, `CiChart`, `CopyText`, cards, timeline. |
 | `src/lib/components/look/`, `src/look.css` | The look of every page outside Maszyna: header card, facts, metrics, charts, settings sub-tabs. |
 | `scripts/panel.mjs` | Launcher for desktops: Node version check, `.env` from the example, `git pull`, install, build when needed, start, restart on exit code 75. |
-| `scripts/panel-update.mjs` | Safe updates for the launcher: keeps the working build and libraries, copies the database, goes back when a new version does not build or start. State in `data/update-state.json`. |
+| `scripts/panel-update.mjs` | Safe updates for the launcher: `begin` (space, checked database copy, build put aside, plan saved) → download → build → start → 30 s trial (`PANEL_TRIAL_SECONDS`) → `healthy`, or `goBack`; `recover` finishes or undoes what a power cut left. State in `data/update-state.json`. |
 | `scripts/backup.mjs` | Consistent copy of the SQLite database. |
 | `tools/mock-github.mjs` | Fake GitHub API from fixtures (with ETags and rate-limit headers); `--gh --record` fills missing fixtures through `gh api`. |
 | `tests/` | Unit tests (`node:test`), smoke test against the built panel and the mock, browser tests (`visual`, `passkey`, `repair` with a stand-in machine), GitHub fixtures. |
@@ -80,7 +81,7 @@ URLs are Polish because they are part of the interface.
 | `/pomoc` | Help and glossary |
 | `/ustawienia` | Settings: front page with the security checklist, account, people, repositories, machine, notifications, look, copies and update, log and thresholds |
 | `/setup`, `/login`, `/logout` | First-run wizard and sign-in |
-| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching`, `/api/active`, `/api/waiting` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching, "somebody is here", the action that waits its 30 seconds |
+| `/api/events`, `/api/refresh`, `/api/compare`, `/api/mode`, `/api/watching`, `/api/active`, `/api/waiting`, `/api/ready` | SSE stream, manual refresh, version compare, simple/advanced mode, who is watching, "somebody is here", the action that waits its 30 seconds, "this panel works" for the launcher and Docker (open, says nothing else) |
 
 ## Conventions
 

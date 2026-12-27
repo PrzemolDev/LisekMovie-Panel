@@ -125,7 +125,7 @@
 			<section class="card lk-card" aria-live="polite">
 				<div class="lk-t"><Icon name="rocket" /><h3>{tr("Wydanie w drodze")}</h3><Help text="Tag to tylko znacznik wersji w kodzie. Dopiero potem GitHub buduje pliki, publikuje wydanie, a panel sprawdza, czy niczego w nim nie brakuje." /></div>
 				<Verdict compact v={{ level: p.level, title: p.title, text: p.text }}><a class="btn" href={p.url} target="_blank" rel="noopener">{tr("Zobacz na GitHubie")}</a></Verdict>
-				<ol class="checks">{#each p.steps as s}<li class="lvl-{s.level === 'wait' ? 'info' : s.level}" class:wait={s.level === 'wait'}><span class="ci"><Icon name={s.level === 'wait' ? 'clock' : s.level} size={18} /></span><span>{tr(s.label)}<span class="sr"> {tr(STEP[s.level])}</span></span></li>{/each}</ol>
+				<ol class="checks">{#each p.steps as s}<li class="lvl-{s.level === 'wait' ? 'info' : s.level}" class:wait={s.level === 'wait'}><span class="ci"><Icon name={s.level === 'wait' ? 'clock' : s.level} size={18} /></span><span>{tr(s.label)}<span class="sr">: {tr(STEP[s.level])}</span></span></li>{/each}</ol>
 			</section>
 		{/if}
 		{@render issues()}
@@ -175,6 +175,7 @@
 	.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 	.checks li { display: flex; gap: 10px; align-items: flex-start; }
 	.lk .checks :global(svg) { flex: none; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.wait { color: var(--ink-3); }
 	.ci { color: var(--ci); display: inline-flex; margin-top: 2px; }
 	.mute2 { color: var(--ink-2); }

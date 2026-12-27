@@ -37,7 +37,7 @@
 		<div class="card none"><Icon name="mail" size={22} /><div><strong>{tr('Nie ma jeszcze żadnej wiadomości')}</strong><p class="small">{tr('Pojawią się tutaj, gdy panel coś wyśle. Możesz zacząć od wiadomości testowej.')}</p></div></div>
 	{:else}
 		{#if left.length}
-			<div class="bar">
+			<div class="tools">
 				<div class="seg" role="group" aria-label={tr('Które wiadomości pokazać')}>
 					<button type="button" aria-pressed={show === 'all'} class:on={show === 'all'} onclick={() => (show = 'all')}>{tr('Wszystkie')}</button>
 					<button type="button" aria-pressed={show === 'left'} class:on={show === 'left'} onclick={() => (show = 'left')}>{tr('Niedostarczone')} ({left.length})</button>
@@ -59,7 +59,7 @@
 								{#if m.error}<small>{tr(m.error)}</small>{/if}
 								{#if m.status === 'wait'}<small>{#if m.afterQuiet}{tr('Panel wyśle ją po cichych godzinach')}{:else if m.nextAt > Date.now()}{tr('Następna próba:')} {when(iso(m.nextAt))}{:else}{tr('Następna próba za chwilę')}{/if}</small>{/if}
 							</td>
-							<td data-l="Próby" class="num">{m.attempts}</td>
+							<td data-l="Próby" class="num"><span class="ph">{tr('Próby')}: </span>{m.attempts}</td>
 							<td class="act">{#if m.status === 'failed' || m.status === 'wait'}<form method="POST" action="?/notifyRetry{at}" use:enhance={send(m.id)}><input type="hidden" name="id" value={m.id} /><button disabled={!!blocked || busy != null} title={blocked ? tr(blocked) : undefined} aria-label={tr(`Wyślij jeszcze raz: ${m.title}`)}>{#if busy === m.id}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="refresh" size={16} />{/if}{tr('Ponów')}</button></form>{/if}</td>
 						</tr>
 					{/each}
@@ -74,7 +74,7 @@
 	.none { display: flex; gap: 14px; align-items: center; }
 	.none > :global(.ico) { color: var(--ink-3); flex: none; }
 	.none p { margin: 2px 0 0; color: var(--ink-2); }
-	.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; margin-bottom: 10px; }
+	.tools { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; margin-bottom: 10px; }
 	.seg { display: flex; gap: 6px; }
 	.seg .on { border-color: var(--gold); background: var(--gold-soft); color: var(--ink); }
 	.tbl { padding: 0; }
@@ -87,5 +87,11 @@
 	small { display: block; color: var(--ink-3); margin-top: 4px; }
 	button { margin: 0; white-space: nowrap; }
 	.ok { color: var(--ok-ink); }
+	.ph { display: none; }
+	@media (max-width: 700px) {
+		.tbl td { padding-left: 14px; padding-right: 14px; }
+		.ph { display: inline; color: var(--ink-3); }
+		.act:not(:has(button)) { display: none; }
+	}
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>

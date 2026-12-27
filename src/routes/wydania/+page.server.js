@@ -1,18 +1,20 @@
 import { fail } from '@sveltejs/kit';
 import { actionsOff, app } from '#lib/server/app.js';
+import { releaseProgress } from '#lib/server/analyze.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { explainWriteError } from '#lib/server/github.js';
 import { audit, getSetting, setSetting } from '#lib/server/db.js';
 
 export function load({ url }) {
-	const { collector, actionsEnabled } = app();
+	const { db, collector, actionsEnabled } = app();
+	const started = getSetting(db, 'release_started', {});
 	const s = collector.get();
 	return {
 		initialRepo: url.searchParams.get('repo') ?? '',
 		actionsEnabled,
 		repos: s.repos.filter((/** @type {any} */ r) => !r.error).map((/** @type {any} */ r) => ({
 			full_name: r.full_name, label: r.label, kind: r.kind, icon: r.icon, branch: r.info.branch, versions: r.versions, versionIssues: r.versionIssues,
-			ahead: r.ahead, next: r.next, releases: r.releases, tags: r.tags, ci: r.ci, url: r.info.url, readiness: r.readiness, progress: r.progress
+			ahead: r.ahead, next: r.next, releases: r.releases, tags: r.tags, ci: r.ci, url: r.info.url, readiness: r.readiness, progress: releaseProgress(r, started[r.full_name] ?? null)
 		}))
 	};
 }

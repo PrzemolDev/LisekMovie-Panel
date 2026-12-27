@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
 import * as OTPAuth from 'otpauth';
 
@@ -63,6 +64,20 @@ try {
 			// Keep the session cookie for the light run.
 			const cookies = await ctx.cookies();
 			globalThis.__cookies = cookies;
+			// Messages in every state for the history in Settings, and a release that has just been started.
+			const db = new DatabaseSync(join(data, 'panel.db'));
+			db.exec('PRAGMA busy_timeout = 5000');
+			const add = db.prepare('INSERT INTO deliveries (at, channel, event, status, attempts, next_at, tried_at, sent_at, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+			const now = Date.now(), ev = (/** @type {string} */ title, /** @type {string} */ text, level = 'ok') => JSON.stringify({ kind: 'release', repo: '', label: 'x', title, text, url: '', level });
+			for (let i = 0; i < 12; i++) add.run(now - (20 - i) * 36e5, 'discord', ev(`🎉 Desktop: nowa wersja v0.4.${i}`, 'Nowa wersja jest do pobrania.'), 'sent', 1, null, now, now, null);
+			add.run(now - 3e6, 'webhook', ev('🔴 Maszyna serwera nie odpowiada', 'Panel nie może się z nią połączyć od 3 min.', 'bad'), 'failed', 1, null, now, null, 'zły adres (serwer go nie zna, sprawdź czy webhook nie został usunięty)');
+			add.run(now - 2e6, 'email', ev('📋 Raport tygodnia: jest co sprawdzić', '✅ Nie było żadnej awarii.', 'warn'), 'failed', 24, null, now, null, 'brak połączenia z serwerem poczty. Panel próbował przez dobę i przestał');
+			add.run(now - 1e6, 'webhook', ev('❌ Android: testy „CI” nie przeszły', 'Zmiana: „Poprawka odtwarzacza” (abc1234).', 'bad'), 'wait', 3, now + 9e5, now, null, 'serwer odpowiedział błędem 503');
+			db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('release_started', JSON.stringify({ 'LisekMovieApp/LisekMovie-Desktop': { tag: 'v99.0.0', at: now - 6e4 } }));
+			// Nothing new is sent: no kind of event is on.
+			const kinds = ['ci_failed', 'ci_fixed', 'release', 'host_down', 'host_service', 'host_warn', 'pc_warn', 'pc_gone', 'security', 'token', 'weekly'];
+			db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('notify', JSON.stringify({ webhook: 'https://hook.example.com/x', events: Object.fromEntries(kinds.map((k) => [k, false])) }));
+			db.close();
 		} else {
 			await ctx.addCookies(/** @type {any} */ (globalThis).__cookies);
 		}

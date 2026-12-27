@@ -348,7 +348,6 @@ export function createCollector({ db, gh, log = console.log }) {
 		};
 		out.health = healthReport(s.health, out);
 		out.readiness = A.releaseReadiness(out);
-		out.progress = A.releaseProgress(out, getSetting(db, 'release_started', {})[n] ?? null);
 		return out;
 	}
 

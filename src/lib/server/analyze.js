@@ -453,8 +453,8 @@ export function summary(items, tests) {
 	if (!tests) return { level: /** @type {Level} */ ('ok'), title: 'Stan projektu: wszystko działa', text: 'Nic nie wymaga uwagi. Nic nie musisz robić.' };
 	if (!tests.run.length && !tests.none.length) return { level: /** @type {Level} */ ('info'), title: 'Stan projektu: brak danych', text: 'Panel nie śledzi jeszcze żadnego repozytorium.' };
 	const names = (/** @type {string[]} */ a) => `${a.slice(0, 4).join(', ')}${a.length > 4 ? '…' : ''}`;
-	const parts = [tests.ok.length && `przeszły: ${tests.ok.length}`, tests.run.length && `trwają: ${tests.run.length}`, tests.none.length && `bez wyników: ${tests.none.length} (${names(tests.none)})`].filter(Boolean);
-	return { level: /** @type {Level} */ (tests.run.length ? 'run' : 'info'), title: 'Stan projektu: nic nie wymaga uwagi', text: `Testy w repozytoriach: ${parts.join(', ')}.` };
+	const parts = [tests.ok.length && `Testy przeszły: ${tests.ok.length}.`, tests.run.length && `Testy trwają: ${tests.run.length}.`, tests.none.length && `Bez wyników testów: ${names(tests.none)}.`].filter(Boolean);
+	return { level: /** @type {Level} */ (tests.run.length ? 'run' : 'info'), title: 'Stan projektu: nic nie wymaga uwagi', text: parts.join(' ') };
 }
 
 // ---------- one run in detail ----------

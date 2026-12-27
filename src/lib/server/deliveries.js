@@ -104,9 +104,8 @@ export function createDeliveries(db, now = Date.now) {
 			this.failed(order.slice(0, over).map((r) => r.id), 'za dużo wiadomości czekało na wysłanie, więc najstarsze panel pominął');
 		},
 		prune() {
-			const done = "status IN ('sent', 'failed')";
-			db.prepare(`DELETE FROM deliveries WHERE ${done} AND at < ?`).run(now() - KEEP_DAYS * DAY);
-			db.prepare(`DELETE FROM deliveries WHERE ${done} AND id NOT IN (SELECT id FROM deliveries WHERE ${done} ORDER BY id DESC LIMIT ?)`).run(KEEP_ROWS);
+			db.prepare("DELETE FROM deliveries WHERE status IN ('sent', 'failed') AND at < ?").run(now() - KEEP_DAYS * DAY);
+			db.prepare("DELETE FROM deliveries WHERE status IN ('sent', 'failed') AND id NOT IN (SELECT id FROM deliveries WHERE status IN ('sent', 'failed') ORDER BY id DESC LIMIT ?)").run(KEEP_ROWS);
 		},
 		/** Newest first. @param {{ security: boolean, limit?: number }} o security: messages about accounts are for administrators */
 		list({ security, limit = 100 }) {
