@@ -237,7 +237,11 @@ try {
 	await gone(() => existsSync(join(place, 'poster.jpg')) && readFileSync(join(place, 'poster.jpg')).subarray(0, 2).toString('hex') === 'ffd8', 'the poster is beside the film, under the name the server looks for');
 	await p.getByText('Folder kompletny: film, plakat i baner.').first().waitFor({ timeout: 30000 });
 	await p.getByText('Widać na serwerze').first().waitFor({ timeout: 15000 });
-	assert.equal(readFileSync(at('scans'), 'utf8').trim().split('\n').length, 2, 'one scan for each library');
+	// The episode is opened by the machine before its library is asked to look, so its scan may come after the film is seen.
+	const scans = () => readFileSync(at('scans'), 'utf8').trim().split('\n').length;
+	await gone(() => scans() >= 2, 'both libraries are looked at');
+	await p.waitForTimeout(1000);
+	assert.equal(scans(), 2, 'one scan for each library');
 	await shot('7-wgrane', true);
 	step('names, subtitles, queue, pause, broken connection, "on the server"');
 
