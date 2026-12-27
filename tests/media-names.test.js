@@ -269,3 +269,27 @@ test('versions of one film share its folder and only the same version counts as 
 test('names the server knows and the panel used to get wrong', () => {
 	for (const [from, to] of [['Show.2024.03.05.1080p', 'Show 2024-03-05'], ['[Group] Naruto - 120 [1080p]', 'Naruto S01E120'], ['Lisia Nora Sezon 1 Odc. 6', 'Lisia Nora S01E06'], ['Extended Family (2020)', 'Extended Family (2020)']]) assert.equal(niceName(parseName(from)), to, from);
 });
+
+test('a library looked at only in part says which folders, not that all is well', async () => {
+	/** @type {(answers: Record<string, any>) => (d: string) => Promise<any>} */
+	const ls = (answers) => async (d) => ({ entries: [], ...answers[d] });
+	const dir = (/** @type {string} */ name) => ({ dir: true, size: 0, name }), file = (/** @type {string} */ name) => ({ dir: false, size: 9, name });
+	const film = 'A (2001) [imdbid-tt0000001]';
+	assert.deepEqual((await checkLibrary('/f', ls({ '/f': { entries: [dir(film)] }, [`/f/${film}`]: { entries: [file(`${film}.mkv`)] } }))).partial, []);
+	assert.deepEqual((await checkLibrary('/f', ls({ '/f': { cut: true } }))).partial, [{ path: '/f', why: 'cut' }]);
+	const r = await checkLibrary('/f', ls({
+		'/f': { entries: [dir('Box'), dir('Zly'), dir('x')] },
+		'/f/Box': { cut: true, entries: [dir(film)] }, [`/f/Box/${film}`]: { entries: [file(`${film}.mkv`)] },
+		'/f/Zly': { error: 'Brak dostępu' },
+		'/f/x': { entries: [dir('y')] }, '/f/x/y': { entries: [dir('z')] }, '/f/x/y/z': { entries: [dir('w')] }
+	}));
+	assert.deepEqual(r.partial.map((p) => [p.path, p.why]).sort(), [['/f/Box', 'cut'], ['/f/Zly', 'read'], ['/f/x/y/z', 'deep']]);
+	const s = await checkShows('/s', ls({
+		'/s': { entries: [dir('S (2001) [tmdbid-1]')] },
+		'/s/S (2001) [tmdbid-1]': { entries: [dir('Season 01'), dir('Season 02'), dir('Season 03')] },
+		'/s/S (2001) [tmdbid-1]/Season 01': { cut: true, entries: [file('S S01E01.mkv')] },
+		'/s/S (2001) [tmdbid-1]/Season 02': { error: 'x' },
+		'/s/S (2001) [tmdbid-1]/Season 03': { entries: [dir('w')] }
+	}));
+	assert.deepEqual(s.partial.map((p) => p.why), ['cut', 'read', 'deep']);
+});

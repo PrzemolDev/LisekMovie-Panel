@@ -1,6 +1,9 @@
 // Formatting shared by server and browser. Polish, plain words.
 import { dateLocale } from './i18n.js';
 
+/** Where notifications go. @type {Record<string, string>} */
+export const CHANNEL_TEXT = { discord: 'Discord', webhook: 'webhook', email: 'e-mail' };
+
 /** @param {string|number|null|undefined} iso */
 export function ago(iso, now = Date.now()) {
 	if (!iso) return '—';

@@ -50,12 +50,12 @@ export function createGitHub({ token: first, apiUrl = 'https://api.github.com', 
 	/**
 	 * GET a path. Returns parsed JSON (or text with raw: true), from cache when GitHub says 304.
 	 * @param {string} path
-	 * @param {{ raw?: boolean, fresh?: boolean }} [o]
+	 * @param {{ raw?: boolean, fresh?: boolean, keep?: boolean }} [o] keep: false = a large answer asked for rarely, not worth storing
 	 */
 	async function get(path, o = {}) {
 		const url = base + path.replace(/^\//, '');
 		const key = (o.raw ? 'raw:' : '') + url;
-		const cached = /** @type {{etag: string|null, body: string}|undefined} */ (getCache.get(key));
+		const cached = o.keep === false ? undefined : /** @type {{etag: string|null, body: string}|undefined} */ (getCache.get(key));
 		/** @type {Record<string, string>} */
 		const headers = {
 			Accept: o.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
@@ -98,7 +98,7 @@ export function createGitHub({ token: first, apiUrl = 'https://api.github.com', 
 			try { msg = String(JSON.parse(text).message || ''); } catch {}
 			throw new GitHubError(describe(res.status), res.status, msg);
 		}
-		putCache.run(key, res.headers.get('etag'), text, Date.now());
+		if (o.keep !== false) putCache.run(key, res.headers.get('etag'), text, Date.now());
 		return decode(text, o.raw);
 	}
 

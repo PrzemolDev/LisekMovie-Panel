@@ -432,17 +432,25 @@ export async function inTurn(list, work, seen, stop) {
 }
 
 /**
+ * A folder that was not looked at in full, so nobody may say that all is well there: "cut" has more entries than one
+ * answer holds, "read" gave an error, "deep" has more folders inside than are followed.
+ * @typedef {{ path: string, why: 'cut'|'read'|'deep' }} Partial
+ */
+
+/**
  * Look at every film of a library. The outer folders ("Shrek" with a folder for each part) are looked into, not
  * reported.
  * @param {string} root @param {(dir: string) => Promise<{ entries: Entry[], error?: string, canRead?: boolean, cut?: boolean }>} ls
  * @param {(done: number, all: number) => void} [seen] @param {() => boolean} [stop]
- * @returns {Promise<{ films: Checked[], error?: string, cut: boolean }>}
+ * @returns {Promise<{ films: Checked[], error?: string, partial: Partial[] }>}
  */
 export async function checkLibrary(root, ls, seen = () => {}, stop = () => false) {
 	const top = await ls(root);
-	if (top.error) return { films: [], error: top.error, cut: false };
+	if (top.error) return { films: [], error: top.error, partial: [] };
 	/** @type {Checked[]} */
 	const films = [];
+	/** @type {Partial[]} */
+	const partial = top.cut ? [{ path: root, why: 'cut' }] : [];
 	for (const e of top.entries.filter(isFilm)) {
 		const nice = niceName(parseName(stem(e.name))), c = checkFilm(`${root}/${stem(e.name)}`, []);
 		films.push({ ...c, path: root, name: e.name, should: placeFor(nice, idTag(c.ids)).sub, title: c.title, flaws: [{ level: 'warn', kind: 'loose', text: 'Film leży luzem. Powinien mieć własny folder, a w nim plakat i baner.' }] });
@@ -451,10 +459,13 @@ export async function checkLibrary(root, ls, seen = () => {}, stop = () => false
 	async function visit(path, sure, deep) {
 		const r = await ls(path);
 		if (r.error) {
+			partial.push({ path, why: 'read' });
 			films.push({ ...checkFilm(path, []), flaws: [{ level: 'bad', kind: 'read', text: r.error }] });
 			return 1;
 		}
 		const has = r.entries.some(isFilm), dirs = deep < 3 ? innerDirs(r.entries) : [];
+		if (r.cut) partial.push({ path, why: 'cut' });
+		else if (deep >= 3 && !has && innerDirs(r.entries).length) partial.push({ path, why: 'deep' });
 		let found = 0;
 		for (const d of dirs) found += await visit(`${path}/${d.name}`, !has, deep + 1);
 		if (!has && (found || !sure)) return found;
@@ -467,5 +478,5 @@ export async function checkLibrary(root, ls, seen = () => {}, stop = () => false
 		if (twin) f.flaws.push({ level: 'warn', kind: 'twice', text: `Ten sam numer filmu ma też „${twin.name}”.` });
 	}
 	films.sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true }));
-	return { films, cut: !!top.cut };
+	return { films, partial };
 }

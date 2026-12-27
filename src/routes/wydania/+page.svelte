@@ -38,6 +38,7 @@
 	const current = $derived(published.find((/** @type {any} */ x) => x.tag.replace(/^v/, '') === String(r?.versions.release ?? '').replace(/^v/, '')));
 	const downloads = (/** @type {any} */ x) => x.assets.reduce((/** @type {number} */ n, /** @type {any} */ a) => n + a.downloads, 0);
 	const okChecks = $derived(rd ? rd.checks.filter((/** @type {any} */ c) => c.level === 'ok').length : 0);
+	const STEP = /** @type {Record<string, string>} */ ({ ok: 'gotowe', run: 'w trakcie', warn: 'uwaga', bad: 'błąd', wait: 'jeszcze nie' });
 	const tr = useTr();
 </script>
 
@@ -78,7 +79,7 @@
 {#snippet release()}
 	{#if form?.relError}<p class="err" role="alert">{tr(form.relError)}</p>{/if}
 			{#if data.actionsEnabled && rd.tag && (rd.ready || !versions.includes(rd.tag))}
-				<Confirm action="?/release" primary totp icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. GitHub buduje wydanie." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). GitHub sam zbuduje pliki dla wszystkich systemów i opublikuje wydanie, zwykle w 15–40 minut. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
+				<Confirm action="?/release" primary totp icon="rocket" blocked={rd.ready ? null : 'Najpierw popraw punkty oznaczone wyżej.'} okText="Tag {rd.tag} utworzony. Panel czeka na GitHuba." label="Wydaj {rd.tag}" text="Panel utworzy tag {rd.tag} na najnowszej zmianie ({rd.shaShort}). Potem GitHub powinien sam zbudować pliki dla wszystkich systemów i opublikować wydanie, zwykle w 15–40 minut. Panel pokaże każdy etap. Ludzie dostaną powiadomienie o aktualizacji. Tego nie da się łatwo cofnąć." fields={{ repo: r.full_name, tag: rd.tag, sha: rd.sha }} onDone={() => setTimeout(invalidateAll, 5000)} />
 			{/if}
 			{#if rd.ready}
 				{#if !data.actionsEnabled}
@@ -119,6 +120,14 @@
 			['download', 'Pobrania tej wersji', current ? downloads(current) : '—', 'ok']
 		]} />
 		{#if rd}<Verdict hero v={{ level: rd.level, title: `${r.label}: ${rd.title}`, text: form?.relOk ?? '' }} />{/if}
+		{#if r.progress}
+			{@const p = r.progress}
+			<section class="card lk-card" aria-live="polite">
+				<div class="lk-t"><Icon name="rocket" /><h3>{tr("Wydanie w drodze")}</h3><Help text="Tag to tylko znacznik wersji w kodzie. Dopiero potem GitHub buduje pliki, publikuje wydanie, a panel sprawdza, czy niczego w nim nie brakuje." /></div>
+				<Verdict compact v={{ level: p.level, title: p.title, text: p.text }}><a class="btn" href={p.url} target="_blank" rel="noopener">{tr("Zobacz na GitHubie")}</a></Verdict>
+				<ol class="checks">{#each p.steps as s}<li class="lvl-{s.level === 'wait' ? 'info' : s.level}" class:wait={s.level === 'wait'}><span class="ci"><Icon name={s.level === 'wait' ? 'clock' : s.level} size={18} /></span><span>{tr(s.label)}<span class="sr">: {tr(STEP[s.level])}</span></span></li>{/each}</ol>
+			</section>
+		{/if}
 		{@render issues()}
 		<div class="lk-split">
 			{#if rd}
@@ -166,6 +175,8 @@
 	.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 	.checks li { display: flex; gap: 10px; align-items: flex-start; }
 	.lk .checks :global(svg) { flex: none; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	.wait { color: var(--ink-3); }
 	.ci { color: var(--ci); display: inline-flex; margin-top: 2px; }
 	.mute2 { color: var(--ink-2); }
 	.who { color: var(--ink-3); display: inline-flex; align-self: center; }

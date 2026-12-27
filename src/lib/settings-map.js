@@ -36,6 +36,7 @@ export const SETTINGS_FIND = [
 	['Akcje i terminal', settingsHref('maszyna'), 'restart PANEL_ACTIONS actions'],
 	['Zablokuj wszystkie akcje', '/ustawienia#blokada', 'tylko odczyt lock read-only'],
 	['Discord, e-mail i webhook', settingsHref('powiadomienia'), 'powiadomienia kanał notifications mail'],
+	['Historia wiadomości', settingsHref('powiadomienia') + '#historia', 'czy doszło niedostarczone ponów wysyłkę delivery history retry'],
 	['Ciche godziny', settingsHref('powiadomienia'), 'noc cisza quiet hours'],
 	['Język', settingsHref('wyglad'), 'polski angielski english language'],
 	['Motyw: jasny albo ciemny', settingsHref('wyglad'), 'dark light theme kolory'],

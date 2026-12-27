@@ -21,5 +21,5 @@ RUN apk add --no-cache openssh-client
 RUN mkdir -p /data /backups && chown node:node /data /backups
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=60s --timeout=5s CMD wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1
+HEALTHCHECK --interval=60s --timeout=5s CMD wget -qO- http://127.0.0.1:3000/api/ready >/dev/null || exit 1
 CMD ["node", "--disable-warning=ExperimentalWarning", "build/index.js"]

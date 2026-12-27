@@ -134,7 +134,7 @@ Where the buttons are:
 
 - **Re-run / cancel**: on the page of every run (Testy → click its name).
 - **Start a workflow by hand** (*Uruchom ręcznie*): on the app page.
-- **Release** (*Wydaj vX.Y.Z*): under **Wersje i wydania**, each app has a **Gotowe do wydania?** (ready to release?) checklist: new changes, version bumped in the code, tests passed on the newest commit, release notes file `docs/releases/vX.Y.Z.md`. When everything is green, the button appears. The panel checks again that nobody pushed in the meantime and creates the tag on the newest commit; the repository's release workflow then builds and publishes the files, exactly as with a tag pushed from a computer.
+- **Release** (*Wydaj vX.Y.Z*): under **Wersje i wydania**, each app has a **Gotowe do wydania?** (ready to release?) checklist: new changes, version bumped in the code, tests passed on the newest commit, release notes file `docs/releases/vX.Y.Z.md`. When everything is green, the button appears. The panel asks GitHub again about the tests and the newest commit and creates the tag on it; the repository's release workflow then builds and publishes the files, exactly as with a tag pushed from a computer. **Wydanie w drodze** (release on its way) shows each step: tag, GitHub started, files built, release published, files checked against the previous release. When a test has no result, was skipped or could not be read, the checklist says so and there is no button.
 - **📋 Skopiuj dla Claude'a** (copy for Claude): on the page of a failed run. It copies a ready bug report (repository, commit, failed job and step, error lines, links) to paste to Claude or a developer. This one needs no write token.
 
 Every action asks "are you sure?" first, says what will happen, and shows who is watching when it would interrupt them. The dangerous ones also ask for a passkey or a 2FA code (stopping the server and releasing a version too). Restarting or turning off the machine and restoring the database wait 30 more seconds: a bar at the top of every page counts down with **Anuluj akcję** (Cancel). Closing the page does not stop the countdown; closing the panel does, and then nothing happens.
@@ -156,6 +156,10 @@ The panel can tell you when tests start failing, recover, or a new version is re
   1. Make a free account at [healthchecks.io](https://healthchecks.io) and add a check: Period 5 minutes, Grace Time 10 minutes.
   2. In **Integrations** add **Discord** and choose the same channel.
   3. Copy the check's address into **Alarm, gdy padnie cała maszyna** and save. The panel says at once whether the signal got through.
+
+**When a message does not get through.** The panel keeps it and tries again by itself: after 1 minute, then every 5, 15 and 30 minutes, then every hour, for a day, also after a restart. Only the channel that failed is tried again. A wrong address (401, 403, 404) is not tried again until you ask. **Historia wiadomości** (message history) at the bottom of the same page shows each message on each channel: when, what, delivered or not, the number of tries, the reason and the next try. **Ponów** sends one again, **Ponów wszystkie nieudane** all that failed. A delivered message cannot be sent again. "Dostarczona" (delivered) means that Discord, the mail server or the other program accepted it. The history keeps 30 days, 500 messages at most. Messages about accounts are visible to administrators only.
+
+After a broken connection the panel cannot know whether the message arrived, so in rare cases one comes twice. A webhook gets the same number in `X-LisekMovie-Delivery` each time.
 
 Webhook addresses work like passwords: whoever knows one can post to your channel. The panel keeps them to itself and never shows them in full.
 
@@ -231,7 +235,9 @@ From then on the sign-in page has the GitHub button. Only the GitHub account you
 - **Installed from a ZIP**: close the panel, download the new ZIP and unpack it over the old files. Keep the `data` folder and `.env`. Then start `start-panel.bat`.
 - **On a VPS (Docker)**: in the panel folder run `git pull && docker compose up -d --build`.
 
-**When an update fails.** The panel keeps the last version that worked. If the new one cannot be built, or does not answer within 90 seconds of starting, the panel goes back to the old one by itself and says why in **Ustawienia → Aktualizacja panelu**. It does not download that broken version again on its own; the next one it does. Before every update the panel's database is copied to `data/before-update` (the newest three are kept).
+**When an update fails.** The panel keeps the last version that worked. If the new one cannot be built, does not answer within 90 seconds of starting, or stops working in its first 30 seconds, the panel goes back to the old one by itself and says why in **Ustawienia → Aktualizacja panelu**. It does not download that broken version again on its own; the next one it does. Before every update the panel's database is copied to `data/before-update` and the copy is checked (the newest three are kept). The database goes back too, but only when the old version could not use the new one.
+
+An update does not start when there is not enough disk space or when the copy cannot be made: the panel keeps running as it was and Settings say why. If the computer is switched off in the middle, the next start finishes the update or undoes it.
 
 **When changed files block the update.** If files in the panel folder were changed on this computer (by you, an editor or an AI assistant), Git will not overwrite them. The same place then shows which files, and **Zrób kopię i zaktualizuj** (make a copy and update) saves them to `data/panel-changes` before updating, so nothing is lost.
 

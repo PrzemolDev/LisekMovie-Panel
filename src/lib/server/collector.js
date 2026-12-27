@@ -4,9 +4,17 @@ import { getSetting, setSetting } from './db.js';
 import { DEFAULT_SETTINGS, KINDS } from './defaults.js';
 import * as A from './analyze.js';
 import { healthReport, loadHealth } from './health.js';
+import { lastDays } from './days.js';
 
 const VERSION_CANDIDATES = ['Cargo.toml', 'app/build.gradle.kts', 'build.gradle.kts', 'project.yml', 'package.json', 'web/package.json', 'pyproject.toml', 'VERSION'];
 const SLOW_MS = 10 * 60 * 1000;
+/** Test runs of so many days are kept for the statistics (the CI page can show 30). */
+const HISTORY_DAYS = 30;
+const HISTORY_MS = 6 * 3600 * 1000;
+/** At most 10 pages of 100: GitHub gives no more for one question. */
+const HISTORY_PAGES = 10;
+/** Leave this many questions of GitHub's hourly limit for everything else. */
+const SPARE = 300;
 
 /** @param {any} r */
 export const mapRun = (r) => ({
@@ -59,7 +67,7 @@ const mapRelease = (r) => ({
 	pre: r.prerelease,
 	url: r.html_url,
 	body: String(r.body || '').slice(0, 20000),
-	assets: (r.assets || []).map((/** @type {any} */ a) => ({ name: a.name, size: a.size, downloads: a.download_count, url: a.browser_download_url, digest: a.digest || null, updated: a.updated_at }))
+	assets: (r.assets || []).map((/** @type {any} */ a) => ({ name: a.name, size: a.size, downloads: a.download_count, url: a.browser_download_url, state: a.state ?? null, digest: a.digest || null, updated: a.updated_at }))
 });
 
 /** @param {any} c */
@@ -84,10 +92,12 @@ const mapCommit = (c) => {
 export function createCollector({ db, gh, log = console.log }) {
 	/** @type {any} */
 	let snapshot = { ready: false, updatedAt: null, repos: [], attention: [], summary: null, events: [], trouble: null, rate: gh.rate, hasToken: gh.hasToken };
-	/** @type {Map<string, {slowAt: number, pushed: string|null, slow: any}>} */
+	/** @type {Map<string, {slowAt: number, pushed: string|null, slow: any, starts: Map<string, 'all'|'some'|'never'|null>}>} */
 	const perRepo = new Map();
 	/** What is known about finished red runs. A finished attempt never changes, so this is kept. @type {Map<number, {attempt: number, noMachine: string[]|null, fails: {job: string, step: string}[]}>} */
 	const failCache = new Map();
+	/** Runs older than the newest page, asked for rarely. `from`: complete since then (0 = all there ever was). @type {Map<string, {at: number, tried: number, from: number, runs: any[]}>} */
+	const older = new Map();
 	/** @type {Set<(s: any) => void>} */
 	const listeners = new Set();
 	/** @type {ReturnType<typeof setTimeout>|undefined} */
@@ -163,10 +173,48 @@ export function createCollector({ db, gh, log = console.log }) {
 		);
 		// Release notes kept in the repo (docs/releases/vX.Y.Z.md), for "ready to release?".
 		const notes = await gh.get(`repos/${n}/contents/docs/releases?ref=${encodeURIComponent(info.branch)}`).then(
-			(/** @type {any[]} */ l) => (Array.isArray(l) ? l.map((f) => f.name) : null),
-			() => null
+			(/** @type {any[]} */ l) => (Array.isArray(l) ? l.map((f) => f.name) : false),
+			// No such folder is an answer too; anything else means "not known".
+			(/** @type {any} */ e) => (e.status === 404 ? false : null)
 		);
 		return { releases, tags, version, readme, commits, pulls, issues, lastTag, compare, errors, health, compat, notes };
+	}
+
+	/**
+	 * All runs of the last month: the newest page, which is read every time, and the older ones, which hardly change.
+	 * @param {string} n @param {any[]} top the newest page @param {boolean} full the newest page may have more behind it
+	 * @returns {Promise<{ runs: any[], from: number }>}
+	 */
+	async function loadHistory(n, top, full) {
+		if (!full) return { runs: top, from: 0 };
+		const time = (/** @type {any} */ r) => +new Date(r.created);
+		const oldest = Math.min(...top.map(time)), first = lastDays(HISTORY_DAYS)[0].t - 864e5;
+		if (oldest <= first) return { runs: top, from: oldest };
+		let had = older.get(n);
+		// The kept part must reach the newest page, or there is a hole between them.
+		const joined = () => had && had.runs.some((r) => time(r) >= oldest);
+		const due = !had || Date.now() - had.at > HISTORY_MS || !joined();
+		if (due && Date.now() - (had?.tried ?? 0) > SLOW_MS && !(gh.rate.remaining != null && gh.rate.remaining < SPARE)) {
+			try {
+				/** @type {any[]} */
+				const runs = [];
+				let more = true;
+				for (let page = 1; more && page <= HISTORY_PAGES; page++) {
+					const got = (await gh.get(`repos/${n}/actions/runs?per_page=100&created=${encodeURIComponent('>=' + new Date(first).toISOString().slice(0, 10))}&page=${page}`, { keep: false })).workflow_runs || [];
+					runs.push(...got.map(mapRun));
+					more = got.length === 100;
+				}
+				had = { at: Date.now(), tried: 0, from: more ? Math.min(...runs.map(time)) : first, runs };
+			} catch {
+				had = { at: had?.at ?? 0, from: had?.from ?? 0, runs: had?.runs ?? [], tried: Date.now() };
+			}
+			older.set(n, had);
+		}
+		if (!had || !joined()) return { runs: top, from: oldest };
+		const ids = new Set(top.map((r) => r.id));
+		// Everything older is kept with what the newest page said last, for the time when it leaves that page.
+		had.runs = [...top, ...had.runs.filter((r) => !ids.has(r.id) && time(r) >= first)];
+		return { runs: had.runs, from: had.from };
 	}
 
 	/** @param {any} cfg */
@@ -186,7 +234,7 @@ export function createCollector({ db, gh, log = console.log }) {
 		let st = perRepo.get(n);
 		if (!st || st.pushed !== info.pushed || Date.now() - st.slowAt > SLOW_MS) {
 			const slow = await loadSlow(cfg, info);
-			st = { slowAt: Date.now(), pushed: info.pushed, slow };
+			st = { slowAt: Date.now(), pushed: info.pushed, slow, starts: new Map() };
 			perRepo.set(n, st);
 		}
 		const s = st.slow;
@@ -194,13 +242,18 @@ export function createCollector({ db, gh, log = console.log }) {
 		// CI runs: every cycle.
 		/** @type {any[]} */
 		let runs = [];
+		let runsUnread = false;
 		/** @type {string[]} */
 		const errors = [...s.errors];
 		try {
 			runs = ((await gh.get(`repos/${n}/actions/runs?per_page=50`)).workflow_runs || []).map(mapRun);
 		} catch (e) {
-			if (/** @type {any} */ (e).status !== 404) errors.push('testy: ' + /** @type {any} */ (e).message);
+			if (/** @type {any} */ (e).status !== 404) {
+				errors.push('testy: ' + /** @type {any} */ (e).message);
+				runsUnread = true;
+			}
 		}
+		const past = await loadHistory(n, runs, runs.length >= 50);
 		/** @type {Record<string, any[]>} */
 		const byWorkflow = {};
 		for (const r of runs) if (r.branch === info.branch && r.event !== 'pull_request') (byWorkflow[r.name] ||= []).push(r);
@@ -220,13 +273,14 @@ export function createCollector({ db, gh, log = console.log }) {
 			});
 			A.settleNoMachine(r, noMachine);
 		};
-		for (const r of runs) A.settleNoMachine(r, known(r)?.noMachine ?? null);
+		for (const r of past.runs) A.settleNoMachine(r, known(r)?.noMachine ?? null);
 
 		// For a red or cancelled latest run, load its jobs to say what broke and why.
 		/** @type {Record<string, any>} */
 		const details = {};
 		for (const [name, wr] of A.countedWorkflows(byWorkflow)) {
-			const last = wr[0];
+			const last = A.newestResult(wr);
+			if (!last) continue;
 			const stt = A.state(last);
 			if (stt !== 'bad' && stt !== 'cancelled') continue;
 			try {
@@ -241,7 +295,7 @@ export function createCollector({ db, gh, log = console.log }) {
 		// What broke in older red runs too, for "most common reasons" on the CI page.
 		// At most 5 new runs per repo per cycle, so the API limit is not eaten at once.
 		let fresh = 0;
-		for (const r of runs) {
+		for (const r of past.runs) {
 			if (A.state(r) !== 'bad' || known(r) || fresh >= 5) continue;
 			try {
 				const jobs = ((await gh.get(`repos/${n}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []).map(mapJob);
@@ -251,7 +305,15 @@ export function createCollector({ db, gh, log = console.log }) {
 				break;
 			}
 		}
-		for (const r of runs) if (A.state(r) === 'bad') r.fails = known(r)?.fails;
+		for (const r of past.runs) if (A.state(r) === 'bad') r.fails = known(r)?.fails;
+
+		// Which tests GitHub starts for every change, from their own files.
+		const counted = new Map(A.countedWorkflows(byWorkflow));
+		await Promise.all([...counted].map(async ([, [r]]) => {
+			const file = String(r.path ?? '').split('@')[0];
+			if (st.starts.get(file)) return;
+			st.starts.set(file, file.startsWith('.github/') ? await gh.get(`repos/${n}/contents/${file}?ref=${encodeURIComponent(info.branch)}`, { raw: true }).then(A.startsOn, () => null) : null);
+		}));
 
 		const release = s.releases.find((/** @type {any} */ r) => !r.draft && A.parseVersion(r.tag)) ?? null;
 		const versionTags = s.tags.filter((/** @type {string} */ t) => A.parseVersion(t));
@@ -262,8 +324,11 @@ export function createCollector({ db, gh, log = console.log }) {
 			...base,
 			info,
 			runs,
-			workflows: Object.entries(byWorkflow).map(([name, wr]) => ({ name, latest: wr[0], history: wr.slice(0, 20), counted: A.countedWorkflows(byWorkflow).some(([x]) => x === name), detail: details[name] ?? null })),
-			ci: A.ciVerdict(byWorkflow, details),
+			runsUnread,
+			history: past.runs,
+			historyFrom: past.from,
+			workflows: Object.entries(byWorkflow).map(([name, wr]) => ({ name, latest: wr[0], result: A.newestResult(wr), history: wr.slice(0, 20), counted: counted.has(name), starts: st.starts.get(String(wr[0].path ?? '').split('@')[0]) ?? null, detail: details[name] ?? null })),
+			ci: A.ciVerdict(byWorkflow, details, runsUnread),
 			release,
 			releases: s.releases,
 			tags: s.tags,
@@ -312,11 +377,11 @@ export function createCollector({ db, gh, log = console.log }) {
 			const cfgs = repoList();
 			const repos = await Promise.all(cfgs.map(loadRepo));
 			const att = A.attention(repos, settings());
-			const live = new Set(repos.flatMap((/** @type {any} */ r) => (r.runs ?? []).map((/** @type {any} */ x) => x.id)));
+			const live = new Set(repos.flatMap((/** @type {any} */ r) => (r.history ?? r.runs ?? []).map((/** @type {any} */ x) => x.id)));
 			for (const id of failCache.keys()) if (!live.has(id)) failCache.delete(id);
 			// Some answers did not come: say so, and keep the time of the last full check instead of claiming "just now".
 			const trouble = (gh.misses?.count ?? 0) > missed ? { why: gh.misses.why, since: snapshot.trouble?.since ?? t0 } : null;
-			snapshot = { ready: true, trouble, updatedAt: trouble ? snapshot.updatedAt : new Date().toISOString(), tookMs: Date.now() - t0, repos, attention: att, summary: A.summary(att), events: timeline(repos), rate: { ...gh.rate }, hasToken: gh.hasToken };
+			snapshot = { ready: true, trouble, updatedAt: trouble ? snapshot.updatedAt : new Date().toISOString(), tookMs: Date.now() - t0, repos, attention: att, tests: A.testCount(repos), summary: A.summary(att, A.testCount(repos)), events: timeline(repos), rate: { ...gh.rate }, hasToken: gh.hasToken };
 			for (const l of listeners) l(snapshot);
 		} catch (e) {
 			log('collector: ' + /** @type {any} */ (e).stack);
@@ -342,6 +407,19 @@ export function createCollector({ db, gh, log = console.log }) {
 			return tick();
 		},
 		get: () => snapshot,
+		/**
+		 * One repository read again now, for a decision that cannot be undone. Null when it is not on the list or some
+		 * answer did not come: old answers are fine for looking, not for deciding.
+		 * @param {string} name
+		 */
+		async recheck(name) {
+			const cfg = repoList().find((r) => r.full_name === name);
+			if (!cfg) return null;
+			const missed = gh.misses?.count ?? 0;
+			perRepo.delete(name);
+			const r = await loadRepo(cfg);
+			return r.error || (gh.misses?.count ?? 0) > missed ? null : r;
+		},
 		/** @param {(s: any) => void} fn */
 		subscribe(fn) {
 			listeners.add(fn);

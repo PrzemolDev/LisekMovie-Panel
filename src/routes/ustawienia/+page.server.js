@@ -62,7 +62,7 @@ export function load({ locals, url }) {
 		update: { ...app().updater.get(), why: app().updater.get().block ? explainBlock(/** @type {any} */ (app().updater.get().block)) : null },
 		notify: (() => {
 			const n = notifySettings(db);
-			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, mention: n.mention.join(' '), urgentAlways: n.urgentAlways, silent: n.silent, weekly: n.weekly, heartbeat: mask(n.heartbeat), heartbeatLast: app().heartbeat.last(), tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), hasMailer: app().hasMailer };
+			return { discord: mask(n.discord), webhook: mask(n.webhook), hasSecret: !!n.webhookSecret, email: n.email, events: n.events, quiet: n.quiet, mention: n.mention.join(' '), urgentAlways: n.urgentAlways, silent: n.silent, weekly: n.weekly, heartbeat: mask(n.heartbeat), heartbeatLast: app().heartbeat.last(), tz: n.tz, kinds: Object.entries(EVENT_KINDS).map(([k, v]) => ({ k, label: v.label })), errors: app().notifier.lastError(), history: url.searchParams.get('zakladka') === 'powiadomienia' ? app().notifier.history({ security: canDo(locals.user?.role, 'admin') }) : [], hasMailer: app().hasMailer };
 		})(),
 		account: (() => {
 			const u = /** @type {any} */ (db.prepare('SELECT name, pw_hash, totp_secret, created_at FROM users WHERE id = ?').get(locals.user?.id ?? -1));
@@ -512,6 +512,17 @@ export const actions = {
 		if (errors.none) return fail(400, { notifyError: errors.none });
 		const bad = Object.entries(errors);
 		return bad.length ? fail(502, { notifyError: 'Nie udało się wysłać: ' + bad.map(([k, v]) => `${k}: ${v}`).join('; ') }) : { notifyOk: 'Wysłano wiadomość testową. Sprawdź Discorda / skrzynkę.' };
+	},
+	/** A message that did not go out, or all of them, once more now. */
+	notifyRetry: async ({ request, locals }) => {
+		const { db, notifier } = app();
+		const raw = str(await request.formData(), 'id');
+		const id = raw === 'all' ? raw : Number(raw);
+		if (id !== 'all' && !Number.isSafeInteger(id)) return fail(400, { retryError: 'Nie ma takiej wiadomości.' });
+		const r = await notifier.retry(id, { security: canDo(locals.user?.role, 'admin') });
+		audit(db, locals.user?.name ?? '?', 'ponowna wysyłka powiadomień', raw === 'all' ? 'wszystkie nieudane' : `nr ${id}`, r.left || !r.sent ? 'błąd: ' + r.error : 'ok');
+		if (r.left || !r.sent) return fail(502, { retryError: r.sent ? `Wysłano: ${r.sent}, nie udało się: ${r.left}. Powód: ${r.error}.` : r.left ? `Nie udało się wysłać: ${r.error}.` : r.error });
+		return { retryOk: r.sent === 1 ? 'Wysłano.' : `Wysłano wiadomości: ${r.sent}.` };
 	},
 	/** The second check before going to GitHub; the page then opens /login/github?link=1. */
 	ghLink: async ({ request, locals }) => {

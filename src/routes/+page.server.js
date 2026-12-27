@@ -72,7 +72,7 @@ export function load({ depends }) {
 	return {
 		cards: s.ready ? cards(s, lisek.get(), host) : [],
 		ready: s.ready,
-		summary: s.summary && machine.length + own.length ? summary(attention) : s.summary,
+		summary: s.summary && machine.length + own.length ? summary(attention, s.tests) : s.summary,
 		attention,
 		repos: s.repos.map((/** @type {any} */ r) => ({
 			full_name: r.full_name, label: r.label, kind: r.kind, kindName: r.kindName, icon: r.icon, what: r.what, pinned: r.pinned,
