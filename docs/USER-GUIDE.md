@@ -19,6 +19,7 @@ The panel is in Polish or English: it follows your system language, and you can 
 - [Notifications](#notifications-optional)
 - [LisekMovie server](#lisekmovie-server-optional)
 - [Server machine](#server-machine-optional)
+- [Adding films and series](#adding-films-and-series)
 - [Your own computers](#your-own-computers)
 - [People and roles](#people-and-roles)
 - [Opening the panel from a phone](#opening-the-panel-from-a-phone-or-another-computer)
@@ -173,6 +174,24 @@ The **Serwer** page shows the version and features of the LisekMovie server your
 ## Server machine (optional)
 
 The **Maszyna** page shows the computer the LisekMovie server runs on (CPU, RAM, disk, temperature, whether the server is running) and lets you fix common problems with buttons: restart or update the server, see why an update failed, fix failed system services, repair what **Diagnostyka** finds with one click, see the history of failures, free disk space with a cleanup wizard that never touches media, back up and restore the database, change server settings, install system updates and restart or shut down the machine. A plain-language step-by-step guide is in the panel under **Pomoc → Maszyna serwera: krok po kroku**. Set `LISEK_HOST_SSH=user@address` in `.env`, run `npm run host-setup` once (it asks for the machine's password in ssh's own prompt; the panel never stores it) and restart the panel. For system services, the whole-disk view and system cleanup also run `npm run host-setup -- --root` once (asks for the sudo password). Details, security and how to remove it: [HOST-MONITOR.md](HOST-MONITOR.md).
+
+## Adding films and series
+
+Everything is under **Maszyna → Pliki**.
+
+1. Drag a film, an episode or a whole folder onto the page. The panel reads the name and the file: title, year, quality, length, and whether it has Polish voice-over, dubbing or subtitles.
+2. Look at the list. A green line is ready. A yellow one asks you something: choose the right film, add an episode number, or decide what to do with a film you already have. The panel never replaces a file by itself.
+3. Press the add button. You can leave the page, but keep the browser tab open. If the connection breaks, sending continues where it stopped. After closing the tab, choose the same file again and it goes on.
+4. At the end the panel shows what it checked: the content, whether the film opens, whether LisekMovie shows it and whether it has a poster.
+
+- **Options** in the sending window: speed limit, two files at once, and waiting while somebody is watching.
+- **Do dodania**: films copied to the machine in another way (for example from a USB disk, into the `Wgrane pliki` folder) appear by themselves with everything filled in. You only approve. An administrator can allow the panel to add films that leave no doubt without asking; it is off at the start.
+- **Historia dodawania** shows what was added, by whom, and the result of the checks.
+- **Posters and descriptions while adding** (optional): paste a free TMDB key in **Ustawienia → Filmy i seriale**. The page explains where to get it. Adding works without it too.
+
+**Maszyna → Biblioteka** shows what needs fixing, films you have twice, free space with a forecast, and what plays on which device. It only shows and compares.
+
+The first time after updating to 1.4.0 the panel asks you to renew the agent on the machine: run `npm run host-setup` and then `npm run host-setup -- --root` in the panel's folder.
 
 ## Your own computers
 

@@ -214,6 +214,12 @@ wersja** for compose containers (administrator; greyed with the reason for other
 list of unused images with **Usuń nieużywane obrazy** (administrator). Container data (volumes) is never
 removed.
 
+## Trying a database copy (Maszyna → Serwer)
+
+**Wypróbuj** next to a copy (operator) restores it into a new, temporary database (`db-test`), counts the accounts,
+libraries and items in it, shows them beside the present numbers and removes that database. The real one is only read
+and the server keeps running. It works when PostgreSQL is on the same machine and there is room for the copy.
+
 ## Machine settings backup (Maszyna → System)
 
 List of machine backups (on the machine and on the last chosen disk), **Zrób kopię teraz** with a choice
@@ -239,6 +245,18 @@ and the HTTPS certificate of `LISEK_SERVER_URL`. Worst first, each with what to 
 state, server log, last update and job logs, failed units, the non-secret server settings, network,
 ports, SSH, package updates, containers and power. Values that look like passwords, tokens, keys,
 cookies or `user:password@` in URLs are replaced with `***` before the file leaves the panel.
+
+**Czy można teraz oglądać?** at the top of the page is one answer made of the same facts (`canWatch` in
+`src/lib/server/report.js`): the service, its health check, the database and the folders with films. When the machine
+does not answer, it says that this is not known.
+
+**Co się działo** puts failures, added files, actions in the panel and undelivered notifications of the last 7 days on
+one timeline, with filters.
+
+**Raport dla Claude'a** (operator, audit-logged) makes a short Markdown or JSON description of the panel, the machine,
+the library and recent events, for a chat with an AI assistant. The panel shows the text and sends it nowhere. Besides
+the secrets above, addresses, e-mails, account names and names of computers are removed. Film titles and the end of the
+server's log are left out unless ticked, because names of people can hide in them.
 
 ### Repairs
 
@@ -300,7 +318,14 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
       poster.jpg  backdrop.jpg  logo.png  season01-poster.jpg
       Season 01/The Show S01E02.mkv
   ```
-- **The film's number** in square brackets comes from the file's own name, or is looked up by title and year in
+- **The window reads the file itself** before sending it (`src/lib/file-worker.js`, MediaInfo in a browser worker,
+  only the parts it needs): length, quality, sound and subtitles. It warns when there is no Polish sound or subtitles,
+  when the length does not fit the film and when the file cannot be read. Polish sound is told apart as voice-over
+  (lektor), dubbing, original or not known (`src/lib/media-facts.js`): "not known" is said openly, never guessed.
+- **A film that is already there** is compared with the new file: picture, sound, languages, size and, on request, the
+  content. The person skips the new one or adds it as a second version beside the first. The panel replaces nothing.
+- **The film's number** in square brackets comes from the file's own name, or is looked up by title and year in TMDB
+  when a key is set (Settings → Filmy i seriale; with a poster, a description and the length), otherwise in
   Wikidata (`src/lib/server/film-id.js`: free, no key, knows Polish titles; only the title is sent). It is filled
   in by itself only when the title matches and the year fits one film; otherwise the person chooses from a list or
   uploads without it. `PANEL_FILM_API` points it at another address (used by the tests).
@@ -319,9 +344,21 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
   season folders, files without an episode number or with another season's, duplicates, empty seasons and gaps in
   the numbers. It does not know how many episodes a series has. Numbers that go on through the seasons are fine.
 - Uploads (`src/lib/uploads.svelte.js`) live in the browser tab, not in the page: they go on while other panel
-  pages are open, can be paused, retry after a lost connection and, after a reload, continue when the same file
+  pages are open, can be paused (all or one), reordered, limited in speed, sent two at a time and held back
+  while somebody is watching. They retry after a lost connection and, after a reload, continue when the same file
   is chosen again (`?have=SIZE` asks the helper how much it has). Each library is scanned once, after its last
   file, and the page asks (`lib-has`) until the server shows the film.
+- **Every piece is checked.** The panel sends its SHA-256; the helper reads the piece back from the disk and cuts it off
+  again when it differs, then the panel sends it once more. At the end the machine opens the film (`fs-probe`) and the
+  length and tracks are compared with those read before sending. Each check is shown separately; what could not be
+  checked is said to be unknown.
+- **Historia dodawania** (`src/lib/server/transfers.js`, table `transfers`, one year) keeps who added what, when, how
+  fast, and the result of every check.
+- **Do dodania** (`src/lib/server/inbox.js`) is the upload folder. Every 2 minutes the panel looks at it (`fs-tree`),
+  waits until files stop changing for 90 seconds, recognises them in the same way as the window and shows what is
+  ready. After a click `fs-place` moves them into the library (on another disk: copies under a hidden name, compares
+  byte for byte, then removes the original). An administrator may let the panel add by itself the films that leave
+  nothing to decide; this is off by default.
 - **Opening files** (operator, never backups; agent 12 and helper 11, so run `npm run host-setup` and
   `npm run host-setup -- --root` once after the update). Pictures, sound, text and films the browser knows are
   read in ranges (`fs-read`) and served with `Content-Security-Policy: sandbox` and `nosniff`; SVG and HTML are
@@ -330,7 +367,7 @@ shell characters are safe; the helper resolves symlinks and refuses anything out
   only local files, stops when the viewer closes, and at most two people can use it at once.
 - Several files can be moved or put in the trash together, with one confirmation; the audit log has a line each.
 - Browse, **Wgraj pliki** or drag and drop (32 MB chunks with progress, resumable by offset; the
-  largest file is `UPLOAD_MAX`, default 50 GB; refused when less than 1 GB would be left free),
+  largest file is `UPLOAD_MAX`, default 1 TB; refused when less than 1 GB would be left free),
   **Pobierz**, **Nowy folder**, **Zmień nazwę**, **Przenieś** (operator).
 - **Do kosza** moves into a hidden `.lisek-trash/<id>/` folder in the same allowed folder (the server's
   scanner skips hidden folders). In the upload folder an operator may do it; in a library or backups
@@ -390,6 +427,28 @@ The minute samples (24 h) are rolled up into 10-minute rows (kept 15 days) and h
 averages and peaks (kept 400 days) in the panel database (`host_metrics`). The charts switch between
 24 h, 7 days, 30 days, 90 days and a year; long ranges add the fullest disk and the highest temperature.
 Gaps are times when the panel or the machine was off.
+
+## Library (Maszyna → Biblioteka)
+
+Needs the agent and the root helper in version 13 (`npm run host-setup` and `npm run host-setup -- --root`). The panel
+reads what the server already knows and renames or deletes nothing.
+
+- **Stan** groups the server's own findings (`lib-issues`) and what the panel sees in the file list (`lib-media`), the
+  most important first, each with what to do. A finding can be hidden and shown again.
+- **Powtórki** lists films and episodes that are there more than once, says which copy looks better and why, and can
+  compare the content (`fs-same`: equal size and equal samples of 16 MB at the start, middle and end). Versions that the
+  server keeps on purpose are left out unless asked for.
+- **Miejsce** shows every disk that holds a library, a forecast for 30 and 90 days (after three days of history), how
+  much each library takes and grows, and the two limits of the disk warnings, used in the whole panel.
+- **Urządzenia** compares files with what each app says it can play (`PLAYERS` in `src/lib/library.js`) and with how
+  films were really played in the last 90 days (`lib-plays`, without who watched). When it depends on the model of the
+  phone or television, the page says that it could not be confirmed.
+
+All `lib-*` queries run in a read-only transaction with a time limit of 30 seconds. The tables and columns they need
+belong to the server; when one of them changes, the page says that the library could not be read and the rest works on.
+
+Renaming a file makes the server see a new item, and watch progress stays with the old one until an administrator
+joins them on the server's page. That is why the panel does not rename films the server already knows.
 
 ## Library refresh (Maszyna → Pliki)
 

@@ -44,6 +44,10 @@ The GitHub client (`github.js`) caches responses with ETags in SQLite (a `304` d
 | `src/lib/server/pc-remote.js`, `deploy/pc-agent/podlacz.ps1` | Other Windows computers: the connect code, the panel's own SSH key (`data/pc_key`), pinned host keys, Wake-on-LAN. The script makes a standard account whose key can start only the agent (`ForceCommand`); there the agent answers only `status`, `live`, `errors` and `power`. |
 | `src/lib/server/diagnose.js`, `repair.js`, `cleanup.js` | Diagnostics checks, the repairs behind their buttons (plan, consent, run, check again), disk cleanup shared with the Dysk page. |
 | `src/lib/server/incidents.js` | History of failures on the machine, fed by every look of the monitor. |
+| `src/lib/media-names.js`, `media-facts.js`, `add-plan.js`, `library.js` | Pure logic shared by the browser and the server: names of films and episodes, what is inside a file and how Polish it is, whether a file is ready to add, library problems, duplicates and compatibility with devices. |
+| `src/lib/uploads.svelte.js`, `file-worker.js` | The queue of uploads in the browser tab, and the worker that reads a film with MediaInfo and counts SHA-256 of its pieces. |
+| `src/lib/server/film-id.js`, `tmdb.js` | Numbers of films and series: TMDB with a key, otherwise Wikidata. |
+| `src/lib/server/inbox.js`, `transfers.js`, `library.js`, `report.js` | The "Do dodania" folder, the history of added files, the Biblioteka page, and "can people watch now?" with the timeline and the report for an AI assistant. |
 | `src/lib/server/watching.js` | "Is anyone watching now?" from the server's sessions, or estimated from connections and upload. |
 | `src/lib/server/notify.js`, `deliveries.js` | Event detection, Discord / webhook (HMAC) / e-mail. Every event is one row per channel in the `deliveries` table: `wait` → `sending` → `sent` or `failed`, with tries again, quiet hours and the history in Settings. Events are saved in the same transaction as "already announced". |
 | `src/lib/server/days.js` | Calendar days in the owner's time zone, for every chart and table. |

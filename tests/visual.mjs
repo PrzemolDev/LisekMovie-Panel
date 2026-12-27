@@ -30,7 +30,7 @@ const procs = [
 		env: { ...process.env, DATA_DIR: data, GITHUB_API_URL: `http://127.0.0.1:${MOCK}`, GITHUB_TOKEN: 'test', PANEL_SETUP_CODE: 'VISUAL1234', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base, PANEL_ACTIONS: '1', PANEL_AUTO_UPDATE: '0', PANEL_PC_AGENT: resolve('tests/fake-pc.mjs') }
 	})
 ];
-const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/diagnostyka', '/maszyna/terminal', '/komputer', '/komputer/dodaj', ...['', '/terminal', '/pliki', '/narzedzia', '/bezpieczenstwo'].map((t) => `/komputer/local${t}`), '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['konto', 'osoby', 'repozytoria', 'maszyna', 'powiadomienia', 'wyglad', 'kopie', 'zaawansowane'].map((t) => `/ustawienia?zakladka=${t}`)].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
+const PAGES = ['/', '/ci', '/wydania', '/aktywnosc', '/zgodnosc', '/maszyna', '/maszyna/serwer', '/maszyna/system', '/maszyna/siec', '/maszyna/harmonogram', '/maszyna/pliki', '/maszyna/biblioteka', '/maszyna/diagnostyka', '/maszyna/terminal', '/komputer', '/komputer/dodaj', ...['', '/terminal', '/pliki', '/narzedzia', '/bezpieczenstwo'].map((t) => `/komputer/local${t}`), '/dziennik', '/status', '/zdrowie', '/pomoc', '/ustawienia', ...['konto', 'osoby', 'repozytoria', 'maszyna', 'filmy', 'powiadomienia', 'wyglad', 'kopie', 'zaawansowane'].map((t) => `/ustawienia?zakladka=${t}`)].filter((p) => p.startsWith(process.env.VISUAL_ONLY ?? '/'));
 const VIEWS = /** @type {const} */ ([['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]);
 /** @type {string[]} */
 const problems = [];
@@ -96,9 +96,10 @@ try {
 				await page.request.post(base + '/api/mode', { data: { mode } });
 				for (const path of PAGES) {
 					errors = [];
-					await page.goto(base + path);
+					const res = await page.goto(base + path);
 					await page.waitForTimeout(500);
 					const where = `${theme}/${mode}/${view} ${path}`;
+					if (!res || res.status() >= 400) problems.push(`${where}: the page answered ${res?.status()}`);
 					if (process.env.VERBOSE) console.log(where);
 					const r = await page.evaluate((phone) => {
 						const out = { overflow: 0, small: /** @type {string[]} */ ([]), unnamed: /** @type {string[]} */ ([]), mute: /** @type {string[]} */ ([]) };

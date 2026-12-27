@@ -1,5 +1,5 @@
 // The GitHub token pasted in the browser, on the built panel with a stand-in for GitHub: who may, what is tested,
-// that it is saved in .env and works at once, and that the browser never gets it back.
+// that it is saved in .env and works at once, and that the browser never gets it back. The same for the TMDB key.
 // Run after `npm run build`: npm run test:token
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -22,6 +22,13 @@ const github = createServer((req, res) => {
 	seen.push(auth);
 	res.writeHead(auth && !auth.includes('good') ? 401 : req.url?.includes('Android') ? 404 : 200, { 'content-type': 'application/json' }).end('{}');
 }).listen(GITHUB, '127.0.0.1');
+const TMDB = 5797, KEY = 'a1'.repeat(16), BAD_KEY = 'b2'.repeat(16);
+const tmdb = createServer((req, res) => {
+	const u = new URL(req.url ?? '/', 'http://x'), body = u.pathname === '/search/movie' ? { results: [{ id: 603, release_date: '1999-03-24' }] }
+		: u.pathname === '/movie/603' ? { id: 603, title: 'Matrix', original_title: 'The Matrix', original_language: 'en', release_date: '1999-03-24', runtime: 136, overview: 'Haker poznaje prawdę.', poster_path: '/plakat.jpg', external_ids: { imdb_id: 'tt0133093' } } : {};
+	if (u.pathname === '/img/w185/plakat.jpg') return void res.writeHead(200, { 'content-type': 'image/jpeg' }).end('picture');
+	res.writeHead(u.searchParams.get('api_key') === KEY ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+}).listen(TMDB, '127.0.0.1');
 
 // The panel runs in its own folder: .env there is the one it writes, never the one of this repository.
 writeFileSync(join(dir, '.env'), '# keep me\nGITHUB_TOKEN=\nPORT=1\n');
@@ -33,11 +40,11 @@ for (const role of ['admin', 'operator']) {
 	const id = Number(db.prepare('INSERT INTO users (name, pw_hash, totp_secret, created_at, role) VALUES (?, ?, ?, ?, ?)').run(role, hash, SECRET, Date.now(), role).lastInsertRowid);
 	cookies[role] = 'lmp_session=' + createSession(db, id).token;
 }
-const { GITHUB_TOKEN: _a, GITHUB_WRITE_TOKEN: _b, PANEL_DOCKER: _c, ...env } = process.env;
+const { GITHUB_TOKEN: _a, GITHUB_WRITE_TOKEN: _b, PANEL_DOCKER: _c, TMDB_API_KEY: _d, ...env } = process.env;
 const panel = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', resolve('build/index.js')], {
 	cwd: dir,
 	stdio: ['ignore', 'ignore', 'inherit'],
-	env: { ...env, DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${GITHUB}`, PANEL_NO_COLLECTOR: '1', PANEL_ACTIONS: '1', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base }
+	env: { ...env, DATA_DIR: join(dir, 'data'), GITHUB_API_URL: `http://127.0.0.1:${GITHUB}`, PANEL_TMDB_API: `http://127.0.0.1:${TMDB}`, PANEL_TMDB_IMAGES: `http://127.0.0.1:${TMDB}/img`, PANEL_NO_COLLECTOR: '1', PANEL_ACTIONS: '1', HOST: '127.0.0.1', PORT: String(PANEL), ORIGIN: base }
 });
 const get = (/** @type {string} */ path, /** @type {string} */ who) => fetch(base + path, { redirect: 'manual', headers: { Cookie: cookies[who] ?? '', 'Accept-Language': 'pl' } });
 const post = async (/** @type {string} */ path, /** @type {Record<string, string>} */ body, /** @type {string} */ who) => {
@@ -89,12 +96,30 @@ try {
 	const log = /** @type {any[]} */ (db.prepare("SELECT target, result FROM audit WHERE action = 'Token GitHuba' ORDER BY id").all());
 	assert.deepEqual(log.map((l) => l.target), ['do czytania', 'do akcji']);
 	assert.ok(!JSON.stringify(db.prepare('SELECT * FROM audit').all()).includes('github_pat_'), 'no token in the log');
+
+	// The TMDB key: only an administrator, only one that works, in .env and never on a page.
+	assert.equal((await post('/ustawienia?/tmdb', { do: 'save', key: KEY }, 'operator')).status, 403);
+	assert.match((await post('/ustawienia?/tmdb', { do: 'save', key: 'abc' }, 'admin')).text, /nie wygląda/);
+	assert.match((await post('/ustawienia?/tmdb', { do: 'save', key: BAD_KEY }, 'admin')).text, /nie przyjęło/);
+	assert.doesNotMatch(envText(), /TMDB/, 'a wrong key is not saved');
+	assert.equal((await post('/ustawienia?/tmdb', { do: 'save', key: KEY }, 'admin')).status, 200);
+	assert.match(envText(), new RegExp(`^TMDB_API_KEY=${KEY}$`, 'm'));
+	assert.match((await post('/ustawienia?/tmdb', { do: 'test', key: '' }, 'admin')).text, /działa/, 'an empty field tests the key in use');
+	const found = await (await get('/maszyna/pliki/numer?q=Matrix&y=1999', 'admin')).text();
+	assert.match(found, /Haker poznaje/, 'the key works without a restart');
+	assert.equal(await (await get('/maszyna/pliki/plakat?p=%2Fplakat.jpg', 'admin')).text(), 'picture');
+	for (const p of ['/ustawienia?zakladka=filmy', '/dziennik']) assert.ok(!(await (await get(p, 'admin')).text()).includes(KEY), `${p} does not show the key`);
+	assert.ok(!found.includes(KEY) && !JSON.stringify(db.prepare('SELECT * FROM audit').all()).includes(KEY), 'no key in answers or the log');
+	assert.equal((await post('/ustawienia?/tmdb', { do: 'remove' }, 'admin')).status, 200);
+	assert.doesNotMatch(envText(), new RegExp(KEY));
 	console.log('token: OK');
 } finally {
 	db.close();
 	panel.kill('SIGKILL');
 	github.closeAllConnections();
 	github.close();
+	tmdb.closeAllConnections();
+	tmdb.close();
 	await new Promise((r) => setTimeout(r, 300));
 	rmSync(dir, { recursive: true, force: true });
 }

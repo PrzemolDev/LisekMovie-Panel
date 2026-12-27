@@ -30,7 +30,15 @@ Uwagi z audytu wersji 1.3.0, których wersja 1.3.1 świadomie nie zmienia, i ogr
 
 ## Ograniczenia wersji 1.3.1
 
-- **Folder z ponad 3000 pozycji** panel sprawdza do 3000 i mówi o tym. Sprawdzanie dalej wymaga zmiany agenta na maszynie (`deploy/host-agent/lisek-host-agent.sh`) i ponownego `npm run host-setup`.
+- **Folder z ponad 3000 pozycji** panel w „Sprawdź filmy” i „Sprawdź seriale” czyta do 3000 i mówi o tym. Sprawdzanie dalej wymaga zmiany agenta na maszynie (`deploy/host-agent/lisek-host-agent.sh`) i ponownego `npm run host-setup`.
 - **Powiadomienie może przyjść dwa razy**, gdy połączenie zerwie się po przyjęciu wiadomości, a przed potwierdzeniem. Discord i poczta nie pozwalają tego sprawdzić. Webhook dostaje numer w nagłówku `X-LisekMovie-Delivery`, po którym może odrzucić powtórkę.
 - **„Dostarczona” znaczy: przyjęta przez usługę.** Panel nie wie, czy ktoś ją przeczytał ani czy e-mail nie trafił do spamu.
 - **Docker** aktualizuje się poza panelem (`docker compose up -d --build`), więc automatyczny powrót go nie obejmuje.
+
+## Po wersji 1.4.0
+
+- **Zmiana nazw filmów, które serwer już zna.** Panel ich nie robi, bo postęp oglądania zostałby przy starej nazwie. Potrzebna jest zmiana na serwerze.
+- **HTTPS dla panelu w domowej sieci** to osobny etap.
+- **Zgodność z urządzeniami** opiera się na liście w `src/lib/library.js` (`PLAYERS`), spisanej z kodu aplikacji. Gdy aplikacja nauczy się nowego formatu, listę trzeba poprawić, dopóki serwer nie udostępni jej sam.
+- **Folder „Do dodania” z ponad 5000 plików** panel czyta do 5000 i mówi o tym.
+- **Dwa pliki, które różnią się tylko w miejscach poza próbkami**, „Porównaj zawartość” uzna za takie same. Strona pisze wtedy „Sprawdzone próbki”, a nie „cały plik”.

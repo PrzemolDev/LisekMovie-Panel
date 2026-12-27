@@ -43,6 +43,8 @@ export function createInbox({ db, host, off, notify = () => {}, log = console.lo
 	const known = new Map();
 	/** @type {{ at: number|null, dir: string|null, files: Lying[], waiting: number, found: Found[], error: string|null, looking: boolean, moving: { done: number, all: number, title: string }|null, failed: { title: string, text: string }[] }} */
 	const st = { at: null, dir: null, files: [], waiting: 0, found: [], error: null, looking: false, moving: null, failed: [] };
+	/** Counts movings: a look begun before one ended describes files that are no longer there. */
+	let moves = 0;
 	/** @type {NodeJS.Timeout|undefined} */
 	let timer;
 	const able = () => host.config.configured && host.get().ok && host.get().status?.rootHelper && (host.get().status?.agent ?? 0) >= 13;
@@ -124,6 +126,7 @@ export function createInbox({ db, host, off, notify = () => {}, log = console.lo
 	async function look() {
 		if (st.looking || st.moving || !able()) return st;
 		st.looking = true;
+		const then = moves;
 		try {
 			const roots = await libraries(), box = roots.find((/** @type {any} */ r) => r.kind === 'upload');
 			st.dir = box?.exists ? box.path : null;
@@ -131,9 +134,9 @@ export function createInbox({ db, host, off, notify = () => {}, log = console.lo
 			const t = await call(`fs-tree ${pathArg(st.dir)}`), now = readTree(t.files ?? []);
 			const { ready, waiting } = settled(now, before, t.now);
 			before = new Map(now.map((f) => [f.path, `${f.size}|${f.mtime}`]));
-			st.waiting = waiting;
-			st.files = ready;
-			st.found = ready.some((f) => kindOf(f.path) === 'video') ? await recognise(roots, st.dir, ready) : [];
+			const found = ready.some((f) => kindOf(f.path) === 'video') ? await recognise(roots, st.dir, ready) : [];
+			if (moves !== then) return st;
+			Object.assign(st, { waiting, files: ready, found });
 			st.at = Date.now();
 			st.error = t.truncated ? 'W folderze jest ponad 5000 plików. Panel widzi pierwsze 5000.' : null;
 			tell();
@@ -164,6 +167,7 @@ export function createInbox({ db, host, off, notify = () => {}, log = console.lo
 	async function place(list, who, kind = 'inbox') {
 		if (st.moving) throw new Error('Panel jeszcze układa poprzednie pliki. Poczekaj chwilę.');
 		if (!able()) throw new Error('Maszyna nie odpowiada albo ma za starego agenta.');
+		moves++;
 		st.moving = { done: 0, all: list.length, title: list[0]?.title ?? '' };
 		st.failed = [];
 		const libs = new Set();
