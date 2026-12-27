@@ -8,6 +8,8 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import Repair from '#lib/components/Repair.svelte';
 	import Incidents from '#lib/components/Incidents.svelte';
+	import AiReport from './AiReport.svelte';
+	import Moments from './Moments.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { later } from '#lib/later.svelte.js';
 	import { roleBlock } from '#lib/roles.js';
@@ -71,7 +73,8 @@
 			{#if form?.repair}
 				<div class="done" role="status"><Verdict v={form.repair} /></div>
 			{/if}
-			<Verdict hero v={summary} />
+			{#if res?.watch}<div class="done"><p class="q">{tr('Czy można teraz oglądać?')}</p><Verdict hero v={res.watch} /></div>{/if}
+			<Verdict v={summary} />
 			{#if at}<p class="small mute">{tr("Sprawdzono o")} {tr(at)}.</p>{/if}
 			 {#if list.length}
 				<label><input type="checkbox" bind:checked={problemsOnly}/> {tr('Tylko problemy')}</label>
@@ -93,6 +96,8 @@
 			</ul>
 		{/if}
 	</section>
+	<AiReport why={reportWhy} />
+	<Moments list={data.moments} />
 	<Incidents d={data.incidents} />
 {/if}
 
@@ -103,6 +108,7 @@
 	.loading { display: flex; gap: 8px; align-items: center; margin: 14px 0; }
 	.list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 	.done { margin-bottom: 12px; }
+	.q { margin: 0 0 6px; font-weight: 600; }
 	.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 	.what { flex: 1 1 260px; min-width: 0; }
 	.row strong { display: block; }

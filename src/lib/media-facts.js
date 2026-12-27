@@ -21,7 +21,9 @@ export function langOf(v) {
 }
 
 const CODEC = /** @type {Record<string, string>} */ ({ avc: 'H.264', h264: 'H.264', hevc: 'HEVC', h265: 'HEVC', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', 'mpeg-4 visual': 'MPEG-4', mpeg2video: 'MPEG-2', 'mpeg video': 'MPEG-2', 'vc-1': 'VC-1', vc1: 'VC-1', 'ac-3': 'AC3', ac3: 'AC3', 'e-ac-3': 'E-AC3', eac3: 'E-AC3', aac: 'AAC', dts: 'DTS', truehd: 'TrueHD', 'mlp fba': 'TrueHD', flac: 'FLAC', opus: 'Opus', vorbis: 'Vorbis', mp3: 'MP3', 'mpeg audio': 'MP3', subrip: 'SRT', 'utf-8': 'SRT', ass: 'ASS', ssa: 'ASS', hdmv_pgs_subtitle: 'PGS', pgs: 'PGS', dvd_subtitle: 'VobSub', vobsub: 'VobSub', mov_text: 'Tekst MP4', 'timed text': 'Tekst MP4' });
-const codec = (/** @type {any} */ v) => { const s = String(v ?? '').trim(); return CODEC[s.toLowerCase()] ?? s; };
+/** The usual name of a codec: "hevc" is "HEVC". @param {any} v */
+export const fold = (v) => { const s = String(v ?? '').trim(); return CODEC[s.toLowerCase()] ?? s; };
+const codec = fold;
 const BOX = (/** @type {any} */ v) => { const s = String(v ?? '').toLowerCase(); return /matroska/.test(s) ? 'MKV' : /webm/.test(s) ? 'WebM' : /mpeg-4|mp4|mov|quicktime/.test(s) ? 'MP4' : /avi/.test(s) ? 'AVI' : /mpeg-?ts|bdav/.test(s) ? 'TS' : String(v ?? '').toUpperCase(); };
 
 /** @param {any} r the result of mediainfo.js (format "object") @returns {Facts|null} */

@@ -65,7 +65,7 @@ export function diskState(d) {
 	const total = d.used + d.avail;
 	const pct = total ? Math.round((d.used / total) * 100) : 0;
 	const small = total < 40e9;
-	const level = (small ? pct >= LIMITS.diskBad : d.avail < LOW_BYTES / 3) ? 'bad' : (pct >= LIMITS.disk && d.avail < 100e9) || (!small && d.avail < LOW_BYTES) ? 'warn' : 'ok';
+	const level = (small ? pct >= PC_LIMITS.diskBad : d.avail < LOW_BYTES / 3) ? 'bad' : (pct >= PC_LIMITS.disk && d.avail < 100e9) || (!small && d.avail < LOW_BYTES) ? 'warn' : 'ok';
 	return { ...d, pct, level };
 }
 

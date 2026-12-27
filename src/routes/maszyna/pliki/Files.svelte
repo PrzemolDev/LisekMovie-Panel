@@ -352,6 +352,9 @@
 {#if adding}<AddDialog files={adding} {roots} dir={data.dir ?? ''} max={data.uploadMax ?? Infinity} {adv} onclose={() => (adding = null)} />{/if}
 {#if at != null && files[at]}<Viewer dir={data.dir} {files} {subs} bind:at able={data.canView} onclose={() => (at = null)} />{/if}
 
+{#snippet progress()}
+	{#if cur?.kind === 'media'}<p class="small notice"><Icon name="warn" size={14} /><span>{tr('Jeśli serwer już zna ten plik, potraktuje go jak nowy. Postęp oglądania zostanie przy starej nazwie, dopóki administrator nie połączy ich na stronie serwera.')}</span></p>{/if}
+{/snippet}
 {#if ask}
 	<dialog class="ask" bind:this={dlg} aria-labelledby="ask-t" onclose={() => (ask = null)} onclick={(e) => { if (e.target === dlg && !busy) dlg?.close(); }}>
 		<form method="POST" action="?/{ask.what}" use:enhance={sent}>
@@ -364,12 +367,13 @@
 				{#if ask.what === 'rename'}
 					<p>{tr(`Nowa nazwa dla ${things(ask.names)}.`)}</p>
 					<label>{tr('Nowa nazwa')}<input name="name" bind:value={newName} required maxlength="250" /></label>
-					{#if cur?.kind === 'media'}<p class="small mute">{tr('Serwer potraktuje to jak nowy plik, więc postęp oglądania może zniknąć.')}</p>{/if}
+					{@render progress()}
 				{:else if ask.what === 'move'}
 					<p>{tr(`Dokąd przenieść ${things(ask.names)}?`)}</p>
 					<input type="hidden" name="to" value={to} />
 					<FolderPicker roots={roots.filter((r) => r.exists && r.kind !== 'backup')} bind:value={to} hide={ask.names.map((/** @type {string} */ n) => `${data.dir}/${n}`)} />
 					{#if blocked}<p class="small mute">{tr(blocked)}</p>{/if}
+					{@render progress()}
 				{:else}
 					<input type="hidden" name="kind" value={cur?.kind ?? ''} />
 					<p>{tr(`${things(ask.names)}: trafi do kosza. Niczego nie kasuję, możesz to przywrócić w zakładce Kosz.`)}</p>

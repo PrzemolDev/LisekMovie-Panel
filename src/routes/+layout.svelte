@@ -56,6 +56,7 @@
 		['/pomoc#maszyna', 'Pomoc: maszyna krok po kroku', 'help'],
 		['/dziennik', 'Dziennik zdarzeń (kto, co, kiedy)', 'log'],
 		['/maszyna/pliki', 'Maszyna: pliki', 'disk'],
+		['/maszyna/biblioteka', 'Maszyna: stan biblioteki, powtórki i miejsce', 'film'],
 		['/status', 'Publiczna strona statusu', 'external']
 	];
 

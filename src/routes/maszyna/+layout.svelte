@@ -13,6 +13,7 @@
 		['/maszyna/siec', 'Sieć', 'network'],
 		['/maszyna/harmonogram', 'Harmonogram', 'calendar'],
 		['/maszyna/pliki', 'Pliki', 'folder'],
+		['/maszyna/biblioteka', 'Biblioteka', 'film'],
 		['/maszyna/diagnostyka', 'Diagnostyka', 'health'],
 		['/maszyna/terminal', 'Terminal', 'terminal']
 	];

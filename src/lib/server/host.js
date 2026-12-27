@@ -49,6 +49,10 @@ export const envArg = (value) => 'v' + Buffer.from(String(value), 'utf8').toStri
 
 /** Limits for warnings. */
 export const LIMITS = { cpu: 90, mem: 90, disk: 85, diskBad: 95, temp: 85, tempBad: 95 };
+/** Percent of a full disk that starts a warning and an alarm, as an administrator may set them. @param {any} v */
+export const diskLimitsOk = (v) => Number.isInteger(v?.disk) && Number.isInteger(v?.diskBad) && v.disk >= 50 && v.disk < v.diskBad && v.diskBad <= 99;
+/** Use other disk limits everywhere in the panel; anything odd is left out. @param {any} v */
+export const useDiskLimits = (v) => void (diskLimitsOk(v) && Object.assign(LIMITS, { disk: v.disk, diskBad: v.diskBad }));
 
 /** What each action does, in plain words (confirmation and audit log). */
 export const HOST_ACTIONS = {

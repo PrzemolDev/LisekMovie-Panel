@@ -135,6 +135,8 @@
 										{#if adv}<td data-l="Wersja serwera" class="mono small">{tr(b.version)}</td>{/if}
 										<td class="r">
 											{#if data.actionsEnabled}
+												{#if data.agent >= 13}<Confirm action="?/test" small icon="check" label="Wypróbuj" title="Wypróbuj kopię bazy" fields={{ name: b.name }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
+													effects={[['database', 'Maszyna odtworzy tę kopię w osobnej, tymczasowej bazie i policzy, co w niej jest.'], ['ok', 'Prawdziwa baza zostaje nietknięta, a serwer działa dalej.', 'ok'], ['trash', 'Po próbie tymczasowa baza jest usuwana.']]} />{/if}
 												<Confirm action="?/restore" small icon="undo" danger totp wait label="Przywróć" title="Przywróć bazę z kopii" fields={{ name: b.name }} blocked={noRoot ?? busyWhy} onDone={() => (showLog = true)}
 													interrupts="Serwer będzie wyłączony na czas przywracania (zwykle minuta lub dwie)."
 													effects={[['database', `Baza wróci do stanu z ${fmt(b.at)}.`], ['warn', 'Wszystko, co zmieniło się później (nowe konta, obejrzane odcinki, postęp), zniknie.', 'warn'], ['ok', 'Najpierw panel zrobi kopię obecnej bazy, więc to da się cofnąć. Jeśli przywracanie się nie uda, baza zostanie taka jak teraz.', 'ok']]} />
@@ -149,9 +151,10 @@
 			{/if}
 			{#if dbJob || showLog}
 				<div class="job">
-					<div class="hd"><h3>{tr(job?.name === 'db-restore' ? 'Przywracanie bazy' : 'Kopia bazy')}</h3>
+					<div class="hd"><h3>{tr(job?.name === 'db-restore' ? 'Przywracanie bazy' : job?.name === 'db-test' ? 'Próba kopii bazy' : 'Kopia bazy')}</h3>
 						{#if jobRunning}<Status s="run" text="trwa" />{:else if job?.state === 'done'}<Status s={job.exit === 0 ? 'ok' : 'bad'} text={job.exit === 0 ? 'udało się' : 'nie udało się'} />{/if}</div>
-					{#if job?.state === 'done' && job.exit !== 0 && /MB free in|No space left/.test(job.text)}<p class="small err">{tr("Na dysku maszyny jest za mało miejsca na kopię: potrzeba co najmniej 500 MB. Zwolnij miejsce w zakładce")} <a href="/maszyna/dysk">{tr("Dysk")}</a>.</p>
+					{#if job?.name === 'db-test' && job.state === 'done'}<Verdict compact v={job.exit === 0 ? { level: 'ok', title: 'Tę kopię da się odtworzyć', text: 'Niżej widać, ile kont, bibliotek i pozycji jest w kopii, a ile teraz na serwerze.' } : { level: 'bad', title: 'Próba kopii się nie udała', text: 'Zobacz log niżej. Prawdziwa baza nie została ruszona.', next: 'Zrób nową kopię i wypróbuj ją.' }} />
+					{:else if job?.state === 'done' && job.exit !== 0 && /MB free in|No space left/.test(job.text)}<p class="small err">{tr("Na dysku maszyny jest za mało miejsca na kopię: potrzeba co najmniej 500 MB. Zwolnij miejsce w zakładce")} <a href="/maszyna/dysk">{tr("Dysk")}</a>.</p>
 					{:else if job?.state === 'done' && job.exit !== 0}<p class="small err">{tr("Nie udało się. Zobacz log niżej. Jeśli to było przywracanie, baza została taka jak przed nim.")}</p>{/if}
 					<LiveLog which="job" onLine={onJobLine} />
 				</div>

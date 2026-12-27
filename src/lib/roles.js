@@ -16,13 +16,13 @@ export const roleOf = (r) => (r === 'viewer' || r === 'operator' ? r : r === 'ad
 const ANYONE = new Set([
 	'/logout?/default', '/ustawienia?/password', '/ustawienia?/passkeyRemove', '/ustawienia?/forgetDevice', '/api/passkey', '/ustawienia?/recovery', '/ustawienia?/ghLink', '/ustawienia?/ghUnlink',
 	'/ustawienia?/endSession', '/ustawienia?/idle', '/ustawienia?/totpStart', '/ustawienia?/totpFinish', '/api/active',
-	'/api/mode', '/api/refresh', '/api/alerts', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/diagnostyka?/check', '/maszyna/system?/mbVerify', '/maszyna/serwer?/preview', '/komputer?/check', '/komputer/[pc]?/check'
+	'/api/mode', '/api/refresh', '/api/alerts', '/zgodnosc?/check', '/maszyna?/check', '/maszyna/dysk?/scan', '/maszyna/uslugi?/logs', '/maszyna/uslugi?/dockerLogs', '/maszyna/diagnostyka?/check', '/maszyna/biblioteka?/refresh', '/maszyna/system?/mbVerify', '/maszyna/serwer?/preview', '/komputer?/check', '/komputer/[pc]?/check'
 ]);
 
 /** Safe actions for operators (nothing here deletes data or stops anything for long). */
 const OPERATOR = new Set([
 	'/maszyna/diagnostyka?/plan', '/maszyna/serwer?/check', '/maszyna/serwer?/backup', '/maszyna/system?/refresh', '/maszyna/siec?/test', '/maszyna/uslugi?/dockerRestart', '/maszyna/system?/mbBackup',
-	'/maszyna/pliki/wyslij?/default', '/maszyna/pliki?/mkdir', '/maszyna/pliki?/rename', '/maszyna/pliki?/move', '/maszyna/pliki?/untrash', '/maszyna/pliki?/permCheck', '/maszyna/pliki?/scan', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest', '/ustawienia?/notifyRetry', '/ustawienia?/weeklyNow',
+	'/maszyna/pliki/wyslij?/default', '/maszyna/pliki/historia?/default', '/maszyna/pliki/skrzynka?/default', '/maszyna/biblioteka?/hide', '/maszyna/biblioteka?/show', '/maszyna/biblioteka?/scan', '/maszyna/serwer?/test', '/maszyna/pliki?/mkdir', '/maszyna/pliki?/rename', '/maszyna/pliki?/move', '/maszyna/pliki?/untrash', '/maszyna/pliki?/permCheck', '/maszyna/pliki?/scan', '/ustawienia?/checkUpdate', '/ustawienia?/notifyTest', '/ustawienia?/notifyRetry', '/ustawienia?/weeklyNow',
 	'/app/[owner]/[repo]?/dispatch', '/run/[owner]/[repo]/[id]?/act'
 ]);
 

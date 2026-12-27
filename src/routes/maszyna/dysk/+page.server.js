@@ -5,7 +5,7 @@ import { fail } from '@sveltejs/kit';
 import { actionsOff, app } from '#lib/server/app.js';
 import { audit } from '#lib/server/db.js';
 import { cleanItems, knownItems, needsCode, scan, scans } from '#lib/server/cleanup.js';
-import { cleanupInfo, diskForecast, folderKind, hostReport } from '#lib/server/host.js';
+import { LIMITS, cleanupInfo, diskForecast, folderKind, hostReport } from '#lib/server/host.js';
 import { checkReauth } from '#lib/server/reauth.js';
 
 /** Disjoint big folders: the deepest listed entries (no listed child), biggest first. @param {{size: number, path: string}[]} entries */
@@ -31,7 +31,7 @@ export function load({ depends }) {
 		usage = { partial: !!scans.usage.partial, big, kinds: Object.entries(kinds).sort((a, b) => b[1] - a[1]) };
 	}
 	const cleanup = scans.cleanup ? { root: !!scans.cleanup.root, items: scans.cleanup.items.map((/** @type {any} */ i) => ({ ...i, ...cleanupInfo(i.id) })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.bytes - a.bytes) } : null;
-	return { configured: true, ok: h.ok, history, status: h.ok ? {drives:h.status?.drives,disks:h.status?.disks} : null, error: h.error, disks, usage, cleanup, scannedAt: scans.at, scanning: scans.running, actionsEnabled, rootHelper: !!h.status?.rootHelper };
+	return { configured: true, ok: h.ok, history, limits: { warn: LIMITS.disk, bad: LIMITS.diskBad }, status: h.ok ? {drives:h.status?.drives,disks:h.status?.disks} : null, error: h.error, disks, usage, cleanup, scannedAt: scans.at, scanning: scans.running, actionsEnabled, rootHelper: !!h.status?.rootHelper };
 }
 
 export const actions = {

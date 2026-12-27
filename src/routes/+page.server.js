@@ -1,5 +1,5 @@
 import { app } from '#lib/server/app.js';
-import { hostReport } from '#lib/server/host.js';
+import { LIMITS, hostReport } from '#lib/server/host.js';
 import { ownAlerts } from '#lib/server/own-alerts.js';
 import { summary } from '#lib/server/analyze.js';
 import { collectRuns, dailyRuns, windowStats } from '#lib/server/runs.js';
@@ -48,7 +48,7 @@ function cards(/** @type {any} */ snap, /** @type {any} */ lisek, /** @type {any
 			out.push({
 				id: 'disk', icon: 'disk',
 				chart: { unit: 'bytes', points: hist.filter((/** @type {any} */ _, /** @type {number} */ i) => i % 10 === 0).map((/** @type {any} */ p) => ({ t: p.t, v: full.used + full.avail - p.diskUsed })) },
-				label: 'Wolne miejsce na maszynie', value: bytes(full.avail), href: '/maszyna/dysk', tone: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok', level: full.pct >= 95 ? 'bad' : full.pct >= 85 ? 'warn' : 'ok',
+				label: 'Wolne miejsce na maszynie', value: bytes(full.avail), href: '/maszyna/dysk', tone: full.pct >= LIMITS.diskBad ? 'bad' : full.pct >= LIMITS.disk ? 'warn' : 'ok', level: full.pct >= LIMITS.diskBad ? 'bad' : full.pct >= LIMITS.disk ? 'warn' : 'ok',
 				help: 'Ile miejsca zostało na najbardziej zajętym dysku maszyny serwera.',
 				spark: hist.filter((/** @type {any} */ _, /** @type {number} */ i) => i % 10 === 0).map((/** @type {any} */ p) => -(p.diskUsed)),
 				delta: diff == null || Math.abs(diff) < 1e8 ? null : { text: `${diff > 0 ? '−' : '+'}${bytes(Math.abs(diff))}`, good: diff < 0 }, note: diff == null ? `zajęte ${full.pct}%` : 'od wczoraj'

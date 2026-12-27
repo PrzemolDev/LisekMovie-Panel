@@ -30,6 +30,7 @@
 		"test:token": "node --disable-warning=ExperimentalWarning tests/token.mjs",
 		"test:terminal": "node tests/terminal.mjs",
 		"test:files": "node tests/files.mjs",
+		"test:library": "node tests/library.mjs",
 		"test:pc": "node tests/pc.mjs",
 		"test:pc-real": "node --disable-warning=ExperimentalWarning tests/pc-real.mjs",
 		"test:pc-windows": "node --disable-warning=ExperimentalWarning tests/pc-windows.mjs",

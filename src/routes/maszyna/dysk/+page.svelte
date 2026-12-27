@@ -60,11 +60,11 @@
 		<p class="err">{tr(data.error ?? 'Sprawdzam maszynę…')}</p>
 	{:else}
 		{#if fullest}
-			<Verdict hero v={fullest.pct >= 95 ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= 85 ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
+			<Verdict hero v={fullest.pct >= data.limits.bad ? { level: 'bad', title: `Dysk ${fullest.mount} jest prawie pełny (${fullest.pct}%)`, text: `Zostało tylko ${bytes(fullest.avail)}. Przy pełnym dysku aktualizacja serwera się nie zbuduje, a serwer może przestać zapisywać postęp oglądania.`, next: 'Kliknij „Sprawdź, co zajmuje miejsce”, potem zaznacz propozycje sprzątania i usuń je.' } : fullest.pct >= data.limits.warn ? { level: 'warn', title: `Dysk ${fullest.mount} zajęty w ${fullest.pct}%`, text: `Wolne ${bytes(fullest.avail)}. Warto niedługo posprzątać.` } : { level: 'ok', title: 'Miejsca na dysku wystarczy', text: `Najbardziej zajęty dysk: ${fullest.pct}%. Nic nie musisz robić.` }} />
 		{/if}
 		<div class="disks">
 			{#each data.disks as d}
-				<Gauge icon="disk" label={d.mount === '/' ? 'Dysk systemowy (/)' : d.mount} value={d.pct} warn={85} bad={95}
+				<Gauge icon="disk" label={d.mount === '/' ? 'Dysk systemowy (/)' : d.mount} value={d.pct} warn={data.limits.warn} bad={data.limits.bad}
 					meaning={{ ok: 'Miejsca wystarczy.', warn: 'Warto niedługo posprzątać.', bad: 'Zwolnij miejsce przed aktualizacją.' }}
 					note="wolne {bytes(d.avail)} z {bytes(d.used + d.avail)}">
 					<p class="fc small"><Icon name="calendar" size={14} />
