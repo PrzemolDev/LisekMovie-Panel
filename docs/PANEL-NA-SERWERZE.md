@@ -68,6 +68,8 @@ Zrób to dopiero, gdy nowy panel działa. Inaczej powiadomienia będą przychodz
 | --- | --- |
 | Czy działa | `systemctl status lisekmovie-panel` |
 | Uruchom ponownie (i pobierz nową wersję) | `sudo systemctl restart lisekmovie-panel` |
+| Odnów agenta (gdy panel o to prosi po aktualizacji) | `cd /opt && sudo runuser -u lisekpanel -- env HOME=/opt/lisekmovie-panel/home /opt/lisekmovie-panel/node/bin/node /opt/lisekmovie-panel/app/scripts/host-setup.mjs` |
+| Odnów pomocnika administratora | to samo z `--root` na końcu |
 | Dziennik | `sudo journalctl -u lisekmovie-panel -n 50` |
 | Napraw instalację | `sudo bash panel-install.sh` (konta i ustawienia zostają) |
 | Usuń panel z maszyny | `sudo bash panel-install.sh --remove` |

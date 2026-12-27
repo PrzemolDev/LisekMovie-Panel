@@ -47,6 +47,15 @@ export function commandOk(cmd) {
 /** A value for "env-set KEY v<base64url>" (the "v" keeps an empty value a word). @param {string} value */
 export const envArg = (value) => 'v' + Buffer.from(String(value), 'utf8').toString('base64url');
 
+/**
+ * The command that renews the agent (or with '--root' the helper), to paste as it is. A panel installed by
+ * deploy/linux/install.sh belongs to its own user and has its own Node.js, so npm in its folder is no use there.
+ * @param {'' | '--root'} [what] @param {string} [folder] where the panel runs
+ */
+export const setupCommand = (what = '', folder = process.cwd()) => folder === '/opt/lisekmovie-panel/app'
+	? `cd /opt && sudo runuser -u lisekpanel -- env HOME=/opt/lisekmovie-panel/home /opt/lisekmovie-panel/node/bin/node ${folder}/scripts/host-setup.mjs${what && ' ' + what}`
+	: `npm run host-setup${what && ' -- ' + what}`;
+
 /** Limits for warnings. */
 export const LIMITS = { cpu: 90, mem: 90, disk: 85, diskBad: 95, temp: 85, tempBad: 95 };
 /** Percent of a full disk that starts a warning and an alarm, as an administrator may set them. @param {any} v */

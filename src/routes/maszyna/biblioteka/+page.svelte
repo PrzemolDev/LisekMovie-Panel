@@ -71,7 +71,7 @@
 {:else if data.old}
 	<section class="section"><header><h1>{tr('Biblioteka')}</h1></header>
 		<Verdict v={{ level: 'info', title: 'Zaktualizuj agenta na maszynie', text: 'Ta strona potrzebuje agenta i pomocnika administratora w wersji 13.' }} />
-		<p>{tr('W folderze panelu uruchom po kolei:')}</p><p><code>npm run host-setup</code></p><p><code>npm run host-setup -- --root</code></p></section>
+		<p>{tr(data.own ? 'W folderze panelu uruchom po kolei:' : 'Połącz się z maszyną przez SSH i wklej po kolei. Hasła nie widać podczas wpisywania.')}</p>{#each data.setup ?? [] as c}<p><code class="cmdline">{c}</code></p>{/each}</section>
 {:else if checking}
 	<section class="section"><header><h1>{tr('Nazwy i plakaty')}: {checking.label}</h1></header>
 		<LibraryCheck root={checking} href={(p) => `/maszyna/pliki?p=${encodeURIComponent(p)}`} back={() => (checking = null)} /></section>
@@ -196,6 +196,7 @@
 {/if}
 
 <style>
+	.cmdline { overflow-wrap: anywhere; }
 	.views, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.views { margin: 14px 0; }
 	.views .on { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-ink); }

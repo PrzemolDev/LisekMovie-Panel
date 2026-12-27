@@ -5040,4 +5040,5 @@ export const EN = {
 	"serial": "series",
 	"klucz TMDB ustawiony": "TMDB key set",
 	"bez klucza TMDB": "no TMDB key",
+	"Połącz się z maszyną przez SSH i wklej po kolei. Hasła nie widać podczas wpisywania.": "Connect to the machine over SSH and paste these one by one. The password is not shown while you type.",
 };
