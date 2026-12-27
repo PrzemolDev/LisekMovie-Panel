@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb, getSetting, setSetting } from '../src/lib/server/db.js';
+import { openDb, setSetting } from '../src/lib/server/db.js';
 import { createNotifier, parseMentions } from '../src/lib/server/notify.js';
 import { discordMessage, esc, panelAddress } from '../src/lib/server/discord.js';
 import { createHeartbeat } from '../src/lib/server/heartbeat.js';
@@ -58,12 +58,13 @@ test('quiet hours: a failure and its end come at once, the rest waits', async ()
 	n.push([ev('host_down', 'ok')]);
 	await settle();
 	assert.deepEqual(sent.map((s) => look(s).text), ['## host\\_down @everyone', '## host\\_down @everyone']);
-	assert.deepEqual(getSetting(db, 'notify_queue', []).map((/** @type {any} */ e) => e.kind), ['release']);
+	const waiting = () => n.history({ security: true }).filter((m) => m.status === 'wait').map((m) => m.kind);
+	assert.deepEqual(waiting(), ['release']);
 	setSetting(db, 'notify', { discord: DISCORD, quiet, urgentAlways: false });
 	n.push([ev('host_down', 'bad')]);
 	await settle();
 	assert.equal(sent.length, 2);
-	assert.equal(getSetting(db, 'notify_queue', []).length, 2);
+	assert.deepEqual(waiting(), ['host_down', 'release']);
 });
 
 test('people to mention: only Discord IDs', () => {
@@ -141,7 +142,7 @@ test('a card Discord refuses goes out as a plain message, once', async () => {
 	const n = createNotifier({ db, collector: {}, log: () => {}, fetchImpl: /** @type {any} */ (async (/** @type {string} */ u, /** @type {any} */ o) => (calls.push([u, JSON.parse(o.body)]), { ok: calls.length > 1, status: 400, text: async () => 'bad' })) });
 	n.push([ev('host_down', 'bad')]);
 	await settle();
-	assert.deepEqual(calls.map((c) => c[0]), [`${DISCORD}?with_components=true`, DISCORD]);
+	assert.deepEqual(calls.map((c) => c[0]), [`${DISCORD}?wait=true&with_components=true`, `${DISCORD}?wait=true`]);
 	assert.equal(calls[1][1].content, `<@${ID}>`);
 	assert.equal(calls[1][1].embeds[0].title, 'host_down @everyone');
 	assert.equal(calls[1][1].components, undefined);

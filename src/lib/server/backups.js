@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { audit, openDb } from './db.js';
+import { settleCopy } from './deliveries.js';
 import { setEnvValue } from '../../../scripts/env-file.mjs';
 
 /** How many copies of each kind are kept. "update" ones are made and thinned out by scripts/panel-update.mjs. */
@@ -109,7 +110,9 @@ function writeCopy(db, out) {
 	const c = new DatabaseSync(out);
 	try {
 		c.exec('PRAGMA journal_mode = DELETE;');
-		c.exec('DELETE FROM cache; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM invites; VACUUM;');
+		c.exec('DELETE FROM cache; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM invites;');
+		settleCopy(c);
+		c.exec('VACUUM;');
 	} finally {
 		c.close();
 	}

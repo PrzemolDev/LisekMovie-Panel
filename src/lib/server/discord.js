@@ -57,21 +57,30 @@ function card(e, panel, image) {
 	return [e.kind === 'release' ? withImage(body.join('\n'), image) : text(body.join('\n')), ...buttons(linksOf(e, panel))];
 }
 
-/** Several events in one card, a few lines each. @param {any[]} events @param {string} panel */
-function digest(events, panel) {
-	/** @type {any[]} */
-	const out = [text(`## ${events.length} ${plural(events.length, 'wiadomość', 'wiadomości', 'wiadomości')}`)];
+/** The first events that fit in one card, as text. @param {any[]} events @param {string} panel */
+function fit(events, panel) {
+	/** @type {string[]} */
+	const out = [];
 	let room = ROOM;
-	let shown = 0;
 	for (const e of events.slice(0, 12)) {
 		const link = linksOf(e, panel)[0];
 		const t = [`**${esc(cut(e.title, 200))}**`, e.text ? esc(cut(e.text, 220)) : '', e.next ? `**Co zrobić:** ${esc(cut(e.next, 160))}` : '', link ? `[${link.label}](${link.url})` : ''].filter(Boolean).join('\n');
 		if (t.length > room) break;
 		room -= t.length;
-		out.push(line(), text(t));
-		shown++;
+		out.push(t);
 	}
-	if (shown < events.length) out.push(line(), text(`-# i jeszcze ${events.length - shown}, zobacz w panelu`));
+	return out;
+}
+/** How many of these events one card holds with nothing left out. @param {any[]} events @param {string} panel */
+export const fitting = (events, panel) => Math.max(1, fit(events, panel).length);
+
+/** Several events in one card, a few lines each. @param {any[]} events @param {string} panel */
+function digest(events, panel) {
+	const shown = fit(events, panel);
+	/** @type {any[]} */
+	const out = [text(`## ${events.length} ${plural(events.length, 'wiadomość', 'wiadomości', 'wiadomości')}`)];
+	for (const t of shown) out.push(line(), text(t));
+	if (shown.length < events.length) out.push(line(), text(`-# i jeszcze ${events.length - shown.length}, zobacz w panelu`));
 	return out;
 }
 

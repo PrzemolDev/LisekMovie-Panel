@@ -158,8 +158,9 @@ export function createWeekly({ db, build, notify, log = console.log, now = Date.
 		busy = true;
 		try {
 			const report = await build();
+			// First in the queue, then "done": the other way round a panel closed in between would lose a week.
+			notify([{ ...report, key: `weekly|${date}` }]);
 			setSetting(db, 'weekly_sent', date);
-			notify([report]);
 		} catch (e) {
 			log('weekly: ' + /** @type {Error} */ (e).message);
 		} finally {

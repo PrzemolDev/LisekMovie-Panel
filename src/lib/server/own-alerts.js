@@ -2,6 +2,7 @@
 // copy that could not be made. The Overview, the bell and the notifications take them from here.
 import { getSetting, setSetting } from './db.js';
 import { plural } from './analyze.js';
+import { CHANNEL_TEXT } from '../format.js';
 
 const DAY = 864e5;
 /** Remind this many days before the end, and again when it gets closer. */
@@ -69,11 +70,13 @@ export function watchTokens({ db, gh, writeToken = () => undefined, collector, n
 	return { look, list, forget, alerts: () => tokenAlerts(list(), now()) };
 }
 
-/** For the lists of things to do. @param {{ tokens: { alerts: () => ReturnType<typeof tokenAlerts> }, backups: { error: () => string|null } }} a */
+/** For the lists of things to do. @param {{ tokens: { alerts: () => ReturnType<typeof tokenAlerts> }, backups: { error: () => string|null }, notifier?: { trouble: () => string[] } }} a */
 export function ownAlerts(a) {
 	// When the reading token has ended, GitHub refuses every repository and the list already says why.
 	const out = a.tokens.alerts().filter((t) => t.which === 'write' || t.days > 0).map(({ level, title, text, next }) => ({ kind: 'panel', repo: '', label: 'Panel', level, title, text, next, href: '/ustawienia?zakladka=repozytoria#github', button: 'Zrób teraz' }));
 	const e = a.backups.error();
 	if (e) out.push({ kind: 'panel', repo: '', label: 'Panel', level: 'warn', title: 'Nie udała się dzienna kopia panelu', text: e, next: 'Zrób kopię ręcznie w Ustawieniach.', href: '/ustawienia?zakladka=kopie#kopie', button: 'Zobacz kopie' });
+	const lost = a.notifier?.trouble() ?? [];
+	if (lost.length) out.push({ kind: 'panel', repo: '', label: 'Panel', level: 'warn', title: `Powiadomienia nie dochodzą: ${lost.map((c) => CHANNEL_TEXT[c]).join(', ')}`, text: 'O awarii możesz się nie dowiedzieć. Przyczyna jest w historii wiadomości.', next: 'Sprawdź adres i wyślij wiadomość testową.', href: '/ustawienia?zakladka=powiadomienia#historia', button: 'Zobacz historię' });
 	return out;
 }
