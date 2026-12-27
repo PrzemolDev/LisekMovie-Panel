@@ -233,8 +233,10 @@ test('the check of a series says what is wrong or missing', async () => {
 	assert.deepEqual(say(good, PICS, { 'Season 01': ['Lis S01E01.mkv', 'Lis S01E01 HD.mkv', 'wywiad z lisem.mkv'] }), ['bad number', 'warn twice']);
 	assert.deepEqual(say(good, PICS, { 'Season 01': eps(1, [1]), 'Season 02': [] }), ['warn film']);
 	assert.deepEqual(say(good, FULL, { 'Season 00': eps(1, [2]), 'Season 01': eps(1, [1, 3]) }), ['warn number', 'info seasonPoster'], 'the file wins over the folder: nothing is missing');
-	assert.deepEqual(say(good, [...PICS, ...eps(1, [1])], {}), ['warn season']);
+	assert.deepEqual(say(good, [...PICS, ...eps(1, [1])], {}), ['info season']);
 	assert.deepEqual(say(good, PICS, {}), ['bad film']);
+	assert.deepEqual(say(good, PICS, { 'Season 01': [...eps(1, [1, 3]), 'Lis S01E02P.mkv'] }), ['bad number'], 'a name the server cannot read, but the episode is there');
+	assert.deepEqual(say(good, PICS, { 'Season 01': eps(1, [1, 2]), 'Season 02': eps(1, [1, 2]) }), ['warn number'], 'a wrong season in the names is not the same episode twice');
 	const typo = look('Lis (2020) [tvdbi-447248]', PICS, { 'Season 01': eps(1, [1]) });
 	assert.deepEqual([typo.flaws[0].kind, typo.should], ['id', 'Lis (2020) [tvdbid-447248]']);
 	assert.equal(look('Lisia Nora 2020', PICS, {}).should, 'Lisia_Nora (2020)');
@@ -294,11 +296,12 @@ test('a library looked at only in part says which folders, not that all is well'
 	assert.deepEqual(s.partial.map((p) => p.why), ['cut', 'read', 'deep']);
 });
 
-test('a letter glued to the episode number: the server skips such a file, the panel says so and proposes a name', () => {
-	for (const l of ['P', 'p', 'x']) assert.match(nameHint(`Włatcy móch S08E01${l}.mkv`, 'tv_shows') ?? '', /Litera zaraz za numerem/);
+test('text glued to the episode number: the server skips such a file, the panel says so and proposes a name', () => {
+	for (const l of ['P', 'p', 'x']) assert.match(nameHint(`Włatcy móch S08E01${l}.mkv`, 'tv_shows') ?? '', /brakuje spacji/);
 	for (const ok of ['Włatcy móch S08E01.mkv', 'Włatcy móch S08E01 P.mkv', 'Włatcy móch S08E01b.mkv', 'Włatcy móch S08E01v2.mkv']) assert.equal(nameHint(ok, 'tv_shows'), null, ok);
 	assert.match(nameHint('Włatcy móch.mkv', 'tv_shows') ?? '', /Brak numeru odcinka/);
 	assert.equal(niceName(parseName(freeNumber('Włatcy móch S08E01P'))), 'Włatcy móch S08E01');
-	assert.equal(freeNumber('Show S01E02E03'), 'Show S01E02E03');
+	assert.equal(niceName(parseName(freeNumber('Januszogród S01E10Jestem KIEROWNIKIEM'))), 'Januszogród S01E10');
+	for (const same of ['Show S01E02E03', 'Show S01E02ep03', 'Show S01E02a', 'Show S01E02v2']) assert.equal(freeNumber(same), same);
 	assert.equal(planFiles([{ path: 'Włatcy móch S08E01P.mkv', size: 1 }])[0].nice, 'Włatcy móch S08E01');
 });

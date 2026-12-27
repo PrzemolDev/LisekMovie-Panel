@@ -262,18 +262,18 @@ export function pictureRole(name) {
 }
 
 /**
- * The name without a letter written right behind the episode's number ("S08E01P"). The server reads only a to d
- * there and leaves a file with any other letter out of the library.
+ * The name with a space where letters touch the episode's number ("S08E01P", "S01E10Pilot"). The server reads only a
+ * single a to d there and leaves a file with anything else out of the library.
  * @param {string} name
  */
-export const freeNumber = (name) => name.replace(/(?<![\p{L}\p{N}])(s\d{1,4}[\s._-]*e\d{1,4})[e-z](?![\p{L}\p{N}])/iu, '$1');
+export const freeNumber = (name) => name.replace(/(?<![\p{L}\p{N}])(s\d{1,4}[\s._-]*e\d{1,4})(?=\p{L}{2}|(?![a-d])\p{L}(?![\p{L}\p{N}]))(?!ep\d)/iu, '$1 ');
 
 /** What the server could get wrong about a file lying in a library, or null. @param {string} name @param {string} type library type @param {string} [folder] */
 export function nameHint(name, type, folder = '') {
 	if (kindOf(name) !== 'video') return null;
 	const p = parseName(stem(name));
 	if (type === 'movies' && p.type === 'movie' && !p.year && !/[([]\d{4}[)\]]/.test(folder)) return 'Brak roku w nazwie: serwer może pomylić film.';
-	if (type === 'tv_shows' && p.type !== 'episode' && freeNumber(stem(name)) !== stem(name)) return 'Litera zaraz za numerem odcinka: serwer nie odczyta numeru i pominie plik.';
+	if (type === 'tv_shows' && p.type !== 'episode' && freeNumber(stem(name)) !== stem(name)) return 'Między numerem odcinka a dalszym tekstem brakuje spacji: serwer nie odczyta numeru i pominie plik.';
 	if (type === 'tv_shows' && p.type !== 'episode') return 'Brak numeru odcinka (np. S01E02): serwer może go nie rozpoznać.';
 	return null;
 }
@@ -389,8 +389,10 @@ export function checkFilm(path, entries, { canRead = true, outer = true } = {}) 
 	for (const e of films) if (!e.size) say('bad', 'film', `Plik „${e.name}” jest pusty.`);
 
 	if (!outer) say('warn', 'group', `Brakuje folderu z samą nazwą. Powinno być: „${p.title}”, a w nim „${name}”.`);
-	if (!p.year) say('warn', 'year', year ? `W nazwie folderu nie ma roku. W nazwie pliku jest ${year}.` : 'W nazwie folderu nie ma roku, np. (1999).');
-	else if (!/[([]\d{4}[)\]]/.test(rest)) say('warn', 'year', `Rok w nazwie folderu zapisz w nawiasie: (${p.year}).`);
+	// With its number the server knows the film whatever the names say, unless the file says another number.
+	const known = Object.keys(ids).length > 0 && !films.some((e) => { const f = takeIds(e.name).ids; return Object.keys(ids).some((k) => f[k] && f[k] !== ids[k]); }), small = known ? 'info' : 'warn';
+	if (!p.year) say(small, 'year', year ? `W nazwie folderu nie ma roku. W nazwie pliku jest ${year}.` : 'W nazwie folderu nie ma roku, np. (1999).');
+	else if (!/[([]\d{4}[)\]]/.test(rest)) say(small, 'year', `Rok w nazwie folderu zapisz w nawiasie: (${p.year}).`);
 	const odd = [...rest.matchAll(/[[{]([^\]}]*)[\]}]/g)].map((m) => m[1].trim()).find((t) => t && !/^\d{4}$/.test(t));
 	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru filmu, np. [imdbid-tt0000000] z numerem tego filmu zamiast zer.` : 'Brakuje numeru filmu w nawiasie kwadratowym, np. [imdbid-tt0000000] z numerem tego filmu zamiast zer.');
 
@@ -400,8 +402,8 @@ export function checkFilm(path, entries, { canRead = true, outer = true } = {}) 
 	for (const e of films) {
 		const f = parseName(stem(e.name));
 		if (f.type === 'episode') say('warn', 'name', `Plik „${e.name}” wygląda na odcinek serialu, nie na film.`);
-		else if (f.year && p.year && f.year !== p.year) say('warn', 'name', `Folder ma rok ${p.year}, a plik ${f.year}. Któryś jest zły.`);
-		else if (foldTitle(f.title) !== foldTitle(p.title)) say('warn', 'name', `Plik „${e.name}” nazywa się inaczej niż folder.`);
+		else if (f.year && p.year && f.year !== p.year) say(small, 'name', known ? `Folder ma rok ${p.year}, a plik ${f.year}. Serwer i tak pozna film po numerze.` : `Folder ma rok ${p.year}, a plik ${f.year}. Któryś jest zły.`);
+		else if (foldTitle(f.title) !== foldTitle(p.title)) say(small, 'name', known ? `Plik „${e.name}” nazywa się inaczej niż folder. Serwer i tak pozna film po numerze.` : `Plik „${e.name}” nazywa się inaczej niż folder.`);
 	}
 	if (Object.keys(ids).length && films.length && films.every((e) => !Object.keys(takeIds(e.name).ids).length)) say('info', 'name', 'Numer filmu jest w nazwie folderu, ale nie w nazwie pliku. Serwerowi to wystarcza.');
 	for (const e of films) {

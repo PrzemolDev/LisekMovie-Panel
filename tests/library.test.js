@@ -1,7 +1,7 @@
 // The library as a whole: problems, the same film twice, what each app does with a file, when a disk runs out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compatibility, factsOf, findTwice, groupIssues, happened, issueKey, outlook, wayFor } from '../src/lib/library.js';
+import { compatibility, factsOf, findTwice, groupIssues, notTwice, realGaps, happened, issueKey, outlook, wayFor } from '../src/lib/library.js';
 
 let nr = 0;
 /** @param {any} o @returns {any} */
@@ -73,4 +73,32 @@ test('the future of a disk is told only from enough days', () => {
 	assert.deepEqual([Math.round(o.left ?? 0), o.in30, o.in90], [80, 75, 100]);
 	assert.equal(outlook(notes(20, 0), disk)?.left, null);
 	assert.equal(outlook([], disk), null);
+});
+
+test('a slip in a name is not called the same film twice', () => {
+	const rc = ['/s/Randy (2012)/Season 01/Randy S01E05-E06 A.mkv', '/s/Randy (2012)/Season 02/Randy S01E05-E06 B.mkv'];
+	assert.equal(notTwice(rc), 'season', 'season 2 with S01 in the names');
+	assert.equal(notTwice(['/s/A/Season 01/A S01E05.mkv', '/s/B/Season 01/A S01E05 B.mkv']), null);
+	assert.equal(notTwice(['/f/C.K (1986) [imdbid-tt0092713]/C.K (1986)-part-1 [imdbid-tt0092713].mkv', '/f/C.K (1986) [imdbid-tt0092713]/C.K (1986)-part-2 [imdbid-tt0092713].mkv']), 'parts');
+	assert.equal(notTwice(['/f/Thunderball (1965) [imdbid-tt0093428]/a.ts', '/f/The_Living_Daylights (1987) [imdbid-tt0093428]/b.ts']), 'number');
+	assert.equal(notTwice(['/f/Top_Gun_Maverick (2022) [imdbid-tt1745960]/a.mkv', '/f/Top_Gun_Maverick_60FPS (2022) [imdbid-tt1745960]/b.mkv']), null, 'really the same film');
+	const members = (/** @type {string[]} */ p) => ({ members: p.map((path) => ({ path })) }), i = (/** @type {any} */ o) => ({ title: 'A', library: 'S', path: '/x', since: 1, ...o });
+	assert.deepEqual(groupIssues([i({ kind: 'duplicate_episode', details: { season: 1, episode: 5, ...members(rc) } })]).map((g) => [g.kind, g.list[0].more]), [['wrong_season', 'S01E05']]);
+	const e = (/** @type {number} */ n) => item({ type: 'episode', season: 1, episode: 5, series: 'Randy (2012)', path: rc[n], size: 10 + n });
+	assert.equal(findTwice([e(0), e(1)])[0].how, 'season');
+});
+
+test('a poster is only called missing when it is', () => {
+	const i = (/** @type {string[]} */ missing) => ({ kind: 'missing_artwork', title: 'A', library: 'F', path: '/f/' + missing.join(), details: { missing }, since: 1 });
+	assert.deepEqual(groupIssues([i(['logo']), i(['backdrop', 'logo']), i(['poster', 'logo'])]).map((g) => [g.kind, g.list.length]), [['missing_artwork', 1], ['missing_extras', 2]]);
+});
+
+test('a season that counts on, or a file with an unreadable name, is no gap', () => {
+	const ep = (/** @type {number} */ season, /** @type {number} */ episode) => item({ type: 'episode', season, episode, path: `/s/A (2000)/Season 0${season}/A S0${season}E${episode}.mkv` });
+	const gap = (/** @type {number} */ season, /** @type {number[]} */ missing) => ({ kind: 'numbering_gap', title: 'A', library: 'S', path: '/s/A (2000)/Season 01/A S01E1.mkv', details: { season, missing }, since: 1 });
+	const bad = { kind: 'no_episode_number', title: 'x', library: 'S', path: '/s/A (2000)/Season 02/A S02E05P.mkv', details: {}, since: 1 };
+	const items = [ep(1, 1), ep(1, 2), ep(1, 3), ep(2, 4), ep(2, 6), ep(3, 2)];
+	assert.deepEqual(realGaps([gap(2, [1, 2, 3, 5]), bad], items).map((x) => x.kind), ['no_episode_number'], 'counts on from 3, and 5 is there under a bad name');
+	assert.deepEqual(realGaps([gap(2, [1, 2, 3, 5])], items)[0].details.missing, [5]);
+	assert.deepEqual(realGaps([gap(3, [1])], items)[0].details.missing, [1], 'numbers that begin again');
 });
