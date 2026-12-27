@@ -7,7 +7,7 @@ import { ROLES, requiredRole, roleBlock } from '#lib/roles.js';
 import { pickLang } from '#lib/i18n.js';
 import { crossSite } from '#lib/server/same-site.js';
 
-const OPEN = ['/login', '/setup'];
+const OPEN = ['/login', '/setup', '/api/ready'];
 
 /** @type {import('@sveltejs/kit/hooks').Handle} */
 export async function handle({ event, resolve }) {

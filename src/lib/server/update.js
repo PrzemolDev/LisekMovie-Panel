@@ -62,19 +62,23 @@ export function explainLast(last) {
 	const d = String(last.detail ?? '');
 	const base = { at: String(last.at), ok: !!last.ok, from: String(last.from ?? '').slice(0, 7), to: String(last.to ?? '').slice(0, 7), returned: !!last.returned, detail: d };
 	if (last.ok) return { ...base, title: 'Ostatnia aktualizacja się udała', text: '' };
-	const why = /ENOSPC|no space left/i.test(d)
+	// The update did not begin, or was cut off: the panel is as it was.
+	const intact = /** @type {Record<string, string>} */ ({ space: 'Aktualizacja się nie zaczęła: za mało miejsca na dysku', backup: 'Aktualizacja się nie zaczęła: nie udało się zrobić kopii', cut: 'Aktualizacja została przerwana, działa poprzednia wersja' })[last.stage];
+	const why = /ENOSPC|no space left|disk is full/i.test(d)
 		? 'Na dysku tego komputera zabrakło miejsca. Zwolnij kilka GB i spróbuj jeszcze raz.'
 		: /EPERM|EBUSY|EACCES|Permission denied|unable to unlink/i.test(d)
 			? 'Jakiś plik panelu był używany przez inny program (np. edytor albo antywirus). Zamknij go i spróbuj jeszcze raz.'
 			: /ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|network|Could not resolve host|unable to access/i.test(d)
 				? 'Zabrakło połączenia z internetem w trakcie pobierania. Sprawdź internet i spróbuj jeszcze raz.'
 				: /** @type {Record<string, string>} */ ({
+						backup: 'Bez kopii bazy i działającej wersji panel nie miałby do czego wrócić, więc niczego nie zmienił. Szczegóły są niżej.',
+						cut: 'Komputer albo panel wyłączył się w trakcie pobierania. Nic nie zginęło, możesz spróbować jeszcze raz.',
 						pull: 'Git nie pobrał nowej wersji. Szczegóły są niżej.',
 						install: 'Nie udało się zainstalować bibliotek nowej wersji.',
 						build: 'Nowa wersja się nie zbudowała. To zwykle błąd w kodzie panelu, nie na tym komputerze.',
 						start: 'Nowa wersja się zbudowała, ale nie uruchomiła. To zwykle błąd w kodzie panelu, nie na tym komputerze.'
 					})[last.stage] ?? 'Przyczyna nie jest znana. Szczegóły są niżej.';
-	return { ...base, title: last.returned ? 'Aktualizacja się nie udała, panel wrócił do poprzedniej wersji' : 'Ostatnia aktualizacja panelu się nie udała', text: why };
+	return { ...base, title: intact ?? (last.returned ? 'Aktualizacja się nie udała, panel wrócił do poprzedniej wersji' : 'Ostatnia aktualizacja panelu się nie udała'), text: why };
 }
 
 /** @param {{ root?: string, dataDir?: string, log?: (m: string) => void }} [o] */

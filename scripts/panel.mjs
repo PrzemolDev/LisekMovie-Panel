@@ -6,6 +6,7 @@
 // A new version that cannot be built or does not start is undone (scripts/panel-update.mjs).
 import './check-node.mjs';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -85,13 +86,20 @@ async function update(asked = false) {
 		return;
 	}
 	const from = safe.head();
-	let p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+	const to = git(['rev-parse', `origin/${branch}`]).stdout?.trim();
+	if (!(await safe.begin(from, to))) {
+		const last = safe.read().last;
+		console.log(`  Nie aktualizuję: ${last?.stage === 'space' ? 'na dysku jest za mało miejsca' : 'nie udało się zrobić kopii, do której można by wrócić'} (${last?.detail}). Uruchamiam obecną wersję.`);
+		return;
+	}
+	// Exactly the version that was checked above, not one that came a second later.
+	let p = git(['merge', '--ff-only', '--quiet', to]);
 	if (p.status !== 0 && git(['diff', '--quiet', 'HEAD']).status !== 0) {
 		// Only line endings differ (checked above), but git still refuses to overwrite such files: refresh them.
 		git(['reset', '--hard', '--quiet', 'HEAD']);
-		p = git(['pull', '--ff-only', '--quiet', 'origin', branch]);
+		p = git(['merge', '--ff-only', '--quiet', to]);
 	}
-	if (p.status === 0) await safe.pulled(from, safe.head());
+	if (p.status === 0) safe.pulled();
 	else safe.pullFailed(p.stderr || '');
 	console.log(p.status === 0 ? `  Pobrano nową wersję (zmian: ${behind}).` : `  Nie udało się pobrać nowej wersji: ${(p.stderr || '').trim()}`);
 }
@@ -112,13 +120,16 @@ function prepare() {
 }
 
 /** Prepare the panel; when a freshly downloaded version cannot be built, go back to the one that worked. */
-function prepareOrGoBack() {
+async function prepareOrGoBack() {
 	try {
 		prepare();
+		safe.built();
 	} catch (e) {
-		if (!(e instanceof StepError)) throw e;
-		console.error('\n' + e.message);
-		if (!safe.goBack(e.stage, e.detail)) process.exit(1);
+		// Anything that goes wrong here with a new version is a reason to go back, a full disk too.
+		if (!(e instanceof StepError) && !safe.pending()) throw e;
+		const { message, stage, detail } = e instanceof StepError ? e : { message: String(e), stage: /** @type {const} */ ('build'), detail: String(e) };
+		console.error('\n' + message);
+		if (!(await safe.goBack(stage, detail))) process.exit(1);
 		say('Nowa wersja się nie zbudowała. Wracam do poprzedniej, która działała…');
 		try {
 			prepare();
@@ -129,9 +140,6 @@ function prepareOrGoBack() {
 	}
 }
 
-await update();
-prepareOrGoBack();
-
 const port = process.env.PORT || '3000';
 // Locally the panel listens only on this computer, unless PANEL_HOST opens it to the network.
 const host = process.env.PANEL_HOST || '127.0.0.1';
@@ -140,12 +148,13 @@ const origin = process.env.ORIGIN || `http://localhost:${port}`;
 // must work there too, not only on localhost (src/lib/server/same-site.js).
 const lan = !process.env.ORIGIN && !/^(127\.|localhost$|::1$)/.test(host);
 // Another panel (or another program) already on this port: say so plainly instead of a Node stack trace.
-const free = await new Promise((done) => {
-	const t = createServer();
-	t.once('error', () => done(false));
-	t.listen(Number(port), host, () => t.close(() => done(true)));
-});
-if (!free) {
+async function needPort() {
+	const free = await new Promise((done) => {
+		const t = createServer();
+		t.once('error', () => done(false));
+		t.listen(Number(port), host, () => t.close(() => done(true)));
+	});
+	if (free) return;
 	// Our own panel already runs (e.g. as the tray icon): just open it instead of an error.
 	const ours = await fetch(`http://127.0.0.1:${port}/login`, { signal: AbortSignal.timeout(3000) })
 		.then(async (r) => /LisekMovie Panel/.test(await r.text()))
@@ -161,8 +170,18 @@ if (!free) {
 	console.log('  Albo uruchom panel na innym porcie: ustaw PORT=3001 w pliku .env.');
 	process.exit(1);
 }
+// First of all: a second window must not touch the files of a panel that is running, least of all in the middle of an update.
+await needPort();
+await safe.recover();
+// An update that was cut off is finished first.
+if (!safe.pending()) await update();
+await prepareOrGoBack();
+// Building takes minutes, and the port may be taken by now.
+await needPort();
 say(`Panel działa: ${origin}  (zamknij to okno albo naciśnij Ctrl+C, żeby go wyłączyć)`);
 
+/** How long a new version must keep working before the old one is thrown away. */
+const TRIAL = 1000 * (Number(process.env.PANEL_TRIAL_SECONDS) >= 0 && process.env.PANEL_TRIAL_SECONDS ? Number(process.env.PANEL_TRIAL_SECONDS) : 30);
 /** @type {import('node:child_process').ChildProcess} */
 let child;
 /** Someone is closing the panel: a stop now is not a failed start. */
@@ -197,10 +216,13 @@ function startServer() {
 	let errors = '';
 	let alive = true;
 	let undoing = false;
+	let answered = false;
+	/** So the check knows that it is this panel that answers. */
+	const boot = randomBytes(16).toString('hex');
 	const me = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'build/index.js'], {
 		stdio: ['inherit', 'inherit', 'pipe'],
 		// Open pages keep a connection for live updates: when closing, wait for them only a moment.
-		env: { BODY_SIZE_LIMIT: '40M', SHUTDOWN_TIMEOUT: '3', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_LAN: lan ? '1' : '0', PANEL_SUPERVISED: '1' }
+		env: { BODY_SIZE_LIMIT: '40M', SHUTDOWN_TIMEOUT: '3', ...process.env, HOST: host, PORT: port, ORIGIN: origin, PANEL_LAN: lan ? '1' : '0', PANEL_SUPERVISED: '1', PANEL_BOOT: boot }
 	});
 	child = me;
 	me.stderr?.on('data', (d) => {
@@ -208,11 +230,11 @@ function startServer() {
 		errors = (errors + d).slice(-4000);
 	});
 	/** A new version that did not start: put the old one back and start it. */
-	const undo = () => {
-		if (!safe.goBack('start', errors)) return false;
+	const undo = async () => {
+		if (!(await safe.goBack('start', errors))) return false;
 		say('Nowa wersja się nie uruchomiła. Wracam do poprzedniej, która działała…');
-		prepareOrGoBack();
-		startServer();
+		await prepareOrGoBack();
+		if (!stopping) startServer();
 		return true;
 	};
 	me.on('exit', async (code, signal) => {
@@ -223,28 +245,39 @@ function startServer() {
 			say('Zmieniły się ustawienia, uruchamiam panel ponownie…');
 			return startServer();
 		}
-		if (undoing || (code !== 75 && safe.read().pending)) {
-			if (undo()) return;
+		// Someone already works in the new version and asked for a restart: it has proved itself.
+		if (code === 75 && answered && !undoing) safe.healthy();
+		if (undoing || safe.pending()) {
+			if (await undo()) return;
 		} else if (code === 75) {
 			say('Aktualizuję panel na prośbę z Ustawień…');
 			await update(true);
-			prepareOrGoBack();
+			await prepareOrGoBack();
 			say(`Panel działa: ${origin}`);
 			return startServer();
 		} else if ((code || signal) && signal !== 'SIGINT' && signal !== 'SIGTERM' && restartAfterCrash(signal ?? `kod ${code}`)) return;
 		process.exit(code ?? 1);
 	});
-	const probe = `http://${host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '[::1]' : host.includes(':') ? `[${host}]` : host}:${port}/login`;
-	answers(probe, () => alive).then((ok) => {
-		if (ok) {
-			worked = true;
-			safe.healthy();
+	const probe = `http://${host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '[::1]' : host.includes(':') ? `[${host}]` : host}:${port}`;
+	const trial = safe.pending();
+	/** @param {string} why */
+	const giveUp = (why) => {
+		if (!alive || !safe.pending()) return;
+		errors += `\n${why}`;
+		undoing = true;
+		me.kill();
+		// A program that hangs does not listen to a polite request.
+		setTimeout(() => alive && me.kill('SIGKILL'), 10e3).unref();
+	};
+	answers(probe, () => alive, trial ? { boot } : {}).then(async (ok) => {
+		if (!ok) return giveUp('Panel nie odpowiedział w 90 sekund od startu.');
+		worked = answered = true;
+		if (trial) {
+			await new Promise((r) => setTimeout(r, TRIAL));
+			if (!alive) return;
+			if (!(await answers(probe, () => alive, { boot, ms: 20e3 }))) return giveUp('Panel wystartował, ale po chwili przestał odpowiadać.');
 		}
-		else if (alive && safe.read().pending) {
-			errors += '\nPanel nie odpowiedział w 90 sekund od startu.';
-			undoing = true;
-			me.kill();
-		}
+		safe.healthy();
 	});
 }
 startServer();
