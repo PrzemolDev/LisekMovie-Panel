@@ -39,6 +39,7 @@ One page that shows whether every LisekMovie app is OK, what every GitHub Action
 - **Activity**: commits (human or Claude), open pull requests and issues, quiet repositories.
 - **Server and compatibility**: the live LisekMovie server version and feature flags against each app's `compat.json`, plus optional watch statistics.
 - **Server machine (Maszyna)**: CPU, RAM, disks, temperature, battery, network and the server process of the machine that runs LisekMovie, live view and history up to a year, alerts; server start/stop/update with backup, settings form, database backup/restore, system updates, services, Docker, network and firewall, scheduled tasks, diagnostics, a file manager with trash (never deletes media by itself), library refresh, and an optional browser terminal. Over SSH with keys that can run only an allowlisted agent and root helper ([docs/HOST-MONITOR.md](docs/HOST-MONITOR.md)).
+- **Films and series**: add films by dragging them in; the panel recognises the title and episode, reads quality, length and Polish voice-over, dubbing or subtitles from the file, compares it with the one you already have, sends it in checked pieces that resume after a break, and confirms that the server shows it. Files put on the machine in another way wait in a "Do dodania" list for one click. A library page shows problems, duplicates, space with a forecast and what plays on which device. Nothing is replaced, renamed or deleted without you.
 - **Computer (Komputer)**: your own computers next to the server. The one the panel runs on needs no setup: processor, memory, disks, GPU, battery, network, programs and charts; and, off until an administrator turns them on and confirms with a passkey or 2FA, a PowerShell/cmd terminal, files (browse, preview, upload, download, Recycle Bin), restart/sleep/shutdown, a screenshot, cleaning, updates and system errors. Another Windows computer connects (and is removed) with one command and shows its state, errors and power switch, with Wake-on-LAN. Refused when the panel can be reached from the internet ([docs/KOMPUTER.md](docs/KOMPUTER.md), in Polish).
 - **Panel backups**: a daily copy of the panel itself, restore with one button, one password-protected file to move it to another computer, and a reminder before the GitHub token expires.
 - **People and roles**: invite others as viewer, operator or administrator; critical actions ask for 2FA.
@@ -81,6 +82,7 @@ All settings are environment variables in `.env` (see [.env.example](.env.exampl
 | `LISEK_HOST_SSH`, `LISEK_HOST_SSH_PORT`, `LISEK_HOST_NAME` | Server machine for the Maszyna page (`npm run host-setup`). |
 | `PANEL_TERMINAL`, `PANEL_TERMINAL_MINUTES`, `PANEL_TERMINAL_IDLE_MINUTES` | Browser terminal on the server machine (`1`, needs `npm run host-setup -- --terminal`), session and idle limits. |
 | `PANEL_PUBLIC_STATUS`, `PANEL_STATUS_TITLE` | Public `/status` page without sign-in (`1`) and its title. |
+| `TMDB_API_KEY` | Optional free TMDB key: posters, descriptions and lengths when adding films. Easier to set in Settings → Filmy i seriale. |
 | `DISCORD_AVATAR_URL` | Avatar of the Discord notifications. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Optional sign-in with a linked GitHub account. |
 | `PANEL_DOMAIN` | Docker Compose only: the domain Caddy gets a certificate for. |
@@ -97,6 +99,7 @@ npm test                                         # unit tests (node:test)
 npm run check                                    # svelte-check (types)
 npm run build && npm run test:smoke              # starts the built panel against the mock
 npx playwright install chromium && npm run test:visual   # every page in a browser: phone + desktop, both modes and themes
+npm run test:files && npm run test:library       # adding films and the library page against a stand-in machine
 npm run test:pc                                  # the Komputer pages against a stand-in for a Windows laptop
 npm run test:pc-windows                          # the same parts on a real Windows (never restarts or empties anything)
 npm run record-fixtures                          # mock that fetches missing fixtures with `gh api` and saves them
@@ -122,3 +125,5 @@ How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Code, c
 ## License
 
 [MIT](LICENSE).
+
+Films are read in the browser with [mediainfo.js](https://github.com/buzz/mediainfo.js) and MediaInfoLib (BSD-2-Clause, Copyright (c) MediaArea.net SARL). With a TMDB key, posters and descriptions come from [TMDB](https://www.themoviedb.org/): this product uses the TMDB API but is not endorsed or certified by TMDB. Without one, numbers of films come from [Wikidata](https://www.wikidata.org/) (CC0).

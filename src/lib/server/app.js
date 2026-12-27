@@ -13,10 +13,11 @@ import { createUpdater } from './update.js';
 import { watchTokens } from './own-alerts.js';
 import { createTokenStore } from './token-store.js';
 import { createMailer, createNotifier, notifySettings } from './notify.js';
+import { createInbox } from './inbox.js';
 import { createHeartbeat } from './heartbeat.js';
 import { createWeekly, weeklyReport } from './weekly.js';
 import { createServerProbe } from './lisekserver.js';
-import { createHostMonitor, hostReport } from './host.js';
+import { createHostMonitor, hostReport, useDiskLimits } from './host.js';
 import { createTerminals } from './terminal.js';
 import { createPcs } from './pc.js';
 import { createPcAccess } from './pc-access.js';
@@ -117,6 +118,9 @@ function init() {
 	const delayed = createDelayed({ audit: (who, action, target, result) => audit(db, who, action, target, result) });
 	if (process.env.PANEL_NO_COLLECTOR !== '1') updater.start();
 
+	useDiskLimits(getSetting(db, 'diskLimits', null));
+	const inbox = createInbox({ db, host, off: () => offText(db), notify: (ev) => notifier.push(ev) });
+	if (process.env.PANEL_NO_COLLECTOR !== '1') inbox.start();
 	const heartbeat = createHeartbeat({ db });
 	const weekly = createWeekly({
 		db,
@@ -164,6 +168,7 @@ function init() {
 		tokens,
 		notifier,
 		heartbeat,
+		inbox,
 		weekly,
 		lisek,
 		host,

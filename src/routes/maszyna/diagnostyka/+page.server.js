@@ -6,18 +6,29 @@ import { audit } from '#lib/server/db.js';
 import { needsCode } from '#lib/server/cleanup.js';
 import { runChecks } from '#lib/server/diagnose.js';
 import { incidentList } from '#lib/server/incidents.js';
+import { fsRoots } from '#lib/server/files.js';
 import { forgetReads } from '#lib/server/machine.js';
+import { canWatch, timeline } from '#lib/server/report.js';
+import { canDo } from '#lib/roles.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { FIXES, isFix, plan, run } from '#lib/server/repair.js';
 
-export function load({ depends, url }) {
+/** The checks and the one answer that comes from them. @param {{ fresh?: boolean }} [o] */
+async function look(o) {
+	const root = !!app().host.get().status?.rootHelper;
+	const [res, folders] = await Promise.all([runChecks(o), root ? fsRoots() : null]);
+	return { ...res, watch: canWatch(res, folders && !folders.error ? folders.roots.filter((/** @type {any} */ r) => r.kind === 'media') : null) };
+}
+
+export function load({ depends, url, locals }) {
 	depends('app:host');
 	const { host, db } = app();
 	if (!host.config.configured) return { configured: false };
 	const more = url.searchParams.get('historia') === 'cala';
 	return {
 		configured: true,
-		result: runChecks({ fresh: false }),
+		result: look({ fresh: false }),
+		moments: timeline(db, { days: 7, admin: canDo(locals.user?.role, 'admin') }),
 		incidents: incidentList(db, more ? 1000 : 20),
 		fixes: Object.fromEntries(Object.entries(FIXES).map(([k, f]) => [k, { label: f.label, icon: f.icon, interrupts: !!f.interrupts }]))
 	};
@@ -26,7 +37,7 @@ export function load({ depends, url }) {
 export const actions = {
 	check: async () => {
 		forgetReads();
-		return { result: await runChecks() };
+		return { result: await look() };
 	},
 	/** What a repair will do, before anyone agrees to it. Changes nothing. */
 	plan: async ({ request }) => {
@@ -50,6 +61,6 @@ export const actions = {
 			}
 		}
 		const repair = { fix, ...(await run(fix, who, { items })) };
-		return { repair, result: await runChecks() };
+		return { repair, result: await look() };
 	}
 };

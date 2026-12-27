@@ -19,6 +19,8 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import AddDialog from './AddDialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
+	import History from './History.svelte';
+	import Inbox from './Inbox.svelte';
 	import LibraryCheck from './LibraryCheck.svelte';
 	import Uploads from '#lib/components/Uploads.svelte';
 	import Viewer from './Viewer.svelte';
@@ -117,7 +119,7 @@
 	/** @type {HTMLInputElement|undefined} */
 	let pickFolder = $state();
 	let over = $state(false), reading = $state(false);
-	/** @type {{ path: string, file: File }[]|null} */
+	/** @type {{ path: string, file?: File, size?: number, at?: string }[]|null} */
 	let adding = $state.raw(null);
 	const addWhy = $derived(!data.actionsEnabled ? (page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Zmiany są wyłączone w ustawieniach panelu (PANEL_ACTIONS).') : opWhy);
 	/** @param {{ path: string, file: File }[]} f */
@@ -226,7 +228,9 @@
 			{#if addWhy}<p class="small mute why"><Icon name="lock" size={14} />{tr(addWhy)}</p>{/if}
 		</div>
 
-		<Uploads pick={() => pickFiles?.click()} />
+		<Uploads pick={() => pickFiles?.click()} machine />
+		{#if data.agent >= 13}<Inbox actions={data.actionsEnabled} review={(files) => (adding = files)} />{/if}
+		<History />
 
 		<article class="card">
 			<nav class="places" aria-label={tr('Miejsca na maszynie')}>
@@ -345,9 +349,12 @@
 	</section>
 {/if}
 
-{#if adding}<AddDialog files={adding} {roots} dir={data.dir ?? ''} max={data.uploadMax ?? Infinity} onclose={() => (adding = null)} />{/if}
+{#if adding}<AddDialog files={adding} {roots} dir={data.dir ?? ''} max={data.uploadMax ?? Infinity} {adv} onclose={() => (adding = null)} />{/if}
 {#if at != null && files[at]}<Viewer dir={data.dir} {files} {subs} bind:at able={data.canView} onclose={() => (at = null)} />{/if}
 
+{#snippet progress()}
+	{#if cur?.kind === 'media'}<p class="small notice"><Icon name="warn" size={14} /><span>{tr('Jeśli serwer już zna ten plik, potraktuje go jak nowy. Postęp oglądania zostanie przy starej nazwie, dopóki administrator nie połączy ich na stronie serwera.')}</span></p>{/if}
+{/snippet}
 {#if ask}
 	<dialog class="ask" bind:this={dlg} aria-labelledby="ask-t" onclose={() => (ask = null)} onclick={(e) => { if (e.target === dlg && !busy) dlg?.close(); }}>
 		<form method="POST" action="?/{ask.what}" use:enhance={sent}>
@@ -360,12 +367,13 @@
 				{#if ask.what === 'rename'}
 					<p>{tr(`Nowa nazwa dla ${things(ask.names)}.`)}</p>
 					<label>{tr('Nowa nazwa')}<input name="name" bind:value={newName} required maxlength="250" /></label>
-					{#if cur?.kind === 'media'}<p class="small mute">{tr('Serwer potraktuje to jak nowy plik, więc postęp oglądania może zniknąć.')}</p>{/if}
+					{@render progress()}
 				{:else if ask.what === 'move'}
 					<p>{tr(`Dokąd przenieść ${things(ask.names)}?`)}</p>
 					<input type="hidden" name="to" value={to} />
 					<FolderPicker roots={roots.filter((r) => r.exists && r.kind !== 'backup')} bind:value={to} hide={ask.names.map((/** @type {string} */ n) => `${data.dir}/${n}`)} />
 					{#if blocked}<p class="small mute">{tr(blocked)}</p>{/if}
+					{@render progress()}
 				{:else}
 					<input type="hidden" name="kind" value={cur?.kind ?? ''} />
 					<p>{tr(`${things(ask.names)}: trafi do kosza. Niczego nie kasuję, możesz to przywrócić w zakładce Kosz.`)}</p>

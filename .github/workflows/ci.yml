@@ -105,6 +105,7 @@ jobs:
       - run: npm run test:terminal
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: npm run test:files
+      - run: npm run test:library
       - run: npm run test:pc
       - name: Keep the screenshots
         if: always()

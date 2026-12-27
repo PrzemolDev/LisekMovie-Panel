@@ -1,6 +1,7 @@
 // What the front page of Settings says: is the panel safe, and the state of every section.
 import { getSetting } from './db.js';
 import { plural } from './analyze.js';
+import { tmdbKey } from './tmdb.js';
 
 /** @typedef {{ level: 'ok'|'warn'|'bad', title: string, text: string, href?: string, button?: string }} Check */
 const KEYS = '/ustawienia?zakladka=konto#konto';
@@ -85,6 +86,7 @@ export function settingsHome(a, user, view) {
 			konto: mine.length ? [mine[0].title.toLowerCase(), mine[0].level] : ['w porządku', 'ok'],
 			osoby: [`${people} ${plural(people, 'osoba', 'osoby', 'osób')}`, 'ok'],
 			repozytoria: token ? [token.title.replace(/^Token GitHuba/, 'token').replace(/^Brak tokena GitHuba/, 'brak tokena'), token.level] : [`${repos} ${plural(repos, 'repozytorium', 'repozytoria', 'repozytoriów')}`, 'ok'],
+			filmy: tmdbKey() ? ['klucz TMDB ustawiony', 'ok'] : ['bez klucza TMDB', 'info'],
 			maszyna: !h.configured ? ['nie podłączona', 'info'] : h.ok ? ['połączona', 'ok'] : h.error ? ['nie odpowiada', 'warn'] : ['sprawdzam', 'info'],
 			powiadomienia: channels ? [channels, 'ok'] : ['wyłączone', 'info'],
 			wyglad: [`${{ auto: 'jak w systemie', dark: 'ciemny', light: 'jasny' }[view.theme] ?? 'jak w systemie'}, ${view.lang === 'en' ? 'angielski' : 'polski'}`, 'ok'],

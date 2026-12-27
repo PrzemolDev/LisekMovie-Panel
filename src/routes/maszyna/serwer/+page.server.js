@@ -18,6 +18,7 @@ export function load({ depends }) {
 	return {
 		configured: true,
 		actionsEnabled,
+		agent: h.status?.agent ?? 0,
 		root: h.status ? !!h.status.rootHelper : null,
 		// Known only while the machine answers: the last known state would say "running" for a machine that is off.
 		service: h.ok ? (h.status?.service ?? null) : null,
@@ -56,6 +57,12 @@ export const actions = {
 			return { checkOk: res.available ? 'Jest nowsza wersja serwera.' : 'Serwer jest aktualny.', available: !!res.available, checkText: String(res.text ?? '') };
 		}),
 	backup: async ({ locals }) => machineAct(locals, { cmd: 'db-backup', label: 'Zrób kopię bazy danych', ok: 'Kopia bazy ruszyła. Postęp widać niżej.' }),
+	/** Restore a copy into a temporary database, count what is in it and remove it. The real one is not touched. */
+	test: async ({ request, locals }) => {
+		const name = String((await request.formData()).get('name') ?? '');
+		if (!/^lisekmovie-db-[A-Za-z0-9._+-]{1,120}\.sql\.gz$/.test(name)) return fail(400, { actError: 'Zła nazwa kopii.' });
+		return machineAct(locals, { cmd: `db-test ${name}`, label: 'Wypróbuj kopię bazy', target: name, ok: 'Próba ruszyła. Wynik pojawi się niżej.' });
+	},
 	restore: async ({ request, locals }) => {
 		const f = await request.formData();
 		const name = String(f.get('name') ?? '');

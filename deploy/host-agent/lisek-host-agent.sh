@@ -34,7 +34,7 @@
 set -u
 export LC_ALL=C
 
-AGENT_VERSION=12
+AGENT_VERSION=13
 DIR="$HOME/.lisek-panel"
 
 # ---- settings (override in ~/.lisek-panel/agent.conf) ----
@@ -908,11 +908,13 @@ git_stash() {
 	out=$(git -C "$SERVER_DIR" stash push -u -m "lisek-panel $(date -Is)" 2>&1) && reply true "$out" || reply false "$out"
 }
 
-read -r VERB ARG1 ARG2 ARG3 ARG4 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
-[ -z "${ARG4:-}" ] || { reply false "too many arguments"; exit 2; }
-# a third argument only for uploads, a second only for the commands that take one
-case "$VERB" in fs-put|fs-put-done|fs-read) [[ "${ARG3:-}" =~ ^[0-9]{1,15}$ ]] || { reply false "bad argument"; exit 2; } ;; *) [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
-case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put|fs-put-done|fs-put-abort|fs-read|fs-play|fs-seek) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+read -r VERB ARG1 ARG2 ARG3 ARG4 ARG5 <<<"${SSH_ORIGINAL_COMMAND:-${*:-status}}"
+[ -z "${ARG5:-}" ] || { reply false "too many arguments"; exit 2; }
+# the fourth is the checksum of an upload's piece
+if [ -n "${ARG4:-}" ]; then [ "$VERB" = fs-put ] || { reply false "too many arguments"; exit 2; }; [[ "$ARG4" =~ ^[0-9a-f]{64}$ ]] || { reply false "bad argument"; exit 2; }; fi
+# a third argument only for uploads and files put in their place, a second only for the commands that take one
+case "$VERB" in fs-put|fs-put-done|fs-read) [[ "${ARG3:-}" =~ ^[0-9]{1,15}$ ]] || { reply false "bad argument"; exit 2; } ;; fs-place) arg_ok "${ARG3:-}" || { reply false "bad argument"; exit 2; } ;; *) [ -z "${ARG3:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
+case "$VERB" in env-set|power|power-set|sched-set|watchdog|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put|fs-put-done|fs-put-abort|fs-read|fs-play|fs-seek|fs-same|fs-place) ;; *) [ -z "${ARG2:-}" ] || { reply false "too many arguments"; exit 2; } ;; esac
 if [ -n "${ARG1:-}" ] && ! arg_ok "$ARG1"; then reply false "bad argument"; exit 2; fi
 if [ -n "${ARG2:-}" ] && ! arg_ok "$ARG2"; then reply false "bad argument"; exit 2; fi
 case "$VERB" in
@@ -935,11 +937,12 @@ case "$VERB" in
 	clean) clean_user "$ARG1" ;;
 	git-stash) git_stash ;;
 	update-lowmem) if root_update_cmd lowmem >/dev/null; then update lowmem; else UPDATE_CMD="CARGO_BUILD_JOBS=1 $UPDATE_CMD" update; fi ;;
-	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list|lib-scans|lib-types) root "$VERB" ;;
-	fs-ls|fs-mkdir|lib-scan|lib-has|fs-probe) root "$VERB" "$ARG1" ;;
-	fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put-abort) root "$VERB" "$ARG1" "$ARG2" ;;
-	fs-put) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-put "$ARG1" "$ARG2" "$ARG3" ;;
-	fs-put-done) root "$VERB" "$ARG1" "$ARG2" "$ARG3" ;;
+	db-backups|env-get|env-undo|apt-list|power-cancel|power-status|server-check|install-info|sched-list|mb-list|fs-roots|fs-trash-list|lib-scans|lib-types|lib-issues|lib-sizes|lib-plays) root "$VERB" ;;
+	lib-media) [[ "${ARG1:-0}" =~ ^[0-9]{1,7}$ ]] || { reply false "bad argument"; exit 2; }; root lib-media "${ARG1:-0}" ;;
+	fs-ls|fs-mkdir|lib-scan|lib-has|fs-probe|fs-tree) root "$VERB" "$ARG1" ;;
+	fs-same|fs-rename|fs-move|fs-trash|fs-untrash|fs-purge|fs-perm|fs-put-abort) root "$VERB" "$ARG1" "$ARG2" ;;
+	fs-put) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-put "$ARG1" "$ARG2" "$ARG3" ${ARG4:+"$ARG4"} ;;
+	fs-put-done|fs-place) root "$VERB" "$ARG1" "$ARG2" "$ARG3" ;;
 	fs-get) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" fs-get "$ARG1" 2>/dev/null ;;
 	fs-read|fs-play|fs-seek) has_root || { reply false "no-root-helper"; exit 0; }; exec sudo -n "$ROOT_HELPER" "$VERB" "$ARG1" "$ARG2" ${ARG3:+"$ARG3"} 2>/dev/null ;;
 	mb-verify) root "$VERB" "$ARG1" ;;
@@ -950,7 +953,7 @@ case "$VERB" in
 	env-set) root env-set "$ARG1" "${ARG2:-}" ;;
 	power) root power "$ARG1" "${ARG2:-}" ;;
 	db-backup|apt-refresh) job "$VERB" "$VERB" ;;
-	db-restore|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
+	db-restore|db-test|apt-upgrade) job "$VERB" "$VERB" "$ARG1" ;;
 	net-info) net_info ;;
 	net-test) net_test ;;
 	diag) diag ;;

@@ -6,7 +6,7 @@
 # taken from the caller, and nothing here deletes files outside the fixed cache/log paths.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
-HELPER_VERSION=12
+HELPER_VERSION=13
 CONF=/etc/lisek-panel/root.conf
 # tests only (sudo never passes this through, and root ignores it)
 [ "$(id -u)" != 0 ] && [ -n "${LISEK_ROOT_CONF:-}" ] && CONF=$LISEK_ROOT_CONF
@@ -20,7 +20,7 @@ DATA_DIR=""
 BACKUP_DIR=/var/backups/lisekmovie
 # file manager: a folder for uploads (made on first use) and the biggest upload allowed (bytes)
 UPLOAD_DIR=/srv/lisekmovie-upload
-UPLOAD_MAX=53687091200
+UPLOAD_MAX=1099511627776
 # extra folders for the file manager, separated by ":" (besides the libraries, uploads and backups)
 EXTRA_DIRS=""
 UPDATE_LOCK=/run/lock/lisekmovie-update.lock
@@ -581,7 +581,7 @@ fs_media_user() {
 	can_as "$MU" -r "$FS_P" || die "server cannot read"
 }
 FF_SAFE=(-protocol_whitelist file,pipe -format_whitelist matroska,webm,mov,mp4,avi,mpegts,mpeg,mpegvideo,asf,flv,ogg,mp3,flac,wav,aac,h264,hevc)
-fs_probe_raw() { runuser -u "$MU" -- timeout 20 ffprobe -v error "${FF_SAFE[@]}" -show_entries 'format=format_name,duration,bit_rate:stream=codec_type,codec_name,pix_fmt,width,height,channels:stream_tags=language:stream_disposition=attached_pic' -of json=c=1 -- "$FS_P" 2>/dev/null; }
+fs_probe_raw() { runuser -u "$MU" -- timeout 20 ffprobe -v error "${FF_SAFE[@]}" -show_entries 'format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,pix_fmt,width,height,channels,avg_frame_rate,color_transfer:stream_tags=language,title:stream_disposition=attached_pic,default,forced:stream_side_data=side_data_type,dv_profile' -of json=c=1 -- "$FS_P" 2>/dev/null; }
 fs_probe() {
 	fs_media_user "$1"; command -v ffprobe >/dev/null || die "no ffmpeg"
 	local out; out=$(fs_probe_raw) && [[ "$out" == \{* ]] || die "not a media file"
@@ -608,18 +608,22 @@ fs_play() {
 	exec runuser -u "$MU" -- nice -n 15 ffmpeg -nostdin -v error "${FF_SAFE[@]}" -ss "$2" -i "file:$FS_P" -map 0:V:0 -map '0:a:0?' -sn -dn "${how[@]}" \
 		-c:a aac -ac 2 -b:a 160k -max_muxing_queue_size 2048 -movflags frag_keyframe+empty_moov+default_base_moof -f mp4 pipe:1 2>/dev/null
 }
-# Uploads in chunks: fs-put DIR NAME OFFSET appends stdin (max 64 MB) to a hidden part file when its size
-# equals OFFSET; fs-put-done DIR NAME SIZE checks the size and gives the file its name (never overwrites).
+# Uploads in chunks: fs-put DIR NAME OFFSET [SHA256] appends stdin (max 64 MB) to a hidden part file when its size
+# equals OFFSET. With a checksum the piece is read back from the disk: one that differs is cut off again, and a piece
+# left half written by a lost connection (OFFSET a little behind the end) is replaced. fs-put-done DIR NAME SIZE checks the size and gives the file its name (never overwrites).
 fs_part() { fs_path "$1"; [ -d "$FS_P" ] || die "not a folder"; local n; pdec "$2"; n=$PDEC; n=${n#/}; fs_name_ok "$n" || die "bad name"; FS_NAME=$n; FS_PART="$FS_P/.lisek-upload-$(printf '%s' "$n" | sha1sum | cut -c1-16).part"; }
 fs_put() {
 	fs_part "$1" "$2"; [[ "$3" =~ ^[0-9]{1,15}$ ]] || die "bad offset"
+	[[ "${4:-}" =~ ^([0-9a-f]{64})?$ ]] || die "bad checksum"
 	[ "$3" -le "$UPLOAD_MAX" ] || die "file too big"
 	local have=0; [ -f "$FS_PART" ] && have=$(stat -c %s -- "$FS_PART")
 	[ "$3" = 0 ] && { : > "$FS_PART"; have=0; fs_owner_like "$FS_P" "$FS_PART"; }
+	if [ -n "${4:-}" ] && [ "$have" -gt "$3" ] && [ $((have - $3)) -le 67108864 ]; then truncate -s "$3" -- "$FS_PART" && have=$3; fi
 	[ "$have" = "$3" ] || die "offset $have"
 	local free; free=$(df -PB1 -- "$FS_P" | awk 'NR==2{print $4}')
 	[ "${free:-0}" -gt 1073741824 ] || die "less than 1 GB free"
 	head -c 67108864 >> "$FS_PART" || die "write failed"
+	if [ -n "${4:-}" ] && [ "$(tail -c "+$((10#$3 + 1))" -- "$FS_PART" | sha256sum | cut -d' ' -f1)" != "$4" ]; then truncate -s "$3" -- "$FS_PART"; die "checksum"; fi
 	printf '{"ok":true,"size":%s}\n' "$(stat -c %s -- "$FS_PART")"
 }
 fs_put_done() {
@@ -632,6 +636,46 @@ fs_put_done() {
 		to="$FS_P/$base ($i)$ext"
 	fi
 	mv -n -- "$FS_PART" "$to" && chmod 0644 -- "$to" && reply true "$(basename -- "$to")" || die "rename failed"
+}
+# A file already on the machine goes into its place under a new name (never overwrites). On another disk it is copied
+# under a hidden name first and compared byte for byte, so the server never sees half a film.
+fs_place() {
+	fs_path "$1"; [ -f "$FS_P" ] || die "not a file"; local src=$FS_P
+	[ "$FS_KIND" != backup ] || die "outside allowed folders"
+	fs_part "$2" "$3"; [ "$FS_KIND" != backup ] || die "outside allowed folders"
+	local to="$FS_P/$FS_NAME" size free
+	[ -e "$to" ] && die "already exists"
+	if [ "$(stat -c %d -- "$src")" != "$(stat -c %d -- "$FS_P")" ]; then
+		size=$(stat -c %s -- "$src"); free=$(df -PB1 -- "$FS_P" | awk 'NR==2{print $4}')
+		[ "${free:-0}" -gt $((size + 1073741824)) ] || die "less than 1 GB free"
+		cp -- "$src" "$FS_PART" && cmp -s -- "$src" "$FS_PART" || { rm -f -- "$FS_PART"; die "write failed"; }
+		mv -n -- "$FS_PART" "$to" && [ ! -e "$FS_PART" ] || die "move failed"
+		rm -f -- "$src"
+	else mv -n -- "$src" "$to" && [ ! -e "$src" ] || die "move failed"; fi
+	fs_owner_like "$FS_P" "$to"; chmod 0644 -- "$to" 2>/dev/null
+	reply true "placed"
+}
+# Every file under a folder with its size and time ("SIZE<TAB>TIME<TAB>PATH"), hidden ones left out.
+fs_tree() {
+	fs_path "$1"; [ -d "$FS_P" ] || die "not a folder"; [ "$FS_KIND" != backup ] || die "outside allowed folders"
+	local list; list=$(find "$FS_P" -mindepth 1 -maxdepth 6 -name '.*' -prune -o -type f -printf '%s\t%T@\t%P\n' 2>/dev/null | LC_ALL=C sort -t$'\t' -k3 | head -n 5001)
+	printf '{"ok":true,"path":%s,"now":%s,"truncated":%s,"files":' "$(js "$FS_P")" "$(date +%s)" "$( [ "$(printf '%s\n' "$list" | wc -l)" -gt 5000 ] && echo true || echo false)"
+	{ [ -z "$list" ] || printf '%s\n' "$list"; } | head -n 5000 | jarr
+	printf '}\n'
+}
+# Are two files the same film? Equal sizes and equal samples (16 MB at the start, middle and end); reading 100 GB would take an hour.
+fs_same() {
+	local a sa sb x y off
+	fs_path "$1"; [ -f "$FS_P" ] || die "not a file"; a=$FS_P
+	fs_path "$2"; [ -f "$FS_P" ] || die "not a file"
+	sa=$(stat -c %s -- "$a"); sb=$(stat -c %s -- "$FS_P")
+	[ "$(stat -c %d:%i -- "$a")" = "$(stat -c %d:%i -- "$FS_P")" ] && { printf '{"ok":true,"same":true,"how":"link"}\n'; return; }
+	[ "$sa" = "$sb" ] || { printf '{"ok":true,"same":false,"how":"size"}\n'; return; }
+	for off in 0 $((sa / 2)) $((sa > 16777216 ? sa - 16777216 : 0)); do
+		x=$(tail -c "+$((off + 1))" -- "$a" 2>/dev/null | head -c 16777216 | sha256sum); y=$(tail -c "+$((off + 1))" -- "$FS_P" 2>/dev/null | head -c 16777216 | sha256sum)
+		[ "$x" = "$y" ] || { printf '{"ok":true,"same":false,"how":"content"}\n'; return; }
+	done
+	printf '{"ok":true,"same":true,"how":"%s"}\n' "$( [ "$sa" -le 16777216 ] && echo content || echo samples)"
 }
 fs_put_abort() { fs_part "$1" "$2"; rm -f -- "$FS_PART"; reply true "aborted"; }
 
@@ -1039,9 +1083,114 @@ SQL
 	printf '{"ok":true,"jobs":%s}\n' "$out"
 }
 
-read -r verb a1 a2 a3 rest <<<"$*"
+# One JSON value out of the database, or die. @stdin SQL
+pg_json() {
+	local out
+	pg_from_env >/dev/null || die "no database settings"
+	out=$(PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=30000' pg_sql "$@") || die "database: ${out:0:200}"
+	printf '%s' "$out"
+}
+# What the server itself found wrong in its libraries (its "Library health"), newest first.
+lib_issues() {
+	local out; out=$(pg_json <<'SQL'
+SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (
+  SELECT i.kind, i.confidence, i.title, i.status, l.name AS library, m.file_path AS path, m.item_type AS type,
+         left(i.details::text, 1500) AS details, extract(epoch FROM i.first_seen_at)::bigint AS since, extract(epoch FROM i.last_seen_at)::bigint AS seen
+  FROM library_issues i JOIN libraries l ON l.id = i.library_id LEFT JOIN media_items m ON m.id = i.item_id
+  WHERE i.status = 'open' ORDER BY i.kind, i.last_seen_at DESC LIMIT 2000
+) x;
+SQL
+) || { printf '%s\n' "$out"; exit 2; }
+	printf '{"ok":true,"issues":%s}\n' "$out"
+}
+# Films and episodes with what is inside them, as the server read it: 1000 at a time from OFFSET.
+lib_media() {
+	[[ "${1:-0}" =~ ^[0-9]{1,7}$ ]] || die "bad offset"
+	local out; out=$(pg_json "off=${1:-0}" <<'SQL'
+SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (
+  SELECT m.id, m.title, m.item_type AS type, m.year, m.season_number AS season, m.episode_number AS episode, m.series_folder AS series, l.name AS library,
+         m.file_path AS path, m.file_size AS size, m.container, m.duration_seconds AS duration, m.bitrate_kbps AS bitrate, m.file_state AS state,
+         m.version_of AS "versionOf", m.probed_at IS NOT NULL AS probed, m.probe_error AS "probeError",
+         (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('t', s.stream_type, 'c', s.codec, 'p', s.profile, 'l', s.language, 'n', s.title, 'w', s.width, 'h', s.height,
+            'b', s.bit_depth, 'x', s.color_transfer, 'dv', s.dovi_profile, 'ch', s.channels, 'f', s.frame_rate, 'd', nullif(s.is_default, false), 'fc', nullif(s.is_forced, false), 'i', s.field_order)) ORDER BY s.stream_index)
+          FROM media_streams s WHERE s.media_item_id = m.id) AS streams
+  FROM media_items m JOIN libraries l ON l.id = m.library_id
+  WHERE l.library_type IN ('movies', 'tv_shows', 'concerts') AND m.file_path IS NOT NULL ORDER BY m.id LIMIT 1000 OFFSET :'off'::int
+) x;
+SQL
+) || { printf '%s\n' "$out"; exit 2; }
+	printf '{"ok":true,"media":%s}\n' "$out"
+}
+# How much room each library takes and what is left on every disk that holds one.
+lib_sizes() {
+	local out label kind root real first=1; out=$(pg_json <<'SQL'
+SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (
+  SELECT l.name, l.library_type AS type, count(m.id) AS items, coalesce(sum(m.file_size), 0)::bigint AS bytes, count(m.id) FILTER (WHERE m.file_size IS NULL) AS unknown,
+         coalesce(sum(m.file_size) FILTER (WHERE m.discovered_at > now() - interval '30 days'), 0)::bigint AS month
+  FROM libraries l LEFT JOIN media_items m ON m.library_id = l.id AND m.file_path IS NOT NULL AND m.file_state IS DISTINCT FROM 'missing'
+  GROUP BY l.id ORDER BY l.sort_order
+) x;
+SQL
+) || { printf '%s\n' "$out"; exit 2; }
+	printf '{"ok":true,"libraries":%s,"disks":[' "$out"
+	while IFS=$'\t' read -r label kind root; do
+		real=$(realpath -e -- "$root" 2>/dev/null) || continue
+		[ $first = 1 ] || printf ','; first=0
+		printf '{"label":%s,"kind":%s,"path":%s,%s}' "$(js "$label")" "$(js "$kind")" "$(js "$real")" "$(df -PB1 -- "$real" 2>/dev/null | awk 'NR==2{printf "\"dev\":\"%s\",\"size\":%s,\"free\":%s", $1, $2, $4}')"
+	done < <(fs_roots_raw)
+	printf ']}\n'
+}
+# How films were really played in the last 90 days, without who watched: per film, application and way of playing.
+lib_plays() {
+	local out; out=$(pg_json <<'SQL'
+SELECT jsonb_build_object(
+  'now', (SELECT count(*) FROM playback_sessions WHERE ended_at IS NULL AND last_heartbeat_at > now() - interval '3 minutes'),
+  'plays', (SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (
+    SELECT p.item_id AS id, m.title, m.file_path AS path, coalesce(p.app, p.client_name) AS app, p.platform, p.device_type AS device, p.play_method AS method, p.transcode_reasons AS reasons,
+           count(*) AS n, sum(p.stall_count) AS stalls, sum(p.dropped_frames) AS dropped, round(sum(p.watched_seconds))::bigint AS seconds, extract(epoch FROM max(p.started_at))::bigint AS last
+    FROM playback_sessions p JOIN media_items m ON m.id = p.item_id WHERE p.started_at > now() - interval '90 days'
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8 ORDER BY max(p.started_at) DESC LIMIT 3000) x),
+  'days', (SELECT coalesce(jsonb_agg(d), '[]'::jsonb) FROM (
+    SELECT to_char(started_at, 'YYYY-MM-DD') AS day, count(*) AS n, count(*) FILTER (WHERE play_method = 'transcode') AS transcoded, round(sum(watched_seconds))::bigint AS seconds
+    FROM playback_sessions WHERE started_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1) d));
+SQL
+) || { printf '%s\n' "$out"; exit 2; }
+	printf '{"ok":true,"data":%s}\n' "$out"
+}
+# Is a backup really worth something? Restore it into a new, empty database, count what is in it, drop that database.
+# The server's own database is only read, and only for comparing the numbers.
+db_test() {
+	local name=$1 file t rc rows
+	[[ "$name" =~ ^lisekmovie-db-[A-Za-z0-9._+-]{1,120}\.sql\.gz$ ]] || { echo "bad backup name"; return 2; }
+	file="$BACKUP_DIR/$name"; [ -f "$file" ] || { echo "no such backup: $name"; return 2; }
+	command -v psql >/dev/null || { echo "psql was not found."; return 1; }
+	pg_from_env || return 1
+	case "$PG_HOST" in localhost|127.0.0.1|::1|'') ;; *) echo "The database is not on this machine ($PG_HOST)."; return 1 ;; esac
+	updating && { echo "An update is running. Try again when it has finished."; return 1; }
+	echo "== checking $name"; gzip -t "$file" || { echo "the backup file is damaged"; return 1; }
+	local need free; need=$(( $(gzip -dc "$file" | wc -c) * 3 )); free=$(df -PB1 "$(runuser -u postgres -- psql -X -At -p "$PG_PORT" -c 'SHOW data_directory' 2>/dev/null || echo /)" 2>/dev/null | awk 'NR==2{print $4}')
+	[ "${free:-0}" -gt $((need + 1073741824)) ] || { echo "Not enough free space for the test."; return 1; }
+	t="lisek_panel_test_$(date +%s)"
+	local su=(runuser -u postgres -- psql -X -q -At -p "$PG_PORT" -v ON_ERROR_STOP=1)
+	echo "== restoring into a temporary database $t (the server keeps running)"
+	"${su[@]}" -d postgres -c "CREATE DATABASE $t OWNER $PG_USER" || return 1
+	trap '"${su[@]}" -d postgres -c "DROP DATABASE IF EXISTS '"$t"'" >/dev/null 2>&1' EXIT
+	{ printf 'SET ROLE %s;\n' "$PG_USER"; gzip -dc "$file"; } | PGOPTIONS='-c client_min_messages=warning' nice -n 15 "${su[@]}" -o /dev/null --single-transaction -d "$t" -f - 2>&1 | tail -n 10
+	rc=${PIPESTATUS[1]}
+	if [ "$rc" = 0 ]; then
+		local q="SELECT 'users ' || (SELECT count(*) FROM users) || ' libraries ' || (SELECT count(*) FROM libraries) || ' items ' || (SELECT count(*) FROM media_items)"
+		if rows=$("${su[@]}" -d "$t" -c "$q" 2>&1); then echo "== in the backup: $rows"; echo "== on the server now: $("${su[@]}" -d "$PG_DB" -c "$q" 2>&1)"; else echo "$rows"; rc=1; fi
+	fi
+	"${su[@]}" -d postgres -c "DROP DATABASE IF EXISTS $t" && echo "== temporary database removed"
+	trap - EXIT
+	[ "$rc" = 0 ] && echo "== test passed" || echo "== test failed (exit $rc)"
+	return "$rc"
+}
+
+read -r verb a1 a2 a3 a4 rest <<<"$*"
 [ -z "${rest:-}" ] || die "too many arguments"
-case "$verb" in fs-put|fs-put-done|fs-read) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
+[ "$verb" = fs-put ] || [ -z "${a4:-}" ] || die "too many arguments"
+case "$verb" in fs-put|fs-put-done|fs-read|fs-place) ;; *) [ -z "${a3:-}" ] || die "too many arguments" ;; esac
 case "$verb" in
 	version) printf '{"helper":%s}\n' "$HELPER_VERSION" ;;
 	server)
@@ -1094,6 +1243,14 @@ case "$verb" in
 	lib-scans) lib_scans ;;
 	lib-has) lib_has "$a1" ;;
 	lib-types) lib_types ;;
+	lib-issues) lib_issues ;;
+	lib-media) lib_media "${a1:-0}" ;;
+	lib-sizes) lib_sizes ;;
+	lib-plays) lib_plays ;;
+	db-test) db_test "$a1" ;;
+	fs-tree) fs_tree "$a1" ;;
+	fs-same) fs_same "$a1" "$a2" ;;
+	fs-place) fs_place "$a1" "$a2" "$a3" ;;
 	fs-roots) install -d -m 0755 "$UPLOAD_DIR" 2>/dev/null && { su=$(server_user); [ "$su" != root ] && chown "$su:" "$UPLOAD_DIR" 2>/dev/null; }; fs_roots ;;
 	fs-ls) fs_ls "$a1" ;;
 	fs-mkdir) fs_mkdir "$a1" ;;
@@ -1109,7 +1266,7 @@ case "$verb" in
 	fs-probe) fs_probe "$a1" ;;
 	fs-seek) fs_seek "$a1" "${a2:-}" ;;
 	fs-play) fs_play "$a1" "${a2:-}" ;;
-	fs-put) fs_put "$a1" "$a2" "${a3:-}" ;;
+	fs-put) fs_put "$a1" "$a2" "${a3:-}" "${a4:-}" ;;
 	fs-put-done) fs_put_done "$a1" "$a2" "${a3:-}" ;;
 	fs-put-abort) fs_put_abort "$a1" "$a2" ;;
 	mb-backup) mb_backup "${a1:-}" ;;

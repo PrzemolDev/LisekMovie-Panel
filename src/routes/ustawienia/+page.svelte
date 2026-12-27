@@ -154,6 +154,38 @@
 		</section>
 	{/if}
 
+	{#if tab === 'filmy'}
+		<section class="section" id="tmdb">
+			<header><h2>{tr('Klucz TMDB')}</h2></header>
+			<div class="card tmdb">
+				<p>{#if data.tmdb.present}<Status s="ok" text="ustawiony" /> {tr('(wartość nigdy nie jest pokazywana)')}{:else}<Status s="info" text="brak" />{/if}</p>
+				<p class="small">{tr('Z kluczem przy dodawaniu filmów widać plakat, krótki opis i czas trwania, a panel wie, ile odcinków ma serial. Bez klucza dodawanie też działa: numer filmu panel znajdzie w Wikidata.')}</p>
+				{#if data.tmdb.admin}
+					<details open={!data.tmdb.present}><summary class="small">{tr('Skąd wziąć darmowy klucz')}</summary>
+						<ol class="small">
+							<li>{tr('Załóż konto na themoviedb.org i zaloguj się.')}</li>
+							<li>{tr('Otwórz')} <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">{tr('ustawienia API')}</a> {tr('i poproś o klucz do użytku osobistego.')}</li>
+							<li>{tr('Skopiuj „API Key” i wklej go niżej. Działa od razu.')}</li>
+						</ol>
+					</details>
+					{#if data.tmdb.blocked}<p class="small mute">{tr(data.tmdb.blocked)}</p>{:else}
+						<form method="POST" action="?/tmdb{at}" use:enhance>
+							<label for="tmdb-key">{tr('Klucz TMDB')}</label>
+							<input id="tmdb-key" name="key" type="password" autocomplete="off" spellcheck="false" />
+							{#if form?.tmdb}<p class={form.tmdb.ok ? 'ok' : 'err'} role={form.tmdb.ok ? 'status' : 'alert'}>{tr(form.tmdb.text)}</p>{/if}
+							<div class="btns">
+								<button name="do" value="test"><Icon name="refresh" size={16} />{tr('Sprawdź')}</button>
+								<button class="primary" name="do" value="save"><Icon name="check" size={16} />{tr('Zapisz klucz')}</button>
+								{#if data.tmdb.present}<button name="do" value="remove">{tr('Usuń klucz')}</button>{/if}
+							</div>
+						</form>
+					{/if}
+				{/if}
+				<p class="xs mute">{tr('Panel wysyła do TMDB tylko tytuł, rok albo numer filmu. Klucz jest zapisany na komputerze z panelem i nie trafia do przeglądarki.')} This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+			</div>
+		</section>
+	{/if}
+
 	{#if tab === 'repozytoria'}
 		<section class="section">
 			<header><h2>{tr("Repozytoria")}</h2><Help text="Lista repozytoriów, które panel obserwuje. Usunięcie z listy nic nie zmienia na GitHubie, panel po prostu przestaje je pokazywać." /></header>
@@ -390,6 +422,9 @@
 </div>
 
 <style>
+	.tmdb form { display: grid; gap: 8px; max-width: 560px; }
+	.tmdb .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+	.tmdb .btns button { min-height: 44px; }
 	.upd { margin: 12px 0; }
 	.upd .log { max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 	.card h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
