@@ -5,7 +5,7 @@ import { getSetting, setSetting } from './db.js';
 import { deviceHistory } from './devices.js';
 import { explainAgent } from './host.js';
 import { compareCopies, describe, polish, polishText } from '../media-facts.js';
-import { PLAYERS, compatibility, factsOf, findTwice, groupIssues, issueKey, name, outlook, showOf } from '../library.js';
+import { PLAYERS, compatibility, factsOf, findTwice, groupIssues, issueKey, name, outlook, realGaps, showOf } from '../library.js';
 
 /** @typedef {import('../library.js').Item} Item */
 const KEEP = 5 * 60000, PAGES = 40, LIST = 300;
@@ -58,8 +58,8 @@ export function hide(what, by) {
 export async function health() {
 	const [list, { all, cut }] = await Promise.all([issues(), items()]), hidden = hiddenList();
 	const lost = all.filter((m) => m.state === 'missing').map((m) => ({ kind: 'missing', title: name(m), library: m.library, path: m.path, details: {}, since: 0 }));
-	const found = [...list, ...lost], groups = groupIssues(found, new Set(hidden.map((h) => h.key)));
-	/** Films one by one, episodes by series. @type {Map<string, { title: string, library: string, path: string, n: number }>} */
+	const found = realGaps([...list, ...lost], all), groups = groupIssues(found, new Set(hidden.map((h) => h.key)));
+	/** Films one by one, episodes by series; `langs`: what the files say about their sound. @type {Map<string, { title: string, library: string, path: string, n: number, langs: string[] }>} */
 	const foreign = new Map();
 	let untold = 0;
 	const there = all.filter((m) => m.state !== 'missing' && m.type !== 'concert');
@@ -68,8 +68,9 @@ export async function health() {
 		if (!f || p.voice || p.subs) continue;
 		if (f.audio.some((a) => !a.lang) || f.subs.some((s) => !s.lang)) { untold++; continue; }
 		const key = m.type === 'episode' ? `${m.library}|${m.series}` : m.id, o = foreign.get(key);
-		if (o) o.n++;
-		else foreign.set(key, { title: m.type === 'episode' ? showOf(m) : name(m), library: m.library, path: m.path, n: 1 });
+		const langs = f.audio.map((a) => a.lang.toUpperCase());
+		if (o) { o.n++; o.langs = [...new Set([...o.langs, ...langs])]; }
+		else foreign.set(key, { title: m.type === 'episode' ? showOf(m) : name(m), library: m.library, path: m.path, n: 1, langs: [...new Set(langs)] });
 	}
 	const open = new Set(found.map(issueKey));
 	return {
@@ -84,8 +85,9 @@ export async function health() {
 export async function twice() {
 	const { all, cut } = await items(), list = findTwice(all);
 	const copy = (/** @type {Item} */ m) => { const facts = factsOf(m); return { facts, polish: polish(facts, { name: m.path.split('/').pop() }), size: m.size ?? 0 }; };
+	const real = list.filter((t) => t.how === 'same' || t.how === 'copies');
 	return {
-		cut, extra: list.filter((t) => t.how !== 'versions').reduce((s, t) => s + t.extra, 0), count: list.filter((t) => t.how !== 'versions').length, versions: list.filter((t) => t.how === 'versions').length,
+		cut, extra: real.reduce((s, t) => s + t.extra, 0), count: real.length, slips: list.filter((t) => t.how === 'season' || t.how === 'number').length, versions: list.filter((t) => t.how === 'versions').length,
 		list: list.slice(0, LIST).map((t) => {
 			const c = t.copies.map(copy), cmp = c.length === 2 ? compareCopies(c[0], c[1]) : null;
 			return { ...t, compare: cmp, copies: t.copies.map((m, i) => ({ path: m.path, size: m.size, text: c[i].facts ? describe(/** @type {any} */ (c[i].facts)) : '', polish: c[i].facts ? polishText(c[i].polish).text : '' })) };

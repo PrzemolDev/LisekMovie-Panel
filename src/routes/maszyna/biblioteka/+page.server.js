@@ -4,7 +4,7 @@ import { fail } from '@sveltejs/kit';
 import { app } from '#lib/server/app.js';
 import { audit, setSetting } from '#lib/server/db.js';
 import { cleanPath, fsRoots } from '#lib/server/files.js';
-import { LIMITS, diskLimitsOk, pathArg, useDiskLimits } from '#lib/server/host.js';
+import { LIMITS, diskLimitsOk, pathArg, setupCommand, useDiskLimits } from '#lib/server/host.js';
 import { devices, forgetLibrary, health, hide, space, twice } from '#lib/server/library.js';
 import { machineAct, machineRead } from '#lib/server/machine.js';
 import { guessType } from '#lib/media-names.js';
@@ -16,7 +16,7 @@ export async function load({ depends, url }) {
 	const { host, actionsEnabled } = app(), view = url.searchParams.get('widok') ?? '', v = view in VIEWS ? view : 'stan';
 	if (!host.config.configured) return { configured: false, view: v };
 	const st = host.get().status, agent = st?.agent ?? 0;
-	if (st && (!st.rootHelper || agent < 13)) return { configured: true, view: v, old: true, root: !!st.rootHelper };
+	if (st && (!st.rootHelper || agent < 13)) return { configured: true, view: v, old: true, own: setupCommand().startsWith('npm'), setup: [setupCommand(), setupCommand('--root')] };
 	const [fr, types] = v === 'stan' ? await Promise.all([fsRoots(), machineRead('lib-types', { ttlMs: 60000 })]) : [{ roots: [] }, {}];
 	const roots = fr.roots.filter((/** @type {any} */ r) => r.kind === 'media' && r.exists !== false).map((/** @type {any} */ r) => ({ label: r.label, path: r.path, type: /** @type {any} */ (types).libraries?.find((/** @type {any} */ l) => l.paths?.some((/** @type {string} */ p) => p.replace(/\/+$/, '') === r.path))?.type ?? guessType(r.label) })).filter((/** @type {any} */ r) => ['movies', 'tv_shows'].includes(r.type));
 	return { configured: true, view: v, actionsEnabled, roots, limits: { warn: LIMITS.disk, bad: LIMITS.diskBad }, result: VIEWS[v]().catch((e) => ({ error: /** @type {Error} */ (e).message })) };

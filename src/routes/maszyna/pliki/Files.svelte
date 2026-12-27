@@ -9,7 +9,7 @@
 	import { ago, bytes, plural } from '#lib/format.js';
 	import { canDo, roleBlock } from '#lib/roles.js';
 	import { SUBS, ext, kindOf, stem } from '#lib/file-kinds.js';
-	import { nameHint, niceName, parseName } from '#lib/media-names.js';
+	import { freeNumber, nameHint, niceName, parseName } from '#lib/media-names.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { findLeft, resumeKnown, up } from '#lib/uploads.svelte.js';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -177,7 +177,7 @@
 		dlg?.showModal();
 	}
 	const things = (/** @type {string[]} */ n) => (n.length === 1 ? `„${n[0]}”` : `${n.length} ${plural(n.length, 'rzecz', 'rzeczy', 'rzeczy')}`);
-	const suggestion = (/** @type {string} */ name) => niceName(parseName(stem(name)));
+	const suggestion = (/** @type {string} */ name) => niceName(parseName(freeNumber(stem(name))));
 	const needsCode = $derived(ask?.what === 'trash' && guarded);
 	const blocked = $derived(ask?.what === 'move' && to === data.dir ? 'Wybierz inny folder niż ten, w którym to teraz jest.' : null);
 	const sent = () => {

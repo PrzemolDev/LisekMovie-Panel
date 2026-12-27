@@ -2,7 +2,7 @@
 // that are there twice, what each app will do with a file, and when a disk runs out. Pure functions, no asking.
 import { fold, langOf, resolution } from './media-facts.js';
 import { stem } from './file-kinds.js';
-import { cutOf, foldTitle, takeIds } from './media-names.js';
+import { cutOf, foldTitle, freeNumber, parseName, seasonOf, showName, takeIds } from './media-names.js';
 
 /** @typedef {{ t: string, c?: string, p?: string, l?: string, n?: string, w?: number, h?: number, b?: number, x?: string, dv?: number, ch?: number, f?: number, d?: boolean, fc?: boolean, i?: string }} Stream one row of the helper's lib-media */
 /** @typedef {{ id: string, title: string, type: string, year: number|null, season: number|null, episode: number|null, series: string|null, library: string, path: string, size: number|null, container: string|null, duration: number|null, bitrate: number|null, state: string|null, versionOf: string|null, probed: boolean, probeError: string|null, streams: Stream[]|null }} Item */
@@ -37,20 +37,23 @@ export const ISSUES = /** @type {Record<string, { label: string, level: 'bad'|'w
 	unreadable: { label: 'Plik nie daje się odczytać', level: 'bad', next: 'Plik jest uszkodzony albo niedokończony. Wgraj go jeszcze raz.' },
 	decode_warnings: { label: 'Błędy w obrazie albo dźwięku', level: 'warn', next: 'Obejrzyj kawałek. Jeśli obraz się psuje, wgraj inną kopię.' },
 	pictures_failed: { label: 'Nie udało się pobrać obrazków', level: 'info', next: 'Serwer spróbuje jeszcze raz przy odświeżaniu biblioteki.' },
-	missing_artwork: { label: 'Brak plakatu, baneru albo logo', level: 'info', next: 'Dodaj obrazek w edytorze filmu na stronie serwera albo wgraj plik poster.jpg do folderu filmu.' },
+	missing_artwork: { label: 'Brak plakatu', level: 'warn', next: 'Dodaj obrazek w edytorze filmu na stronie serwera albo wgraj plik poster.jpg do folderu filmu.' },
+	missing_extras: { label: 'Jest plakat, brakuje baneru albo logo', level: 'info', next: 'To tylko dodatki. Bez baneru tło na stronie filmu jest puste, a zamiast logo widać zwykły tytuł.' },
 	unmatched: { label: 'Serwer nie rozpoznał tytułu', level: 'warn', next: 'Na stronie serwera otwórz ten tytuł i wybierz „Popraw dopasowanie”.' },
 	doubtful_match: { label: 'Niepewne dopasowanie', level: 'warn', next: 'Sprawdź na stronie serwera, czy to na pewno ten film.' },
 	wrong_name_id: { label: 'Numer w nazwie należy do innego filmu', level: 'warn', next: 'Popraw dopasowanie na stronie serwera. Nazwy pliku na razie nie zmieniaj, bo postęp oglądania zostałby przy starej.' },
 	duplicate_series: { label: 'Ten sam serial dwa razy', level: 'warn', next: 'Na stronie serwera możesz połączyć je w jeden.' },
 	duplicate_movie: { label: 'Ten sam film dwa razy', level: 'info', next: 'Porównanie kopii jest w zakładce Powtórki.' },
 	duplicate_episode: { label: 'Ten sam odcinek dwa razy', level: 'info', next: 'Porównanie kopii jest w zakładce Powtórki.' },
+	wrong_season: { label: 'Zły numer sezonu w nazwie pliku', level: 'warn', next: 'To raczej różne odcinki, nie powtórki. Niczego nie usuwaj. Plik leży w folderze innego sezonu, niż ma w nazwie, a serwer wierzy nazwie.' },
+	shared_number: { label: 'Różne filmy z tym samym numerem', level: 'warn', next: 'Nazwy są różne, a numer ten sam. Sprawdź, czy to na pewno jeden film. Jeśli nie, jeden folder ma zły numer.' },
 	same_file: { label: 'Ten sam plik w dwóch miejscach', level: 'info', next: 'Porównanie kopii jest w zakładce Powtórki.' },
-	no_episode_number: { label: 'Odcinek bez numeru', level: 'warn', next: 'Serwer nie wie, który to odcinek. Popraw go w edytorze na stronie serwera.' },
+	no_episode_number: { label: 'Odcinek bez numeru', level: 'warn', next: 'Serwer pominął ten plik i nie ma go w bibliotece. Popraw nazwę w zakładce Pliki, np. na S01E02. Po numerze musi być spacja.' },
 	film_among_series: { label: 'Film w bibliotece seriali', level: 'warn', next: 'Powinien leżeć w bibliotece filmów.' },
 	series_among_films: { label: 'Serial w bibliotece filmów', level: 'warn', next: 'Powinien leżeć w bibliotece seriali.' },
 	extra_as_item: { label: 'Zwiastun albo dodatek pokazany jako film', level: 'info', next: 'Przenieś go do podfolderu „extras” obok filmu.' },
 	empty_folder: { label: 'Pusty folder', level: 'info', next: 'Możesz go usunąć w zakładce Pliki. Trafi do kosza.' },
-	numbering_gap: { label: 'Brakuje odcinków w środku sezonu', level: 'info', next: 'Dodaj brakujące odcinki, jeśli je masz.' },
+	numbering_gap: { label: 'Brakuje odcinków w sezonie', level: 'info', next: 'Dodaj brakujące odcinki, jeśli je masz.' },
 	missing: { label: 'Serwer nie widzi pliku', level: 'warn', next: 'Plik zniknął albo ma nową nazwę. Jeśli zmieniła się nazwa, połącz go na stronie serwera w „Pliki”, żeby nie stracić postępu.' }
 });
 const LEVELS = { bad: 0, warn: 1, info: 2 };
@@ -58,16 +61,66 @@ const LEVELS = { bad: 0, warn: 1, info: 2 };
 /** What a problem is known by when it is hidden: it stays hidden after the next scan. @param {Issue} i */
 export const issueKey = (i) => `${i.kind}|${i.path || i.details?.path || `${i.library}/${i.title}`}`;
 
+/**
+ * Why files that the server or a number calls the same are probably not: "parts" of one film, an episode lying in
+ * another season's folder than its name says ("season"), or films with other names or years and one number ("number").
+ * @param {string[]} paths @returns {'parts'|'season'|'number'|null}
+ */
+export function notTwice(paths) {
+	const at = paths.map((p) => { const parts = p.split('/'), file = stem(parts.pop() ?? ''), folder = parts.pop() ?? ''; return { file, folder, p: parseName(file) }; });
+	if (at.some((x) => x.p.type === 'episode' && seasonOf(x.folder) != null && seasonOf(x.folder) !== x.p.season)) return 'season';
+	const discs = at.map((x) => /CD\d+$/.exec(cutOf(x.file))?.[0]);
+	if (discs.every(Boolean) && new Set(discs).size === at.length) return 'parts';
+	const names = at.map((x) => (x.p.type === 'movie' ? { title: foldTitle(showName(x.folder).name), year: x.p.year ?? showName(x.folder).year } : null));
+	const [a, b] = names;
+	if (names.length !== 2 || !a?.title || !b?.title || Object.keys(takeIds(at[0].folder).ids).length === 0) return null;
+	const alike = a.title.includes(b.title) || b.title.includes(a.title);
+	return !alike || (a.year && b.year && Math.abs(a.year - b.year) > 1) ? 'number' : null;
+}
+
+/** The kind a problem is shown under, or null when it is none. @param {Issue} i */
+function kindOf(i) {
+	const d = i.details ?? {};
+	if (i.kind === 'missing_artwork') return Array.isArray(d.missing) && !d.missing.includes('poster') ? 'missing_extras' : i.kind;
+	if (i.kind !== 'duplicate_movie' && i.kind !== 'duplicate_episode') return i.kind;
+	const why = notTwice((Array.isArray(d.members) ? d.members : []).map((/** @type {any} */ m) => String(m.path ?? '')));
+	return why === 'parts' ? null : why === 'season' ? 'wrong_season' : why === 'number' ? 'shared_number' : i.kind;
+}
+
+/**
+ * Gaps that are none: a season that counts on from the one before ("season 2 begins with 13"), and episodes that lie
+ * there under a name the server cannot read, which is a problem of its own.
+ * @param {Issue[]} issues @param {Item[]} items @returns {Issue[]}
+ */
+export function realGaps(issues, items) {
+	const folderOf = (/** @type {string} */ p) => { const d = p.split('/').slice(0, -1); return seasonOf(d.at(-1) ?? '') == null ? d.join('/') : d.slice(0, -1).join('/'); };
+	/** Seasons of each series' folder with their first and last number. @type {Map<string, Map<number, [number, number]>>} */
+	const shows = new Map();
+	for (const m of items) if (m.type === 'episode' && m.season != null && m.episode != null && m.state !== 'missing') {
+		const f = folderOf(m.path), s = shows.get(f) ?? new Map(), last = parseName(stem(m.path.split('/').pop() ?? '')), end = last.type === 'episode' && last.last && last.last - m.episode < 10 ? Math.max(last.last, m.episode) : m.episode, o = s.get(m.season);
+		s.set(m.season, [Math.min(o?.[0] ?? m.episode, m.episode), Math.max(o?.[1] ?? end, end)]);
+		shows.set(f, s);
+	}
+	const unread = issues.filter((i) => i.kind === 'no_episode_number').map((i) => { const path = i.path || String(i.details?.path ?? ''), p = parseName(freeNumber(stem(path.split('/').pop() ?? ''))); return p.type === 'episode' ? `${folderOf(path)}|${p.season}|${p.episode}` : ''; });
+	return issues.flatMap((i) => {
+		const list = i.details?.missing, season = i.details?.season;
+		if (i.kind !== 'numbering_gap' || !Array.isArray(list) || !i.path) return [i];
+		const f = folderOf(i.path), s = shows.get(f), first = s?.get(season)?.[0] ?? 1, before = s?.get(season - 1)?.[1] ?? 0;
+		const missing = list.filter((n) => !(before && first > before && n < first) && !unread.includes(`${f}|${season}|${n}`));
+		return missing.length ? [{ ...i, details: { ...i.details, missing } }] : [];
+	});
+}
+
 /** Problems by kind, the worst first. @param {Issue[]} issues @param {Set<string>} [hidden] */
 export function groupIssues(issues, hidden = new Set()) {
 	/** @type {Map<string, { kind: string, label: string, level: 'bad'|'warn'|'info', next: string, list: (Issue & { key: string, more: string })[] }>} */
 	const by = new Map();
 	for (const i of issues) {
-		const key = issueKey(i);
-		if (hidden.has(key)) continue;
-		const about = ISSUES[i.kind] ?? { label: i.kind.replaceAll('_', ' '), level: 'info', next: '' };
-		if (!by.has(i.kind)) by.set(i.kind, { kind: i.kind, ...about, list: [] });
-		by.get(i.kind)?.list.push({ ...i, key, more: moreOf(i) });
+		const key = issueKey(i), kind = kindOf(i);
+		if (!kind || hidden.has(key)) continue;
+		const about = ISSUES[kind] ?? { label: kind.replaceAll('_', ' '), level: 'info', next: '' };
+		if (!by.has(kind)) by.set(kind, { kind, ...about, list: [] });
+		by.get(kind)?.list.push({ ...i, key, more: moreOf(i) });
 	}
 	return [...by.values()].sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || b.list.length - a.list.length);
 }
@@ -77,6 +130,7 @@ const ART = /** @type {Record<string, string>} */ ({ poster: 'plakatu', backdrop
 function moreOf(i) {
 	const d = i.details ?? {}, list = Array.isArray(d.missing) ? d.missing : null;
 	if (i.kind === 'numbering_gap' && list) return `Sezon ${d.season}, brakuje: ${list.slice(0, 12).join(', ')}${list.length > 12 ? '…' : ''}`;
+	if (d.season != null && d.episode != null) return `S${two(d.season)}E${two(d.episode)}`;
 	if (i.kind === 'missing_artwork' && list) return `Nie ma: ${list.map((/** @type {string} */ x) => ART[x] ?? x).join(', ')}`;
 	return '';
 }
@@ -84,9 +138,10 @@ function moreOf(i) {
 // ---- The same thing twice ----
 
 /** @typedef {{ item: Item, facts: import('./media-facts.js').Facts|null }} Copy */
-/** @typedef {{ key: string, title: string, library: string, type: string, how: 'same'|'copies'|'versions', extra: number, copies: Item[] }} Twice */
+/** @typedef {{ key: string, title: string, library: string, type: string, how: 'same'|'copies'|'versions'|'season'|'number', extra: number, copies: Item[] }} Twice */
 /**
  * Films and episodes the library has more than once. "same": probably one file twice, "copies": two files of one film,
+ * "season" and "number": rather different episodes or films with a slip in the name (notTwice),
  * "versions": the server already shows them as versions of one film, or they are different cuts, so all is well.
  * @param {Item[]} items @returns {Twice[]}
  */
@@ -111,7 +166,8 @@ export function findTwice(items) {
 		const copies = all.toSorted((a, b) => (b.size ?? 0) - (a.size ?? 0)), cuts = new Set(copies.map((m) => cutOf(stem(m.path.split('/').pop() ?? ''))));
 		const ids = new Set(copies.map((m) => m.id)), joined = copies.filter((m) => m.versionOf && ids.has(m.versionOf)).length >= copies.length - 1;
 		const same = copies.every((m) => m.size && m.size === copies[0].size && Math.abs((m.duration ?? 0) - (copies[0].duration ?? 0)) < 1);
-		out.push({ key, title: name(copies[0]), library: copies[0].library, type: copies[0].type, how: same ? 'same' : joined || cuts.size === copies.length ? 'versions' : 'copies', extra: copies.slice(1).reduce((s, m) => s + (m.size ?? 0), 0), copies });
+		const not = same ? null : notTwice(copies.map((m) => m.path));
+		out.push({ key, title: name(copies[0]), library: copies[0].library, type: copies[0].type, how: same ? 'same' : not === 'season' || not === 'number' ? not : joined || cuts.size === copies.length ? 'versions' : 'copies', extra: copies.slice(1).reduce((s, m) => s + (m.size ?? 0), 0), copies });
 	}
 	return out.sort((a, b) => Number(a.how === 'versions') - Number(b.how === 'versions') || b.extra - a.extra);
 }

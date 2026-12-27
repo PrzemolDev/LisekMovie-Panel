@@ -2,7 +2,7 @@
 // The layout (lisek-metadata/src/layout.rs): "Show (2011) [tmdbid-1399]" with poster.jpg, backdrop.jpg, logo.png and
 // season01-poster.jpg, in it "Season 01" with the episodes. The number in a file's name wins over the folder's.
 import { stem } from './file-kinds.js';
-import { bareEpisode, folderName, idTag, inTurn, innerDirs, isFilm, parseName, pictureFlaws, seasonOf, showName, takeIds } from './media-names.js';
+import { bareEpisode, folderName, freeNumber, idTag, inTurn, innerDirs, isFilm, parseName, pictureFlaws, seasonOf, showName, takeIds } from './media-names.js';
 
 /** @typedef {import('./media-names.js').Entry} Entry */
 /** @typedef {import('./media-names.js').Checked & { episodes: number }} Show */
@@ -50,7 +50,8 @@ export function checkShow(path, entries, dirs, { canRead = true } = {}) {
 	}
 
 	const bareYear = show.year ? null : /[\s_.[]((?:19|20)\d{2})\]?\s*$/.exec(rest)?.[1];
-	if (!show.year) say('warn', 'year', bareYear ? `Rok w nazwie folderu zapisz w nawiasie: (${bareYear}).` : 'W nazwie folderu nie ma roku, np. (1999).');
+	// With its number the server knows the series without a year.
+	if (!show.year) say(Object.keys(ids).length ? 'info' : 'warn', 'year', bareYear ? `Rok w nazwie folderu zapisz w nawiasie: (${bareYear}).` : 'W nazwie folderu nie ma roku, np. (1999).');
 	const odd = [...rest.matchAll(/[[{]([^\]}]*)[\]}]/g)].map((m) => m[1].trim()).find((t) => t && !/^\d{4}$/.test(t));
 	if (!Object.keys(ids).length) say('warn', 'id', odd ? `W nawiasie jest „${odd}”, a serwer szuka tam numeru serialu, np. [tmdbid-00000] z numerem tego serialu zamiast zer.` : 'Brakuje numeru serialu w nawiasie kwadratowym, np. [tmdbid-00000] z numerem tego serialu zamiast zer.');
 
@@ -65,25 +66,36 @@ export function checkShow(path, entries, dirs, { canRead = true } = {}) {
 		if (half.length) say('bad', 'film', `Plik „${half[0].name}” nie jest skończony: pobieranie albo wgrywanie przerwano.`);
 		if (empty.length) say('bad', 'film', `Plik „${empty[0].name}” jest pusty.`);
 		if (!films.length && !half.length && where) say('warn', 'film', list.some((e) => /\.(rar|zip|7z|r\d\d|iso)$/i.test(e.name)) ? `W folderze „${where}” jest tylko archiwum (np. RAR albo ISO). Trzeba je rozpakować.` : `W folderze „${where}” nie ma żadnego odcinka.`);
-		const lost = [], strange = [];
+		const lost = [], glued = [], strange = [];
 		for (const e of films) {
 			const p = parseName(stem(e.name)), bare = p.type === 'episode' ? null : bareEpisode(stem(e.name));
 			if (p.type !== 'episode' && DAY.test(e.name)) continue; // a daily show: the day is its number
-			if (p.type !== 'episode' && (bare == null || season == null)) { lost.push(e.name); continue; }
+			const g = p.type === 'episode' || !(bare == null || season == null) ? null : parseName(freeNumber(stem(e.name)));
+			if (g?.type === 'episode') {
+				// The server cannot read it, but the episode is not missing.
+				glued.push(e.name);
+				const have = seasons.get(g.season) ?? new Map();
+				seasons.set(g.season, have);
+				if (!have.has(g.episode)) have.set(g.episode, []);
+				continue;
+			}
+			if (g) { lost.push(e.name); continue; }
 			const s = p.type === 'episode' ? p.season : /** @type {number} */ (season), from = p.type === 'episode' ? p.episode : /** @type {number} */ (bare);
 			if (season != null && s !== season) strange.push(e.name);
 			const have = seasons.get(s) ?? new Map();
 			seasons.set(s, have);
 			// "S01E02-E03" holds both; a wild end is a slip, not a hundred episodes.
 			const to = p.type === 'episode' && p.last && p.last > from && p.last - from < 10 ? p.last : from;
-			for (let i = from; i <= to; i++) have.set(i, [...(have.get(i) ?? []), e.name]);
+			for (let i = from; i <= to; i++) have.set(i, [...(have.get(i) ?? []), ...(season != null && s !== season ? [] : [e.name])]); // a wrong season is a slip in the name, not the same episode twice
 		}
+		if (glued.length) say('bad', 'number', `Między numerem odcinka a dalszym tekstem brakuje spacji (${glued.length}), np. „${glued[0]}”. Serwer pomija takie pliki.`);
 		if (lost.length) say('bad', 'number', lost.length === 1 ? `Plik „${lost[0]}” nie ma numeru odcinka, np. S01E02. Serwer go nie rozpozna.` : `Plików bez numeru odcinka, np. S01E02: ${lost.length}. Pierwszy to „${lost[0]}”. Serwer ich nie rozpozna.`);
 		if (strange.length) say('warn', 'number', `W folderze „${where}” są pliki z numerem innego sezonu (${strange.length}), np. „${strange[0]}”. Serwer wierzy nazwie pliku.`);
 	};
 	const loose = files.filter(isFilm);
 	read(files, null, '');
-	if (loose.length) say('warn', 'season', `Odcinki leżą bez folderu sezonu (${loose.length}). Powinien być np. „Season 01”.`);
+	// The season in the file's name is enough for the server.
+	if (loose.length) say(loose.every((e) => parseName(stem(e.name)).type === 'episode') ? 'info' : 'warn', 'season', `Odcinki leżą bez folderu sezonu (${loose.length}). Powinien być np. „Season 01”.`);
 	for (const d of dirs) {
 		const n = seasonOf(d.name);
 		if (n == null && d.entries.some(isFilm)) say('warn', 'season', `Folder „${d.name}” nie wygląda na sezon. Powinien się nazywać np. „Season 01”.`);

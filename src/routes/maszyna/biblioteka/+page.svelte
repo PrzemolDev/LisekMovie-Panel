@@ -51,7 +51,7 @@
 	}
 	let withVersions = $state(false);
 	const pairs = $derived(data.view === 'powtorki' && r?.list ? r.list.filter((/** @type {any} */ t) => withVersions || t.how !== 'versions') : []);
-	const HOW = /** @type {Record<string, [string, string]>} */ ({ same: ['info', 'Prawdopodobnie ten sam plik dwa razy'], copies: ['info', 'Dwie kopie jednego filmu'], versions: ['ok', 'Wersje jednego filmu, tak ma być'] });
+	const HOW = /** @type {Record<string, [string, string]>} */ ({ same: ['info', 'Prawdopodobnie ten sam plik dwa razy'], copies: ['info', 'Dwie kopie jednego filmu'], versions: ['ok', 'Wersje jednego filmu, tak ma być'], season: ['warn', 'To raczej różne odcinki. Jeden leży w folderze innego sezonu, niż ma w nazwie. Nie usuwaj żadnego.'], number: ['warn', 'Nazwy są różne, a numer ten sam. Sprawdź, czy to na pewno jeden film.'] });
 
 	// ---- devices ----
 	let app = $state('all'), find = $state(''), shown = $state(40);
@@ -71,7 +71,7 @@
 {:else if data.old}
 	<section class="section"><header><h1>{tr('Biblioteka')}</h1></header>
 		<Verdict v={{ level: 'info', title: 'Zaktualizuj agenta na maszynie', text: 'Ta strona potrzebuje agenta i pomocnika administratora w wersji 13.' }} />
-		<p>{tr('W folderze panelu uruchom po kolei:')}</p><p><code>npm run host-setup</code></p><p><code>npm run host-setup -- --root</code></p></section>
+		<p>{tr(data.own ? 'W folderze panelu uruchom po kolei:' : 'Połącz się z maszyną przez SSH i wklej po kolei. Hasła nie widać podczas wpisywania.')}</p>{#each data.setup ?? [] as c}<p><code class="cmdline">{c}</code></p>{/each}</section>
 {:else if checking}
 	<section class="section"><header><h1>{tr('Nazwy i plakaty')}: {checking.label}</h1></header>
 		<LibraryCheck root={checking} href={(p) => `/maszyna/pliki?p=${encodeURIComponent(p)}`} back={() => (checking = null)} /></section>
@@ -107,9 +107,9 @@
 			{/each}
 			{#if r.foreignCount}
 				<article class="card lvl-info">
-					<h2><Icon name="language" size={18} />{tr('Bez polskiego dźwięku i napisów w pliku')} <span class="mute">({r.foreignCount})</span></h2>
-					<p class="small">{tr('Panel patrzy tylko do środka pliku. Napisy w osobnym pliku obok filmu mogą być, a tu ich nie widać.')}{#if r.untold}{' '}{tr(`W ${r.untold} ${plural(r.untold, 'pliku', 'plikach', 'plikach')} nie zapisano języka, więc nie wiadomo.`)}{/if}</p>
-					<ul>{#each r.foreign.slice(0, more.foreign ?? FEW) as f (f.path)}<li><span class="main"><b>{f.title}</b><span class="small mute">{f.library}{#if f.n > 1}{' · '}{f.n} {tr(plural(f.n, 'odcinek', 'odcinki', 'odcinków'))}{/if}</span></span><a class="btn ghost" href={inFiles(f.path)}><Icon name="folder" size={16} />{tr('Pokaż w plikach')}</a></li>{/each}</ul>
+					<h2><Icon name="language" size={18} />{tr('W pliku nie zapisano polskiego dźwięku ani napisów')} <span class="mute">({r.foreignCount})</span></h2>
+					<p class="small">{tr('Panel wierzy temu, co zapisano w pliku, a to bywa pomyłką: film może mówić po polsku, choć w pliku jest oznaczony jako angielski. Napisów w osobnym pliku obok filmu tu nie widać.')}{#if r.untold}{' '}{tr(`W ${r.untold} ${plural(r.untold, 'pliku', 'plikach', 'plikach')} nie zapisano języka, więc nie wiadomo.`)}{/if}</p>
+					<ul>{#each r.foreign.slice(0, more.foreign ?? FEW) as f (f.path)}<li><span class="main"><b>{f.title}</b><span class="small mute">{f.library}{#if f.n > 1}{' · '}{f.n} {tr(plural(f.n, 'odcinek', 'odcinki', 'odcinków'))}{/if}{#if f.langs?.length}{' · '}{tr('zapisany język dźwięku:')} {f.langs.join(', ')}{/if}</span></span><a class="btn ghost" href={inFiles(f.path)}><Icon name="folder" size={16} />{tr('Pokaż w plikach')}</a></li>{/each}</ul>
 					{@render moreOf('foreign', r.foreign.length)}
 				</article>
 			{/if}
@@ -129,6 +129,7 @@
 		{:else if data.view === 'powtorki'}
 			<Verdict hero v={r.count ? { level: 'info', title: `Powtarza się: ${r.count}`, text: `Mniejsze kopie zajmują razem ${bytes(r.extra)}. Panel tylko porównuje. Którą kopię zostawić, wybierasz sam.` } : { level: 'ok', title: 'Nic się nie powtarza', text: 'Każdy film i odcinek jest w bibliotece jeden raz.' }} />
 			{#if r.count}<p class="small notice"><Icon name="info" size={14} /> {tr('Zanim przeniesiesz kopię do kosza, sprawdź na serwerze, przy której jest postęp oglądania i miejsce na listach. Zostają one przy swoim pliku.')}</p>{/if}
+			{#if r.slips}<p class="small notice"><Icon name="warn" size={14} /> {tr(`Oprócz tego ${r.slips} ${plural(r.slips, 'para ma', 'pary mają', 'par ma')} raczej zły numer w nazwie, a nie powtórkę. Są opisane na liście.`)}</p>{/if}
 			{#if r.versions}<label class="chk"><input type="checkbox" bind:checked={withVersions} />{tr('Pokaż też wersje, które mają być osobno')} ({r.versions})</label>{/if}
 			{#each pairs.slice(0, more.pairs ?? 20) as t (t.key)}
 				{@const q = same[t.key]}
@@ -196,6 +197,7 @@
 {/if}
 
 <style>
+	.cmdline { overflow-wrap: anywhere; }
 	.views, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.views { margin: 14px 0; }
 	.views .on { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-ink); }

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commandOk, diagnoseUpdate, envArg, pathArg } from '../src/lib/server/host.js';
+import { setupCommand, commandOk, diagnoseUpdate, envArg, pathArg } from '../src/lib/server/host.js';
 import { ENV_FIELDS, backupInfo } from '../src/lib/server/machine.js';
 
 const unix = { skip: process.platform === 'win32' };
@@ -130,4 +130,10 @@ test('version 13: a checksum only for an upload, two paths and a name only for a
 	assert.ok(commandOk(`fs-put ${a} ${a} 5`));
 	for (const bad of [`fs-put ${a} ${a} 5 zz`, `fs-put ${a} ${a} 5 ${sum} x`, `fs-read ${a} 5 5 ${sum}`, `fs-place ${a} ${a}`, `fs-place ${a} ${a} 5`, `fs-place ${a} ${a} ${a} ${a}`, `fs-tree ${a} ${a}`]) assert.equal(commandOk(bad), false, bad);
 	for (const ok of [`fs-place ${a} ${a} ${a}`, `fs-same ${a} ${a}`, `fs-tree ${a}`, 'lib-media 1000', 'lib-issues', 'lib-sizes', 'lib-plays', 'db-test lisekmovie-db-20261219-143012-1.0.0-panel.sql.gz']) assert.ok(commandOk(ok), ok);
+});
+
+test('the command that renews the agent fits the way the panel is installed', () => {
+	assert.equal(setupCommand('', 'C:\\panel'), 'npm run host-setup');
+	assert.equal(setupCommand('--root', '/home/x/panel'), 'npm run host-setup -- --root');
+	assert.match(setupCommand('--root', '/opt/lisekmovie-panel/app'), /^cd \/opt && sudo runuser -u lisekpanel .*host-setup\.mjs --root$/);
 });

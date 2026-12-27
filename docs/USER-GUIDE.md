@@ -191,7 +191,7 @@ Everything is under **Maszyna → Pliki**.
 
 **Maszyna → Biblioteka** shows what needs fixing, films you have twice, free space with a forecast, and what plays on which device. It only shows and compares.
 
-The first time after updating to 1.4.0 the panel asks you to renew the agent on the machine: run `npm run host-setup` and then `npm run host-setup -- --root` in the panel's folder.
+The first time after updating to 1.4.0 the panel asks you to renew the agent on the machine: run `npm run host-setup` and then `npm run host-setup -- --root` in the panel's folder. If the panel runs on the server itself, the page shows other commands to paste there.
 
 ## Your own computers
 

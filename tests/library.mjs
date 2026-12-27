@@ -94,8 +94,8 @@ try {
 	await p.getByText('Do sprawdzenia: 2').waitFor(); // the broken file and the one the server lost
 	assert.match(await p.locator('article.card h2').first().innerText(), /nie daje się odczytać/);
 	assert.match(await card('Brakuje odcinków').innerText(), /Sezon 2, brakuje: 4, 5/);
-	assert.match(await card('Bez polskiego dźwięku').innerText(), /Lisia Nora[\s\S]*3 odcinki/);
-	assert.equal(await card('Bez polskiego dźwięku').getByText('Rudy ogon').count(), 0);
+	assert.match(await card('W pliku nie zapisano polskiego').innerText(), /Lisia Nora[\s\S]*3 odcinki/);
+	assert.equal(await card('W pliku nie zapisano polskiego').getByText('Rudy ogon').count(), 0);
 	await shot('1-stan');
 	await card('nie daje się odczytać').getByRole('button', { name: 'Ukryj' }).click();
 	await p.getByText('Do sprawdzenia: 1').waitFor();
