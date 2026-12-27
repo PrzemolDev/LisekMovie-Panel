@@ -13,6 +13,7 @@ import { auditFilter } from '#lib/server/auditlog.js';
 import { checkReauth } from '#lib/server/reauth.js';
 import { ROLES, canDo, roleOf } from '#lib/roles.js';
 import { saveToken, testToken, tokenFields } from '#lib/server/token-check.js';
+import { forgetTmdb, testTmdb, tmdbKey } from '#lib/server/tmdb.js';
 import { randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
 import { passkeysOf } from '#lib/server/passkeys.js';
@@ -52,6 +53,7 @@ export function load({ locals, url }) {
 		kinds: Object.entries(KINDS).map(([k, v]) => ({ k, name: v.name })),
 		settings: { ...DEFAULT_SETTINGS, ...getSetting(db, 'settings', {}) },
 		token: { present: gh.hasToken, rate: { ...gh.rate }, ends: app().tokens.list().filter((t) => t.expires), blocked: canDo(locals.user?.role, 'admin') ? { read: app().tokenStore.blocked('read'), write: app().tokenStore.blocked('write') } : null },
+		tmdb: { present: !!tmdbKey(), blocked: canDo(locals.user?.role, 'admin') ? app().tokenStore.blocked('tmdb') : null, admin: canDo(locals.user?.role, 'admin') },
 		backups: locals.user?.role === 'admin' ? { list: app().backups.list().map((c) => ({ ...c, text: KIND_TEXT[c.kind] })), error: app().backups.error() } : null,
 		actionsEnabled,
 		writeToken: !!app().writeToken,
@@ -115,6 +117,27 @@ export const actions = {
 		}
 		const r = await saveToken(a, locals.user?.name ?? '?', which, token);
 		return r.ok ? { token: r } : fail(400, { token: r });
+	},
+	/** The key opens only public data of films, so it needs no second check. Only a key that works is saved. */
+	tmdb: async ({ request, locals }) => {
+		const { db, tokenStore } = app(), f = await request.formData(), what = str(f, 'do'), key = str(f, 'key') || (what === 'test' ? tmdbKey() : '');
+		const bad = (/** @type {string} */ text) => fail(400, { tmdb: { ok: false, text } });
+		if (!canDo(locals.user?.role, 'admin')) return fail(403, { tmdb: { ok: false, text: 'Klucz zmienia tylko administrator.' } });
+		if (what !== 'remove') {
+			if (!key) return bad('Wklej klucz.');
+			const r = await testTmdb(key);
+			if (!r.ok) return bad(r.text);
+			if (what === 'test') return { tmdb: r };
+		}
+		try {
+			tokenStore.save('tmdb', what === 'remove' ? '' : key);
+		} catch (e) {
+			audit(db, locals.user?.name ?? '?', 'Klucz TMDB', '', 'błąd: nie zapisano');
+			return bad(`Nie udało się zapisać klucza. ${/** @type {Error} */ (e).message}`);
+		}
+		forgetTmdb();
+		audit(db, locals.user?.name ?? '?', 'Klucz TMDB', '', what === 'remove' ? 'ok, usunięty' : 'ok, zapisany nowy');
+		return { tmdb: { ok: true, saved: true, text: what === 'remove' ? 'Klucz usunięty. Panel będzie szukał filmów w Wikidata, bez plakatów i opisów.' : 'Zapisano. Klucz działa.' } };
 	},
 	invite: async ({ request, locals, url }) => {
 		const { db } = app();

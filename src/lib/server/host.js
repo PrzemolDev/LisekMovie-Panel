@@ -13,16 +13,17 @@ import { span } from '../format.js';
 const EVERY_MS = 60 * 1000;
 const HISTORY = 24 * 60; // one point a minute, 24 hours
 /** Agent version this panel ships (deploy/host-agent/lisek-host-agent.sh). */
-export const AGENT_VERSION = 12;
+export const AGENT_VERSION = 13;
 export const VERBS = ['status', 'logs', 'update-log', 'restart', 'update', 'version', 'live', 'follow-logs', 'follow-update',
 	'units', 'unit-logs', 'unit-follow', 'unit-restart', 'unit-reset', 'unit-disable', 'unit-enable', 'server-start', 'server-stop',
 	'disk-usage', 'cleanup-scan', 'clean', 'git-stash', 'update-lowmem',
 	'db-backups', 'db-backup', 'db-restore', 'env-get', 'env-set', 'env-undo', 'apt-list', 'apt-refresh', 'apt-upgrade',
 	'power', 'power-cancel', 'power-status', 'server-check', 'job-log', 'follow-job',
 	'net-info', 'net-test', 'net-root', 'security-info', 'ssh-password', 'power-settings', 'power-set', 'docker-list', 'docker-logs', 'docker-restart', 'docker-unused', 'docker-update', 'docker-prune', 'diag', 'install-info', 'sched-list', 'sched-set', 'sched-del', 'watchdog', 'mb-list', 'mb-verify', 'mb-backup', 'mb-restore',
-	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort', 'lib-scan', 'lib-scans', 'lib-has', 'lib-types', 'fs-read', 'fs-probe', 'fs-seek', 'fs-play'];
+	'fs-roots', 'fs-ls', 'fs-mkdir', 'fs-rename', 'fs-move', 'fs-trash', 'fs-trash-list', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-get', 'fs-put', 'fs-put-done', 'fs-put-abort', 'lib-scan', 'lib-scans', 'lib-has', 'lib-types', 'fs-read', 'fs-probe', 'fs-seek', 'fs-play',
+	'fs-tree', 'fs-same', 'fs-place', 'lib-issues', 'lib-media', 'lib-sizes', 'lib-plays', 'db-test'];
 /** Commands that take a second argument. */
-const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort', 'fs-play', 'fs-seek'];
+const TWO_ARGS = ['env-set', 'power', 'power-set', 'sched-set', 'watchdog', 'fs-rename', 'fs-move', 'fs-trash', 'fs-untrash', 'fs-purge', 'fs-perm', 'fs-put-abort', 'fs-play', 'fs-seek', 'fs-same'];
 /** Commands that take three (folder, name, byte count). */
 const THREE_ARGS = ['fs-put', 'fs-put-done', 'fs-read'];
 
@@ -35,6 +36,9 @@ export const pathOf = (a) => (/^p[A-Za-z0-9_-]{1,1400}$/.test(a) ? Buffer.from(a
 export function commandOk(cmd) {
 	const parts = String(cmd).split(' ');
 	if (!VERBS.includes(parts[0])) return false;
+	// A piece of an upload may carry its checksum; a file put in its place has two paths and a name.
+	if (parts[0] === 'fs-put' && parts.length === 5 && !/^[0-9a-f]{64}$/.test(parts.pop() ?? '')) return false;
+	if (parts[0] === 'fs-place') return parts.length === 4 && parts.slice(1).every((a) => pathOf(a) !== null);
 	if (parts.length > (THREE_ARGS.includes(parts[0]) ? 4 : TWO_ARGS.includes(parts[0]) ? 3 : 2)) return false;
 	if (THREE_ARGS.includes(parts[0]) && !/^[0-9]{1,15}$/.test(parts[3] ?? '')) return false;
 	return parts.slice(1).every((a) => (/^[A-Za-z0-9@._:/+-]{1,160}$/.test(a) && !a.includes('..')) || /^p[A-Za-z0-9_-]{1,1400}$/.test(a));
@@ -127,7 +131,8 @@ export function sshRun(c, verb, timeoutMs = 25000, input = null) {
 			p.kill();
 			reject(new Error(explainSsh('timed out', null)));
 		}, timeoutMs);
-		p.stdout?.on('data', (d) => (out += d).length > 1_000_000 && p.kill());
+		p.stdout?.setEncoding('utf8'); // a Polish letter cut between two pieces stays a letter
+		p.stdout?.on('data', (d) => (out += d).length > 12_000_000 && p.kill());
 		p.stderr?.on('data', (d) => (err += d).length > 100_000 && p.kill());
 		p.on('error', (e) => {
 			if (done) return;
@@ -524,6 +529,8 @@ const HELPER_ERRORS = {
 	'something already exists at the old place': 'W starym miejscu jest już coś o tej nazwie, więc panel niczego nie przywrócił.',
 	'the old folder is gone': 'Folderu, w którym to było, już nie ma, więc nie da się tego przywrócić.',
 	'cannot move a folder into itself': 'Folderu nie da się przenieść do niego samego.',
+	checksum: 'Fragment pliku dotarł uszkodzony i nie został zapisany. Panel wyśle go jeszcze raz.',
+	'write failed': 'Nie udało się zapisać pliku na dysku maszyny. Dysk może być pełny albo uszkodzony.',
 	'move failed': 'Nie udało się przenieść. Dysk może być pełny albo tylko do odczytu.',
 	'rename failed': 'Nie udało się zmienić nazwy. Dysk może być tylko do odczytu.',
 	'delete failed': 'Nie udało się usunąć. Dysk może być tylko do odczytu.',

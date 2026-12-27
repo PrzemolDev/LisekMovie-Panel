@@ -1,22 +1,17 @@
-// The number of a film (or a series: &kind=series) for its folder's name: ?q=title&y=year. Only the title leaves the
-// panel. `tag` is what stands in the brackets.
+// The number of a film (or a series: &kind=series) for its folder's name: ?q=title&y=year. ?id=imdbid-tt0133093&q=title
+// checks a number that a name came with. With a TMDB key also posters, descriptions and lengths; otherwise, or when
+// TMDB does not answer, Wikidata. Only a title, a year or a number leaves the panel. `tag` is what stands in the brackets.
 import { error, json } from '@sveltejs/kit';
 import { canDo } from '#lib/roles.js';
-import { idTag } from '#lib/media-names.js';
-import { findFilms, sureFilm } from '#lib/server/film-id.js';
+import { lookUp, numberIs } from '#lib/server/film-id.js';
 
 export async function GET({ url, locals }) {
 	if (!canDo(locals.user?.role, 'operator')) error(403, 'Ta akcja wymaga roli Operator.');
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200), y = Number(url.searchParams.get('y'));
 	const kind = url.searchParams.get('kind') === 'series' ? 'series' : 'film';
 	const year = y >= 1888 && y <= 2200 ? y : null;
+	const m = /^(imdb|tmdb|tvdb)id-(tt\d{5,10}|\d{1,10})$/.exec(url.searchParams.get('id') ?? '');
+	if (m) return json(await numberIs(/** @type {any} */ (m[1]), m[2], q, year, kind));
 	if (!q) error(400, 'Brak tytułu.');
-	try {
-		const films = await findFilms(q, year, fetch, kind), sure = sureFilm(films, year, kind);
-		// The server's own library uses IMDb for films, TMDB and TheTVDB for series.
-		const tag = (/** @type {{ imdb: string|null, tmdb: string|null, tvdb: string|null }} */ f) => idTag(/** @type {Record<string, string>} */ (kind === 'film' ? { imdb: f.imdb } : f.tmdb ? { tmdb: f.tmdb } : { tvdb: f.tvdb }));
-		return json({ films: films.map(({ years, ...f }) => ({ ...f, tag: tag(f), year: year && years.includes(year) ? year : f.year })), sure: sure ? tag(sure) : null });
-	} catch {
-		return json({ films: [], sure: null, error: 'Nie udało się zapytać o numer filmu.' });
-	}
+	return json(await lookUp(q, year, kind));
 }

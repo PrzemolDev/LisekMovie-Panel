@@ -1,12 +1,13 @@
-// Saving a GitHub token from the browser. It goes to .env, where the panel's other secrets already are (the panel
+// Saving a token (GitHub, TMDB) from the browser. It goes to .env, where the panel's other secrets already are (the panel
 // keeps other accounts of the computer out of that file), and works at once, without a restart.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import util from 'node:util';
 import { keepOthersOut } from './backups.js';
+import { looksLikeTmdb } from './tmdb.js';
 import { setEnvValue } from '../../../scripts/env-file.mjs';
 
-/** @typedef {'read'|'write'} Which */
-export const TOKEN_KEYS = /** @type {const} */ ({ read: 'GITHUB_TOKEN', write: 'GITHUB_WRITE_TOKEN' });
+/** @typedef {'read'|'write'|'tmdb'} Which */
+export const TOKEN_KEYS = /** @type {const} */ ({ read: 'GITHUB_TOKEN', write: 'GITHUB_WRITE_TOKEN', tmdb: 'TMDB_API_KEY' });
 
 /** What GitHub's tokens look like (github_pat_…, ghp_…). Nothing else is ever written to .env from here. */
 export const looksLikeToken = (/** @type {string} */ t) => /^[A-Za-z0-9_]{20,255}$/.test(t);
@@ -27,7 +28,8 @@ export function createTokenStore({ env = process.env, envFile = '.env' } = {}) {
 		save(which, token) {
 			const why = this.blocked(which);
 			if (why) throw new Error(why);
-			if (!looksLikeToken(token)) throw new Error('To nie wygląda jak token GitHuba.');
+			// The key of TMDB may be taken out again; a token of GitHub is only replaced.
+			if (which === 'tmdb' ? token && !looksLikeTmdb(token) : !looksLikeToken(token)) throw new Error(which === 'tmdb' ? 'To nie wygląda jak klucz TMDB.' : 'To nie wygląda jak token GitHuba.');
 			const tmp = envFile + '.tmp';
 			try {
 				writeFileSync(tmp, setEnvValue(read(), TOKEN_KEYS[which], token, ''), { mode: 0o600 });

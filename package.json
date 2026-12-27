@@ -43,6 +43,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/node": "^22.20.8",
 		"@types/nodemailer": "^8.0.2",
+		"mediainfo.js": "^0.3.9",
 		"playwright": "^1.63.0",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",

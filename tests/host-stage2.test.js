@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commandOk, diagnoseUpdate, envArg } from '../src/lib/server/host.js';
+import { commandOk, diagnoseUpdate, envArg, pathArg } from '../src/lib/server/host.js';
 import { ENV_FIELDS, backupInfo } from '../src/lib/server/machine.js';
 
 const unix = { skip: process.platform === 'win32' };
@@ -122,4 +122,12 @@ test('roles: viewers change nothing, operators only safe things, the rest is for
 	assert.ok(canDo('admin', 'operator') && !canDo('operator', 'admin') && !canDo('viewer', 'operator'));
 	assert.ok(!canDo('nonsense', 'operator'));
 	assert.match(String(roleBlock('viewer', 'operator')), /Podgląd.*Operator/);
+});
+
+test('version 13: a checksum only for an upload, two paths and a name only for a file put in its place', () => {
+	const a = pathArg('/srv/a b'), sum = 'a'.repeat(64);
+	assert.ok(commandOk(`fs-put ${a} ${a} 5 ${sum}`));
+	assert.ok(commandOk(`fs-put ${a} ${a} 5`));
+	for (const bad of [`fs-put ${a} ${a} 5 zz`, `fs-put ${a} ${a} 5 ${sum} x`, `fs-read ${a} 5 5 ${sum}`, `fs-place ${a} ${a}`, `fs-place ${a} ${a} 5`, `fs-place ${a} ${a} ${a} ${a}`, `fs-tree ${a} ${a}`]) assert.equal(commandOk(bad), false, bad);
+	for (const ok of [`fs-place ${a} ${a} ${a}`, `fs-same ${a} ${a}`, `fs-tree ${a}`, 'lib-media 1000', 'lib-issues', 'lib-sizes', 'lib-plays', 'db-test lisekmovie-db-20261219-143012-1.0.0-panel.sql.gz']) assert.ok(commandOk(ok), ok);
 });

@@ -67,7 +67,7 @@ test('existing folders are reused, films and episodes that are there are noticed
 	assert.equal((await place('Red Tail (2024)', 'imdbid-tt1234567')).sub, 'Red Tail/Red_Tail (2024) [imdbid-tt1234567]');
 	assert.equal((await place('Lisia Nora (2019)')).there, true, 'also as a loose file');
 	assert.equal((await place('Lisia Nora (2018)')).there, true, 'also without the outer folder');
-	assert.deepEqual(await place('Nowy film (2020)', 'imdbid-tt0000009'), { sub: 'Nowy film/Nowy_film (2020) [imdbid-tt0000009]', base: 'Nowy film (2020) [imdbid-tt0000009]', group: 'Nowy film', there: false, names: [], near: null });
+	assert.deepEqual(await place('Nowy film (2020)', 'imdbid-tt0000009'), { sub: 'Nowy film/Nowy_film (2020) [imdbid-tt0000009]', base: 'Nowy film (2020) [imdbid-tt0000009]', group: 'Nowy film', there: false, names: [], files: [], near: null });
 	// The outer folder of a series is used again; a name that only begins alike is offered, not taken.
 	assert.equal((await place('Rudy Ogon 2 (2025)')).group, 'Rudy Ogon');
 	assert.equal((await place('Harry Potter i Komnata Tajemnic (2002)')).group, 'Harry Potter');
@@ -252,4 +252,20 @@ test('the number of a series: the only one with this title is enough', async () 
 	const list = await findFilms('Lis', null, get, 'series');
 	assert.deepEqual(list.map((f) => [f.tmdb, f.tvdb, f.year]), [['7', null, 2020], [null, '9', null]]);
 	assert.equal(sureFilm(list, null, 'series')?.tmdb, '7');
+});
+
+test('versions of one film share its folder and only the same version counts as "there"', async () => {
+	assert.equal(niceName(parseName('Blade.Runner.1982.Final.Cut.1080p')), 'Blade Runner (1982) - Final Cut');
+	assert.equal(niceName(parseName('Uncut Gems 2019 2160p')), 'Uncut Gems (2019)', 'a word of the title is no version');
+	assert.equal(placeFor('Blade Runner (1982) - Final Cut', 'imdbid-tt0000001').base, 'Blade Runner (1982) [imdbid-tt0000001] - Final Cut');
+	/** @type {Record<string, any[]>} */
+	const disk = { '/f': [{ dir: true, name: 'Blade Runner' }], '/f/Blade Runner': [{ dir: true, name: 'Blade_Runner (1982)' }], '/f/Blade Runner/Blade_Runner (1982)': [{ dir: false, name: 'Blade Runner (1982).mkv', size: 5 }] };
+	const at = (/** @type {string} */ n) => resolvePlace('/f', n, async (d) => disk[d] ?? []);
+	const cut = await at('Blade Runner (1982) - Final Cut'), same = await at('Blade Runner (1982)');
+	assert.deepEqual([cut.there, cut.sub, cut.files?.length, cut.files?.[0].size], [false, 'Blade Runner/Blade_Runner (1982)', 1, 5]);
+	assert.equal(same.there, true);
+});
+
+test('names the server knows and the panel used to get wrong', () => {
+	for (const [from, to] of [['Show.2024.03.05.1080p', 'Show 2024-03-05'], ['[Group] Naruto - 120 [1080p]', 'Naruto S01E120'], ['Lisia Nora Sezon 1 Odc. 6', 'Lisia Nora S01E06'], ['Extended Family (2020)', 'Extended Family (2020)']]) assert.equal(niceName(parseName(from)), to, from);
 });
