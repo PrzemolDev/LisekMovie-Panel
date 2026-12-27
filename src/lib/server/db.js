@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { METRICS_SCHEMA } from './metrics.js';
 import { UPTIME_SCHEMA } from './uptime.js';
 import { INCIDENT_SCHEMA } from './incidents.js';
+import { TRANSFER_SCHEMA } from './transfers.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -104,6 +105,7 @@ export function openDb(file) {
 	db.exec(METRICS_SCHEMA);
 	db.exec(UPTIME_SCHEMA);
 	db.exec(INCIDENT_SCHEMA);
+	db.exec(TRANSFER_SCHEMA);
 	// Columns added after the first release: add them to older databases.
 	const cols = /** @type {any[]} */ (db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
 	if (!cols.includes('github_id')) db.exec('ALTER TABLE users ADD COLUMN github_id INTEGER; ALTER TABLE users ADD COLUMN github_login TEXT;');

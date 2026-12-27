@@ -25,7 +25,7 @@ export async function load({ depends, url }) {
 	const trash = machineRead('fs-trash-list', { ttlMs: 10000 });
 	// The server's library scans (queued, running, last finished): only shown for library folders.
 	const scans = root?.kind === 'media' || (!want && fr.roots.some((r) => r.kind === 'media')) ? machineRead('lib-scans', { ttlMs: 4000 }) : Promise.resolve(null);
-	return { configured: true, root: true, actionsEnabled, ...fr, roots, canView: (h.status?.agent ?? 0) >= 12, dir, list, trash, scans };
+	return { configured: true, root: true, actionsEnabled, ...fr, roots, canView: (h.status?.agent ?? 0) >= 12, agent: h.status?.agent ?? 0, dir, list, trash, scans };
 }
 
 /** @param {FormData} f @param {string} k */

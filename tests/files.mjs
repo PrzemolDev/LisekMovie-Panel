@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -47,7 +47,7 @@ esac
 script('ssh', `last="\${@: -1}"
 [ -e '${at('offline')}' ] && { cat >/dev/null; echo "ssh: connect to host media-server port 22: Connection timed out" >&2; exit 255; }
 case "$last" in
-	status) echo '{"agent":12,"time":'$(date +%s)',"hostname":"media-server","rootHelper":true,"service":{"name":"lisek-server.service","state":"active","running":true}}'; exit ;;
+	status) echo '{"agent":13,"time":'$(date +%s)',"hostname":"media-server","rootHelper":true,"service":{"name":"lisek-server.service","state":"active","running":true}}'; exit ;;
 	fs-put\\ *) [ -e '${at('slow')}' ] && sleep 1.2 ;;
 	live*|follow*) exec sleep 600 ;;
 esac
@@ -240,6 +240,37 @@ try {
 	assert.equal(readFileSync(at('scans'), 'utf8').trim().split('\n').length, 2, 'one scan for each library');
 	await shot('7-wgrane', true);
 	step('names, subtitles, queue, pause, broken connection, "on the server"');
+
+	// ---- the history knows what was checked ----
+	await p.getByText('Historia dodawania').click();
+	const past = p.locator('details').filter({ hasText: 'Historia dodawania' });
+	await past.locator('li').filter({ hasText: named }).first().waitFor();
+	const told = await past.locator('li').filter({ hasText: `${named}.mkv` }).innerText();
+	assert.match(told, /Zawartość zgodna z oryginałem/);
+	assert.match(told, /Film się nie otwiera/, 'a file that is no film is not called fine');
+	assert.match(told, /Serwer go pokazuje/);
+	await p.getByText('Historia dodawania').click();
+	step('the history says what was really checked');
+
+	// ---- "Do dodania": a film lying on the machine is recognised and goes in with one click ----
+	const lying = join(uploads, 'Nocny.Projektor.1987.LEKTOR.mkv'), old = Date.now() / 1000 - 600;
+	cpSync(join(movies, 'Rudy.Ogon.2024.1080p.mkv'), lying);
+	writeFileSync(join(uploads, 'Inny.2020.mkv.part'), 'x');
+	chmodSync(lying, 0o666);
+	utimesSync(lying, old, old);
+	const box = p.locator('article').filter({ hasText: 'Dodawaj pewne filmy bez pytania' });
+	for (let i = 0; i < 6 && !(await box.getByText('Nocny Projektor (1987)').count()); i++) { await box.getByRole('button', { name: 'Zajrzyj teraz' }).click(); await p.waitForTimeout(1200); }
+	assert.match(await box.innerText(), /Do dodania \(1\)[^]*Polski lektor[^]*Gotowe[^]*dopiero co przyszły: 1/);
+	assert.equal(await box.getByRole('checkbox').isChecked(), false, 'nothing goes in by itself unless it was turned on');
+	await shot('7a-do-dodania', true);
+	await box.getByRole('button', { name: 'Przejrzyj' }).click();
+	await view.getByText('Polski lektor').waitFor();
+	await view.getByRole('button', { name: 'Ułóż (1)' }).waitFor();
+	await view.getByRole('button', { name: 'Anuluj' }).click();
+	await box.getByRole('button', { name: 'Dodaj gotowe (1)' }).click();
+	await gone(() => existsSync(join(movies, 'Nocny projektor', 'Nocny_Projektor (1987) [imdbid-tt0000087]', 'Nocny Projektor (1987) [imdbid-tt0000087].mkv')) && !existsSync(lying), 'moved to its place');
+	rmSync(join(uploads, 'Inny.2020.mkv.part'));
+	step('films lying on the machine go in with one click');
 
 	// ---- a page closed half-way goes on from where it stopped ----
 	const second = chosen('Bursztynowa.Mgła.2020.mkv', big);

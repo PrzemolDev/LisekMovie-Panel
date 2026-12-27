@@ -111,3 +111,6 @@ export function compareCopies(mine, there) {
 	put(Math.sign(ch(a) - ch(b)), 'ma więcej kanałów dźwięku', 'ma mniej kanałów dźwięku');
 	return { better, worse, verdict: better.length && worse.length ? 'mixed' : better.length ? 'better' : worse.length ? 'worse' : 'same' };
 }
+
+/** The file the machine has against the one that was sent: the same length and the same tracks. @param {Facts} a @param {Facts} b */
+export const sameInside = (a, b) => (a.duration == null || b.duration == null || Math.abs(a.duration - b.duration) < 3) && a.audio.length === b.audio.length && a.subs.length === b.subs.length && a.width === b.width && a.height === b.height;

@@ -19,6 +19,8 @@
 	import Verdict from '#lib/components/Verdict.svelte';
 	import AddDialog from './AddDialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
+	import History from './History.svelte';
+	import Inbox from './Inbox.svelte';
 	import LibraryCheck from './LibraryCheck.svelte';
 	import Uploads from '#lib/components/Uploads.svelte';
 	import Viewer from './Viewer.svelte';
@@ -117,7 +119,7 @@
 	/** @type {HTMLInputElement|undefined} */
 	let pickFolder = $state();
 	let over = $state(false), reading = $state(false);
-	/** @type {{ path: string, file: File }[]|null} */
+	/** @type {{ path: string, file?: File, size?: number, at?: string }[]|null} */
 	let adding = $state.raw(null);
 	const addWhy = $derived(!data.actionsEnabled ? (page.data.locked ? 'Wszystkie akcje są zablokowane. Odblokuje je administrator w Ustawieniach.' : 'Zmiany są wyłączone w ustawieniach panelu (PANEL_ACTIONS).') : opWhy);
 	/** @param {{ path: string, file: File }[]} f */
@@ -226,7 +228,9 @@
 			{#if addWhy}<p class="small mute why"><Icon name="lock" size={14} />{tr(addWhy)}</p>{/if}
 		</div>
 
-		<Uploads pick={() => pickFiles?.click()} />
+		<Uploads pick={() => pickFiles?.click()} machine />
+		{#if data.agent >= 13}<Inbox actions={data.actionsEnabled} review={(files) => (adding = files)} />{/if}
+		<History />
 
 		<article class="card">
 			<nav class="places" aria-label={tr('Miejsca na maszynie')}>
@@ -345,7 +349,7 @@
 	</section>
 {/if}
 
-{#if adding}<AddDialog files={adding} {roots} dir={data.dir ?? ''} max={data.uploadMax ?? Infinity} onclose={() => (adding = null)} />{/if}
+{#if adding}<AddDialog files={adding} {roots} dir={data.dir ?? ''} max={data.uploadMax ?? Infinity} {adv} onclose={() => (adding = null)} />{/if}
 {#if at != null && files[at]}<Viewer dir={data.dir} {files} {subs} bind:at able={data.canView} onclose={() => (at = null)} />{/if}
 
 {#if ask}
