@@ -59,7 +59,7 @@
 								{#if m.error}<small>{tr(m.error)}</small>{/if}
 								{#if m.status === 'wait'}<small>{#if m.afterQuiet}{tr('Panel wyśle ją po cichych godzinach')}{:else if m.nextAt > Date.now()}{tr('Następna próba:')} {when(iso(m.nextAt))}{:else}{tr('Następna próba za chwilę')}{/if}</small>{/if}
 							</td>
-							<td data-l="Próby" class="num"><span class="ph">{tr('Próby')}: </span>{m.attempts}</td>
+							<td data-l="Próby" class="num"><span class="ph">{tr('Próby')}:{' '}</span>{m.attempts}</td>
 							<td class="act">{#if m.status === 'failed' || m.status === 'wait'}<form method="POST" action="?/notifyRetry{at}" use:enhance={send(m.id)}><input type="hidden" name="id" value={m.id} /><button disabled={!!blocked || busy != null} title={blocked ? tr(blocked) : undefined} aria-label={tr(`Wyślij jeszcze raz: ${m.title}`)}>{#if busy === m.id}<Icon name="spinner" size={16} class="spin" />{:else}<Icon name="refresh" size={16} />{/if}{tr('Ponów')}</button></form>{/if}</td>
 						</tr>
 					{/each}
